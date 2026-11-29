@@ -74,6 +74,13 @@
     .routes-section {
       margin-top: 10px;
       min-width: 0;
+      /* The same fixed height as .chart-container, so a table panel is a 270px
+         box like the charts instead of growing down the page with its rows. */
+      height: 270px;
+      display: flex;
+      flex-direction: column;
+      /* A long row or URL cannot push the panel wider or taller than its cell. */
+      overflow: hidden;
       padding: 8px 10px;
       background-color: #111;
       border: 1px solid #333;
@@ -81,6 +88,23 @@
     }
     .routes-section .chart-panel-title {
       margin-bottom: 6px;
+      /* The title stays put; only the rows below it scroll. */
+      flex: none;
+    }
+    /* The rows scroll inside the panel: this takes whatever height the title
+       leaves over and clips the overflow to that box. */
+    .table-scroll {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+    }
+    /* Column headings stay visible while the rows scroll underneath them, on
+       the panel's own fill so they do not read through the header. */
+    .routes-table thead th {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      background-color: #111;
     }
     .routes-table {
       width: 100%;
@@ -216,44 +240,50 @@
 
     <section class="routes-section net-routes-section" aria-label="API bytes by route">
       <h2 class="chart-panel-title">API BYTES BY ROUTE</h2>
-      <table class="routes-table net-routes-table">
-        <thead>
-          <tr>
-            <th scope="col">Route</th>
-            <th scope="col">Total</th>
-            <th scope="col">Calls</th>
-            <th scope="col">Bytes/call</th>
-          </tr>
-        </thead>
-        <tbody id="net-routes"></tbody>
-      </table>
+      <div class="table-scroll">
+        <table class="routes-table net-routes-table">
+          <thead>
+            <tr>
+              <th scope="col">Route</th>
+              <th scope="col">Total</th>
+              <th scope="col">Calls</th>
+              <th scope="col">Bytes/call</th>
+            </tr>
+          </thead>
+          <tbody id="net-routes"></tbody>
+        </table>
+      </div>
     </section>
 
     <section class="routes-section referrers-section" aria-label="Recent referrer">
       <h2 class="chart-panel-title">RECENT REFERRER</h2>
-      <table class="routes-table routes-table-wide referrers-table">
-        <thead>
-          <tr>
-            <th scope="col">Visits</th>
-            <th scope="col">Site</th>
-          </tr>
-        </thead>
-        <tbody id="referrer-rows"></tbody>
-      </table>
+      <div class="table-scroll">
+        <table class="routes-table routes-table-wide referrers-table">
+          <thead>
+            <tr>
+              <th scope="col">Visits</th>
+              <th scope="col">Site</th>
+            </tr>
+          </thead>
+          <tbody id="referrer-rows"></tbody>
+        </table>
+      </div>
     </section>
 
     <section class="routes-section referrers-section" aria-label="Referrers by page">
       <h2 class="chart-panel-title">REFERRERS BY PAGE</h2>
-      <table class="routes-table routes-table-wide page-referrers-table">
-        <thead>
-          <tr>
-            <th scope="col">Visits</th>
-            <th scope="col">Page</th>
-            <th scope="col">Referrer</th>
-          </tr>
-        </thead>
-        <tbody id="page-referrer-rows"></tbody>
-      </table>
+      <div class="table-scroll">
+        <table class="routes-table routes-table-wide page-referrers-table">
+          <thead>
+            <tr>
+              <th scope="col">Visits</th>
+              <th scope="col">Page</th>
+              <th scope="col">Referrer</th>
+            </tr>
+          </thead>
+          <tbody id="page-referrer-rows"></tbody>
+        </table>
+      </div>
     </section>
   </main>
 

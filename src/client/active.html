@@ -397,8 +397,13 @@
       let messageCount = 0;
       // Subset of messageCount carrying type HIT (as sent by the game).
       let hitCount = 0;
-      // "5:4" from the latest SCORE message, or null when none seen yet.
-      let lastScoreText = null;
+      // Latest SCORE values (p1, p2), or null when none seen yet. Kept as
+      // numbers so names arriving in earlier messages can be shown beside them.
+      let lastScore = null;
+      // Display names for the score line: player 1 opens the table with the
+      // first WATCHAIM, player 2 is named in the BEGIN message.
+      let player1Name = '';
+      let player2Name = '';
       // Approximate wire size of every received message, in UTF-8 bytes.
       let messageBytes = 0;
       // Server timestamps of the first and last message, for the byte rate.
@@ -427,9 +432,23 @@
         return String(msg?.type ?? '').toUpperCase() === 'BEGIN';
       }
 
-      // "5:4" from a SCORE message payload (p1/p2 are always numbers).
-      function scoreTextFromMsg(msg) {
-        return `${msg.data.p1}:${msg.data.p2}`;
+      function isWatchAimMessage(msg) {
+        return String(msg?.type ?? '').toUpperCase() === 'WATCHAIM';
+      }
+
+      // p1/p2 from a SCORE message payload (always numbers).
+      function scoreFromMsg(msg) {
+        return { p1: msg.data.p1, p2: msg.data.p2 };
+      }
+
+      // "Lukey 5 : 4 AnOniMouse2", with the names outside the scores. A name
+      // that has not arrived (or is missing) is left out, so the line still
+      // reads as a plain "5 : 4".
+      function scoreTextFromScore(score) {
+        if (!score) return null;
+        const p1 = player1Name ? `${player1Name} ${score.p1}` : String(score.p1);
+        const p2 = player2Name ? `${score.p2} ${player2Name}` : String(score.p2);
+        return `${p1} : ${p2}`;
       }
 
       // Server timestamp of a message as epoch ms, or null when it has none.
@@ -471,7 +490,7 @@
 
       // "Count (KB)" summary for the received messages so far, plus how many
       // of them were HIT messages, the estimated byte rate, and the latest
-      // score ("5:4") when a SCORE message has been seen.
+      // score ("Lukey 5 : 4 AnOniMouse2") when a SCORE message has been seen.
       function messageStatsText(count, bytes, hits, firstTs, lastTs, score) {
         const kb = bytes / 1024;
         const kbText = kb < 10 ? kb.toFixed(2) : kb.toFixed(1);
@@ -543,7 +562,7 @@
         const values = {
           Duration: formatDuration(durationMs),
           Shots: String(hitCount),
-          Score: lastScoreText || '--',
+          Score: scoreTextFromScore(lastScore) || '--',
           Messages: String(messageCount),
           Size: formatBytes(messageBytes),
           Rate: bytesPerMinuteText(messageBytes, firstMessageTs, lastMessageTs),
@@ -659,7 +678,7 @@
                   hitCount,
                   firstMessageTs,
                   lastMessageTs,
-                  lastScoreText
+                  scoreTextFromScore(lastScore)
                 )}`
               : 'No events received';
           await cleanup();
@@ -688,7 +707,9 @@
         if (selectedRow) selectedRow.classList.add('selected');
         messageCount = 0;
         hitCount = 0;
-        lastScoreText = null;
+        lastScore = null;
+        player1Name = '';
+        player2Name = '';
         messageBytes = 0;
         firstMessageTs = null;
         lastMessageTs = null;
@@ -718,7 +739,14 @@
               resetIdleTimer();
               messageCount++;
               if (isHitMessage(msg)) hitCount++;
-              if (isScoreMessage(msg)) lastScoreText = scoreTextFromMsg(msg);
+              if (isScoreMessage(msg)) lastScore = scoreFromMsg(msg);
+              // Player 2 is named in BEGIN, player 1 in the first WATCHAIM.
+              if (isBeginMessage(msg) && msg.data?.playername) {
+                player2Name = msg.data.playername;
+              }
+              if (isWatchAimMessage(msg) && !player1Name && msg.data?.playername) {
+                player1Name = msg.data.playername;
+              }
               if (isBeginMessage(msg) && msg.data?.ruletype) {
                 beginRuletype = msg.data.ruletype;
                 beginTableSize = msg.data.tableSize ?? null;
