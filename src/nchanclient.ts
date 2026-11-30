@@ -112,7 +112,8 @@ export class NchanClient {
   // Publishing
 
   async publishPresence(
-    message: Omit<PresenceMessage, "messageType">,
+    // The narrow form is the minimal leave frame (leave.md): no presence record.
+    message: Omit<PresenceMessage, "messageType"> | { type: "leave"; userId: string },
     options?: { keepalive?: boolean },
   ): Promise<void> {
     return this.publish(

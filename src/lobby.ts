@@ -427,8 +427,10 @@ export class Lobby {
     this.subscription?.stop();
 
     try {
+      // A leave only means "forget this user", so it carries no presence record:
+      // the server fills in the timestamp (leave.md).
       await this.nchan.publishPresence(
-        { ...this.currentUser, type: "leave" },
+        { type: "leave", userId: this.currentUser.userId },
         { keepalive: options.isTeardown },
       );
     } catch (e) {

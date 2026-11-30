@@ -18,7 +18,9 @@ reader.onopen = () => {
     setTimeout(() => {
       reader.close();
       const hit = seen.some((m) => m.includes('{"m":"p","t":"l","u":"autoprobe"'));
-      process.exit(hit ? 0 : 1);
+      // The dead UA label must be gone from presence auto-leaves.
+      const slim = seen.every((m) => !m.includes('"u":"nchan-auto-leave"'));
+      process.exit(hit && slim ? 0 : 1);
     }, 2000);
   };
 };

@@ -755,9 +755,16 @@ async function publish(r) {
     r.return(res.status, res.responseText);
     return;
   }
-  const slim = isTableChannel(r);
-  const meta = slim ? createIdMeta() : await buildMeta(r);
-  if (!slim) {
+  // Legacy (canonical) and compact (P1) key forms are both accepted.
+  const isPresence = reqText.includes('"m":"p"') || reqText.includes('"messageType":"presence"');
+  let incoming;
+  try { incoming = JSON.parse(reqText); } catch (e) { incoming = null; }
+  // A leave means only "forget this user", so it needs nothing but a timestamp:
+  // no geo lookup, UA/origin reduction, client version or message id (leave.md).
+  const isPresenceLeave = isPresence && incoming && (incoming.t === "l" || incoming.type === "leave");
+  const isTable = isTableChannel(r);
+  const meta = isTable ? createIdMeta() : isPresenceLeave ? { t: Date.now() } : await buildMeta(r);
+  if (!isTable && !isPresenceLeave) {
     const clientVersion = extractClientVersion(reqText);
     if (clientVersion) {
       meta.v = clientVersion;
@@ -773,9 +780,6 @@ async function publish(r) {
   incrementStat("publish_requests_total");
   // Legacy (canonical) and compact (P1) key forms are both counted.
   // Compact P2a values ("m":"p", "t":"l") and canonical words are both counted.
-  const isPresence = reqText.includes('"m":"p"') || reqText.includes('"messageType":"presence"');
-  let incoming;
-  try { incoming = JSON.parse(reqText); } catch (e) { incoming = null; }
   const isLegacyHeartbeat = isPresence && incoming && (incoming.t === "h" || incoming.type === "heartbeat");
   if (isLegacyHeartbeat) {
     // Keep old clients' liveness in the registry without fanning every heartbeat
@@ -841,12 +845,10 @@ function presence_sub(r) {
   }
 }
 
-// `compact` selects the compact wire form (payload.md P1/P2a): short meta keys.
-// Table leaves stay canonical (table channel is out of scope, §2.2).
-async function publish_auto_leave(r, publishPath, payload, ua, compact) {
-  const meta = compact
-    ? { t: Date.now(), i: createMessageId(), u: ua, o: "internal" }
-    : { ts: Date.now(), ua: ua, origin: "internal", msgId: createMessageId() };
+// The caller supplies the meta. Presence leaves get the compact minimum
+// ({t,o}) and table leaves the canonical shape, since the table channel is out
+// of scope (leave.md).
+async function publish_auto_leave(r, publishPath, payload, meta) {
   const enriched = Object.assign({}, payload, { meta: meta });
   const body = JSON.stringify(enriched);
   // Internal leaves bypass publish() entirely (they go straight to the nchan
@@ -893,7 +895,7 @@ async function table_unsub(r) {
     noteSubscriber(tableId, -1);
     if (userId !== 'unknown' && tableId) {
       const isSpectator = r.args.spectator === "1";
-      await publish_auto_leave(r, `/internal/publish/table/${tableId}`, { type: "table:leave", senderId: userId, data: isSpectator ? { isSpectator: true } : {} }, "nchan-auto-table-leave");
+      await publish_auto_leave(r, `/internal/publish/table/${tableId}`, { type: "table:leave", senderId: userId, data: isSpectator ? { isSpectator: true } : {} }, { ts: Date.now(), ua: "nchan-auto-table-leave", origin: "internal", msgId: createMessageId() });
     }
     r.return(204);
   } catch (e) {
@@ -903,7 +905,7 @@ async function table_unsub(r) {
 }
 
 async function publish_leave(r, userId) {
-  await publish_auto_leave(r, "/internal/publish/presence/lobby", { m: "p", t: "l", u: userId }, "nchan-auto-leave", true);
+  await publish_auto_leave(r, "/internal/publish/presence/lobby", { m: "p", t: "l", u: userId }, { t: Date.now(), o: "internal" });
 }
 
 async function presence_unsub(r) {
