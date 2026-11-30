@@ -60,21 +60,55 @@ and `/internal/table/unsub` in `docker/nchan.conf`. It matches what the nchan
 docs require for aborted subscribers, but it changed no measurement above.
 Keep or revert once the real cause is known.
 
+## Confirmed defect: the auto-leave is addressed to a percent-encoded uid
+
+Found with a local probe and fixed in `docker/nchan_meta.js`.
+
+`NchanClient.subscribePresence()` builds the subscribe URL with
+`uid=${encodeURIComponent(userId)}` (`src/nchanclient.ts:226`). nginx forwards
+that argument undecoded as `X-User-Id` (`proxy_set_header X-User-Id $arg_uid`,
+which does not percent-decode), and `presence_unsub()` used it verbatim in the
+leave frame. For an ASCII id the two forms are identical; for anything else they
+are not:
+
+```
+join frame : {"m":"p","t":"j","u":"제니-hrsd", ...}
+leave frame: {"m":"p","t":"l","u":"%EC%A0%9C%EB%8B%88-hrsd", ...}
+```
+
+Peers store users under the join's `u`, so `users.delete("%EC%A0%9C...")`
+misses: the row stays **forever**, which is exactly the reported symptom. The
+same mismatch made `presence_unsub` delete the wrong `presence_live` key, and
+`table_unsub` publish a `senderId` the opponent cannot match.
+
+Declared URLs are also canonicalised by the browser, so this hits any non-ASCII
+name even if a client forgets to encode: Chromium percent-encodes non-ASCII in
+a `wss:` URL's query, Firefox leaves the raw UTF-8 bytes. Both browsers are in
+the repro.
+
+Fix: `subscriberUserId()` decodes `X-User-Id` once (falling back to the raw
+value when it is not valid percent-encoding) and is used by `presence_unsub`,
+`table_unsub` and `table_sub`. Verified locally: join and leave `u` now match for
+`제니-hrsd` and for an ASCII control, and `docker/testnchan.sh` passes 32/32.
+
+Note on the production log: the leave line for `제니-hrsd` printed a decoded uid,
+so that particular session's leave was already addressed correctly (it came
+through Firefox, whose raw query bytes need no decoding). The fix closes the
+Chromium/other-encoded case; it does not by itself explain that session, which
+still needs the survivor-side check below.
+
 ## New instrumentation (this change)
 
 Server, `docker/nchan_meta.js`:
 
-- `[presence] client leave uid=<id> ts=<ms>` — an explicit leave reached
-  `publish()`. Includes leaves from other clients and from a page unload.
-- `[presence] disconnect leave uid=<id> ts=<ms>` — `presence_unsub()` published
-  the auto-leave.
 - `[presence] disconnect leave skipped: no uid in unsubscribe request` — nginx
   fired the hook but `$arg_uid` was missing, so no leave was published.
 
-Read them from `GET /api/stats` → `njs_logs` (the tail of
+Read it from `GET /api/stats` → `njs_logs` (the tail of
 `/var/log/nginx/njs_error.log`, level `info`), or `npm run docker:logs` locally.
-Related counters in the same response, under `system_stats`:
-`presence_leave_total`, `presence_publish_total`,
+Whether a leave or auto-leave was published is tracked by counters in the same
+response, under `system_stats`: `presence_leave_total` (any leave frame,
+including page-unload beacons and auto-leaves), `presence_publish_total`,
 `presence_unsubscribe_total`, `presence_unsubscribe_websocket_total`.
 
 Client, `src/lobby.ts`:
@@ -98,19 +132,19 @@ and after, recording `njs_logs` and `system_stats` with timestamps.
 
 ### 2. Follow the decision tree
 
-- **No `disconnect leave` and no `client leave` log, `presence_unsubscribe_*`
-  unchanged** → the container never saw the socket close. Compare
+- **`presence_leave_total` unchanged and `presence_unsubscribe_*` unchanged**
+  → the container never saw the socket close. Compare
   `/nchan_stats` `subscribers` before/after. The browser process did not close
   the connection (another document/window holding the same identity, or the OS
   leaving it open). Fix has to be expiry-based, not hook-based.
-- **`disconnect leave` logged, survivor logs nothing** → the leave was
+- **`presence_leave_total` rose, survivor logs nothing** → the leave was
   published but not delivered to that subscription. Run the control test in
   step 3: if the survivor also misses a *new* user's join, its subscription is
   dead and the ghost is a stale UI, unrelated to leaves.
-- **`client leave` logged but no `disconnect leave`** → the page-unload beacon
-  worked and the socket close was not observed; check whether the auto-leave is
-  merely late (20 s) or absent, and whether the explicit leave is the only one
-  that should matter.
+- **Leave counted but `presence_unsubscribe_total` unchanged** → the page-unload
+  beacon worked and the socket close was not observed; check whether the
+  auto-leave is merely late (20 s) or absent, and whether the explicit leave is
+  the only one that should matter.
 - **Survivor logs `applied leave` but the row stays** → something re-adds the
   user: a heartbeat from another document under the same `userId` (see step 5),
   or the UI did not re-render (check `UserSlotManager.update` inputs).
@@ -139,9 +173,9 @@ navigator.sendBeacon(
 Hypothesis: a Blob whose type is not CORS-safelisted makes `sendBeacon` fail
 cross-origin (it returns `true`, so `nchanclient.publish()` never falls back to
 `fetch`), while the same call works same-origin on localhost. That would make
-every page-unload leave on Render a no-op. Verify by watching for
-`[presence] client leave uid=zz-beacon` in `/api/stats` → `njs_logs`, and by
-checking `zz-beacon` does not appear in `/api/online/presence`.
+every page-unload leave on Render a no-op. Verify by watching
+`presence_leave_total` in `/api/stats` → `system_stats` as the beacon is sent,
+and by checking `zz-beacon` does not appear in `/api/online/presence`.
 
 ### 5. Check for a second document under the same `userId`
 

@@ -791,10 +791,6 @@ async function publish(r) {
     incrementStat("presence_publish_total");
     if (reqText.includes('"t":"l"') || reqText.includes('"type":"leave"')) {
       incrementStat("presence_leave_total");
-      // Diagnostic for ghost users: a leave published by a client (page unload or
-      // an explicit leave). Read it from /api/stats -> njs_logs, or docker:logs.
-      const leaveUser = incoming && (incoming.u || incoming.userId);
-      r.log(`[presence] client leave uid=${leaveUser || "?"} ts=${Date.now()}`);
     }
   }
   // Counted only where the frame is actually forwarded: a suppressed legacy
@@ -813,6 +809,23 @@ async function publish(r) {
 // so the zone timeout in docker/nginx.conf is only the fallback. The referrer
 // window /api/referrers reports is the same value.
 const IP_CACHE_TTL_MS = 3 * 24 * 60 * 60 * 1000;
+
+// nginx forwards the subscriber's uid as the raw query argument
+// (proxy_set_header X-User-Id $arg_uid in nchan.conf, which is not
+// percent-decoded), while a join frame carries the id straight from JSON.
+// Decode once so a disconnect leave addresses the key peers actually stored:
+// an id like "제니-hrsd" arrives here as "%EC%A0%9C%EB%8B%88-hrsd" and a
+// leave for that string never matches the joined user, leaving a ghost row.
+// A value that is already raw (or has a stray %) is returned unchanged.
+function subscriberUserId(r) {
+  const raw = r.headersIn['X-User-Id'];
+  if (!raw) return 'unknown';
+  try {
+    return decodeURIComponent(raw);
+  } catch (e) {
+    return raw;
+  }
+}
 
 function presence_sub(r) {
   try {
@@ -867,7 +880,7 @@ async function publish_auto_leave(r, publishPath, payload, meta) {
 
 function table_sub(r) {
   try {
-    const userId = r.headersIn['X-User-Id'] || 'unknown';
+    const userId = subscriberUserId(r);
     const tableId = r.headersIn['X-Nchan-Channel-Id'];
     noteSubscriber(tableId, 1);
     // Remember the table for /api/tables/recent. A failed set (zone full) must
@@ -895,7 +908,7 @@ function table_sub(r) {
 
 async function table_unsub(r) {
   try {
-    const userId = r.headersIn['X-User-Id'] || 'unknown';
+    const userId = subscriberUserId(r);
     const tableId = r.headersIn['X-Nchan-Channel-Id'];
     noteSubscriber(tableId, -1);
     if (userId !== 'unknown' && tableId) {
@@ -915,7 +928,7 @@ async function publish_leave(r, userId) {
 
 async function presence_unsub(r) {
   try {
-    const userId = r.headersIn['X-User-Id'] || 'unknown';
+    const userId = subscriberUserId(r);
     noteSubscriber("presence/lobby", -1);
     incrementStat("presence_unsubscribe_total");
     incrementStat("presence_unsubscribe_websocket_total");
@@ -926,10 +939,6 @@ async function presence_unsub(r) {
       // shown again.
       ngx.shared.presence_live.delete(PRESENCE_KEY_PREFIX + userId);
       await publish_leave(r, userId);
-      // Diagnostic: the disconnect-driven auto-leave actually reached the
-      // channel. If this line is missing for a killed browser, nginx never saw
-      // the socket close (or the subrequest was cancelled before publishing).
-      r.log(`[presence] disconnect leave uid=${userId} ts=${Date.now()}`);
     } else {
       r.log("[presence] disconnect leave skipped: no uid in unsubscribe request");
     }
