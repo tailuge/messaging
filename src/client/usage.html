@@ -5,12 +5,15 @@
     <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Support Terminal: Usage</title>
-    <meta name="description" content="A dashboard for monitoring usage metrics." />
+    <meta
+      name="description"
+      content="A dashboard for monitoring usage metrics."
+    />
     <style>
       body {
         background-color: #000;
         color: #fff;
-        font-family: 'IBM Plex Mono', monospace;
+        font-family: "IBM Plex Mono", monospace;
         margin: 0;
         padding: 10px 20px;
         /* Column layout so the link footer can sit at the bottom of the page. */
@@ -223,11 +226,24 @@
     <header class="header">
       <h1 class="title">USAGE</h1>
       <div class="server-stats-links">
-        <a href="https://vercel.com/tailuges-projects/~/usage" target="_blank" rel="noopener">VERCEL</a>
-        <a href="https://dashboard.render.com/web/srv-ctk5bmtds78s73eteil0/metrics" target="_blank" rel="noopener"
+        <a
+          href="https://vercel.com/tailuges-projects/~/usage"
+          target="_blank"
+          rel="noopener"
+          >VERCEL</a
+        >
+        <a
+          href="https://dashboard.render.com/web/srv-ctk5bmtds78s73eteil0/metrics"
+          target="_blank"
+          rel="noopener"
           >RENDER</a
         >
-        <a href="https://vercel.com/tailuges-projects/scoreboard/stores" target="_blank" rel="noopener">KV</a>
+        <a
+          href="https://vercel.com/tailuges-projects/scoreboard/stores"
+          target="_blank"
+          rel="noopener"
+          >KV</a
+        >
       </div>
     </header>
     <main id="chart-grid" class="chart-grid">
@@ -240,10 +256,23 @@
         aria-label="Users online and network bytes since uptime"
       ></div>
       <div id="games-completed" class="chart-container"></div>
-      <div id="lang-chart" class="chart-container" role="group" aria-label="Usage by language"></div>
-      <div id="game-chart" class="chart-container" role="group" aria-label="Usage by game type"></div>
+      <div
+        id="lang-chart"
+        class="chart-container"
+        role="group"
+        aria-label="Usage by language"
+      ></div>
+      <div
+        id="game-chart"
+        class="chart-container"
+        role="group"
+        aria-label="Usage by game type"
+      ></div>
 
-      <section class="routes-section net-routes-section" aria-label="API bytes by route">
+      <section
+        class="routes-section net-routes-section"
+        aria-label="API bytes by route"
+      >
         <h2 class="chart-panel-title">API BYTES BY ROUTE</h2>
         <div class="table-scroll">
           <table class="routes-table net-routes-table">
@@ -260,7 +289,10 @@
         </div>
       </section>
 
-      <section class="routes-section referrers-section" aria-label="Recent referrer">
+      <section
+        class="routes-section referrers-section"
+        aria-label="Recent referrer"
+      >
         <h2 class="chart-panel-title">RECENT REFERRER</h2>
         <div class="table-scroll">
           <table class="routes-table routes-table-wide referrers-table">
@@ -275,7 +307,10 @@
         </div>
       </section>
 
-      <section class="routes-section referrers-section" aria-label="Referrers by page">
+      <section
+        class="routes-section referrers-section"
+        aria-label="Referrers by page"
+      >
         <h2 class="chart-panel-title">REFERRERS BY PAGE</h2>
         <div class="table-scroll">
           <table class="routes-table routes-table-wide page-referrers-table">
@@ -293,23 +328,108 @@
     </main>
 
     <footer class="source-pages" aria-label="Measured pages">
-      <a href="https://billiards.tailuge.workers.dev/chinese.html" target="_blank" rel="noopener">Chinese</a>
-      <a href="https://billiards.tailuge.workers.dev/korean.html" target="_blank" rel="noopener">Korean</a>
-      <a href="https://billiards.tailuge.workers.dev/german.html" target="_blank" rel="noopener">German</a>
-      <a href="https://billiards.tailuge.workers.dev/turkish.html" target="_blank" rel="noopener">Turkish</a>
-      <a href="https://billiards.tailuge.workers.dev/vietnamese.html" target="_blank" rel="noopener">Vietnamese</a>
-      <a href="https://billiards.tailuge.workers.dev/japanese.html" target="_blank" rel="noopener">Japanese</a>
-      <a href="https://billiards.tailuge.workers.dev/spanish.html" target="_blank" rel="noopener">Spanish</a>
-      <a href="https://billiards.tailuge.workers.dev/dutch.html" target="_blank" rel="noopener">Dutch</a>
-      <a href="https://billiards.tailuge.workers.dev/snooker.html" target="_blank" rel="noopener">Snooker</a>
-      <a href="https://billiards.tailuge.workers.dev/nineball.html" target="_blank" rel="noopener">Nineball</a>
-      <a href="https://billiards.tailuge.workers.dev/eightball.html" target="_blank" rel="noopener">Eightball</a>
-      <a href="https://billiards.tailuge.workers.dev/threecushion.html" target="_blank" rel="noopener">Three Cushion</a>
-      <a href="https://billiards.tailuge.workers.dev/map/index.html" target="_blank" rel="noopener">Map</a>
-      <a href="https://billiards.tailuge.workers.dev/reveal/" target="_blank" rel="noopener">Reveal</a>
-      <a href="https://billiards.tailuge.workers.dev/challenge/" target="_blank" rel="noopener">Challenge</a>
-      <a href="https://billiards.tailuge.workers.dev/lobby" target="_blank" rel="noopener">Lobby</a>
-      <a href="https://billiards.tailuge.workers.dev/" target="_blank" rel="noopener">Game</a>
+      <a
+        href="https://billiards.tailuge.workers.dev/chinese.html"
+        target="_blank"
+        rel="noopener"
+        >Chinese</a
+      >
+      <a
+        href="https://billiards.tailuge.workers.dev/korean.html"
+        target="_blank"
+        rel="noopener"
+        >Korean</a
+      >
+      <a
+        href="https://billiards.tailuge.workers.dev/german.html"
+        target="_blank"
+        rel="noopener"
+        >German</a
+      >
+      <a
+        href="https://billiards.tailuge.workers.dev/turkish.html"
+        target="_blank"
+        rel="noopener"
+        >Turkish</a
+      >
+      <a
+        href="https://billiards.tailuge.workers.dev/vietnamese.html"
+        target="_blank"
+        rel="noopener"
+        >Vietnamese</a
+      >
+      <a
+        href="https://billiards.tailuge.workers.dev/japanese.html"
+        target="_blank"
+        rel="noopener"
+        >Japanese</a
+      >
+      <a
+        href="https://billiards.tailuge.workers.dev/spanish.html"
+        target="_blank"
+        rel="noopener"
+        >Spanish</a
+      >
+      <a
+        href="https://billiards.tailuge.workers.dev/dutch.html"
+        target="_blank"
+        rel="noopener"
+        >Dutch</a
+      >
+      <a
+        href="https://billiards.tailuge.workers.dev/snooker.html"
+        target="_blank"
+        rel="noopener"
+        >Snooker</a
+      >
+      <a
+        href="https://billiards.tailuge.workers.dev/nineball.html"
+        target="_blank"
+        rel="noopener"
+        >Nineball</a
+      >
+      <a
+        href="https://billiards.tailuge.workers.dev/eightball.html"
+        target="_blank"
+        rel="noopener"
+        >Eightball</a
+      >
+      <a
+        href="https://billiards.tailuge.workers.dev/threecushion.html"
+        target="_blank"
+        rel="noopener"
+        >Three Cushion</a
+      >
+      <a
+        href="https://billiards.tailuge.workers.dev/map/index.html"
+        target="_blank"
+        rel="noopener"
+        >Map</a
+      >
+      <a
+        href="https://billiards.tailuge.workers.dev/reveal/"
+        target="_blank"
+        rel="noopener"
+        >Reveal</a
+      >
+      <a
+        href="https://billiards.tailuge.workers.dev/challenge/"
+        target="_blank"
+        rel="noopener"
+        >Challenge</a
+      >
+      <a
+        href="https://billiards.tailuge.workers.dev/lobby"
+        target="_blank"
+        rel="noopener"
+        >Lobby</a
+      >
+      <a
+        href="https://billiards.tailuge.workers.dev/"
+        target="_blank"
+        rel="noopener"
+        >Game</a
+      >
     </footer>
 
     <script
@@ -321,45 +441,47 @@
     <script type="module">
       const GROUPS = [
         {
-          id: 'lobby-game',
-          label: 'LOBBY & GAME ACTIVITY',
+          id: "lobby-game",
+          label: "LOBBY & GAME ACTIVITY",
           // The panel the operators read most often: give the newest month its own
           // third of the width instead of a sliver at the right edge.
           recentSplit: true,
           metrics: [
-            { id: 'lobby', label: 'LOBBY TRAFFIC', color: '#0055ff' },
-            { id: 'game', label: 'GAME ACTIVITY', color: '#9c27b0' },
+            { id: "lobby", label: "LOBBY TRAFFIC", color: "#0055ff" },
+            { id: "game", label: "GAME ACTIVITY", color: "#9c27b0" },
           ],
         },
         {
-          id: 'challenges-accepts',
-          label: 'CHALLENGES, ACCEPTS & PEAK ONLINE',
+          id: "challenges-accepts",
+          label: "CHALLENGES, ACCEPTS & PEAK ONLINE",
           // Same recent-month emphasis as the lobby panel.
           recentSplit: true,
           metrics: [
-            { id: 'createTable', label: 'CHALLENGES', color: '#ff3e00' },
-            { id: 'joinTable', label: 'ACCEPTS', color: '#4caf50' },
+            { id: "createTable", label: "CHALLENGES", color: "#ff3e00" },
+            { id: "joinTable", label: "ACCEPTS", color: "#4caf50" },
             // The day's highest simultaneous presence count, written once a day
             // by nchan_meta.js. One point per day, on the panel's own y axis.
-            { id: 'onlinePeak', label: 'PEAK ONLINE', color: '#ffc107' },
+            { id: "onlinePeak", label: "PEAK ONLINE", color: "#ffc107" },
           ],
         },
         {
-          id: 'games-completed',
-          label: 'GAMES COMPLETED',
-          metrics: [{ id: 'complete', label: 'GAMES COMPLETED', color: '#00bcd4' }],
+          id: "games-completed",
+          label: "GAMES COMPLETED",
+          metrics: [
+            { id: "complete", label: "GAMES COMPLETED", color: "#00bcd4" },
+          ],
         },
       ]
 
       const DAY_MS = 24 * 60 * 60 * 1000
 
-      const chartGrid = document.getElementById('chart-grid')
+      const chartGrid = document.getElementById("chart-grid")
 
       GROUPS.forEach((group) => {
         if (!document.getElementById(group.id)) {
-          const container = document.createElement('div')
+          const container = document.createElement("div")
           container.id = group.id
-          container.className = 'chart-container'
+          container.className = "chart-container"
           chartGrid.appendChild(container)
         }
       })
@@ -369,7 +491,7 @@
       // the server caches for ten minutes.
       async function loadUsage() {
         try {
-          const data = await getData('/api/usage')
+          const data = await getData("/api/usage")
           GROUPS.forEach((group) => plotGroup(group, data))
           plotBlogCharts(data)
         } catch (error) {
@@ -390,9 +512,9 @@
 
       function axisStyle() {
         return {
-          gridcolor: '#333',
-          linecolor: '#333',
-          tickfont: { family: SANS_FONT, size: 9, color: '#999' },
+          gridcolor: "#333",
+          linecolor: "#333",
+          tickfont: { family: SANS_FONT, size: 9, color: "#999" },
           zeroline: false,
         }
       }
@@ -406,38 +528,42 @@
       function chartLayout(title, overrides = {}) {
         const xaxis = {
           ...axisStyle(),
-          type: 'date',
+          type: "date",
           tickangle: 0,
-          dtick: 'M3',
-          tickformat: '%b %Y',
+          dtick: "M3",
+          tickformat: "%b %Y",
           ...(overrides.xaxis || {}),
         }
         // A split half sets `nticks` instead: a fixed quarterly step crowds the
         // labels once that half's width covers years of history.
-        if (overrides.xaxis && 'nticks' in overrides.xaxis) delete xaxis.dtick
+        if (overrides.xaxis && "nticks" in overrides.xaxis) delete xaxis.dtick
         return {
           title: {
             text: title,
-            font: { family: MONO_FONT, size: 11, color: '#888' },
+            font: { family: MONO_FONT, size: 11, color: "#888" },
             x: 0,
-            xanchor: 'left',
+            xanchor: "left",
             y: 0.99,
-            yref: 'container',
-            yanchor: 'top',
+            yref: "container",
+            yanchor: "top",
           },
           xaxis,
-          yaxis: { ...axisStyle(), rangemode: 'tozero', ...(overrides.yaxis || {}) },
-          legend: {
-            orientation: 'h',
-            yanchor: 'bottom',
-            y: 1.02,
-            xanchor: 'right',
-            x: 1,
-            font: { family: SANS_FONT, size: 9, color: '#999' },
-            bgcolor: 'rgba(0,0,0,0)',
+          yaxis: {
+            ...axisStyle(),
+            rangemode: "tozero",
+            ...(overrides.yaxis || {}),
           },
-          plot_bgcolor: 'rgba(0,0,0,0)',
-          paper_bgcolor: 'rgba(0,0,0,0)',
+          legend: {
+            orientation: "h",
+            yanchor: "bottom",
+            y: 1.02,
+            xanchor: "right",
+            x: 1,
+            font: { family: SANS_FONT, size: 9, color: "#999" },
+            bgcolor: "rgba(0,0,0,0)",
+          },
+          plot_bgcolor: "rgba(0,0,0,0)",
+          paper_bgcolor: "rgba(0,0,0,0)",
           margin: CHART_MARGIN,
           autosize: true,
           ...(overrides.extra || {}),
@@ -450,23 +576,31 @@
       //
       // A lone point has no segment to draw, so it is given a marker: otherwise a
       // series with one bucket renders as nothing at all.
-      function lineTrace({ label, color, points, axis, xAxis, smooth, showLegend = true }) {
+      function lineTrace({
+        label,
+        color,
+        points,
+        axis,
+        xAxis,
+        smooth,
+        showLegend = true,
+      }) {
         return {
           x: points.map((point) => point.x),
           y: points.map((point) => point.y),
           name: label,
-          type: 'scatter',
+          type: "scatter",
           showlegend: showLegend,
-          mode: points.length === 1 ? 'lines+markers' : 'lines',
+          mode: points.length === 1 ? "lines+markers" : "lines",
           line: {
             color,
             width: 2,
-            dash: 'solid',
-            ...(smooth ? { shape: 'spline', smoothing: 0.6 } : {}),
+            dash: "solid",
+            ...(smooth ? { shape: "spline", smoothing: 0.6 } : {}),
           },
           marker: { color, size: 6 },
           ...(xAxis ? { xaxis: xAxis } : {}),
-          yaxis: axis || 'y',
+          yaxis: axis || "y",
         }
       }
 
@@ -479,7 +613,7 @@
           x: points.map((point) => point.x),
           y: points.map((point) => point.y),
           name: label,
-          type: 'bar',
+          type: "bar",
           marker: { color },
         }
       }
@@ -503,7 +637,9 @@
       // a couple of weeks would show the same data at arbitrary widths.
       function panelSplit(series) {
         const dates = []
-        series.forEach(({ points }) => points.forEach((point) => dates.push(new Date(point.x).getTime())))
+        series.forEach(({ points }) =>
+          points.forEach((point) => dates.push(new Date(point.x).getTime()))
+        )
         if (dates.length === 0) return null
         let earliest = Infinity
         let latest = -Infinity
@@ -519,7 +655,9 @@
 
       function splitLayout(id, { earliest, cutoff, latest }) {
         const container = document.getElementById(id)
-        const plotWidth = container ? container.clientWidth - CHART_MARGIN.l - CHART_MARGIN.r : 0
+        const plotWidth = container
+          ? container.clientWidth - CHART_MARGIN.l - CHART_MARGIN.r
+          : 0
         // Domains are fractions of the plot area, so the pixel gap is converted
         // from the width rendered at load; a responsive resize scales it with the
         // container instead of holding it at exactly 8px. The seam is centred on
@@ -537,13 +675,13 @@
             dragmode: false,
             xaxis2: {
               ...axisStyle(),
-              type: 'date',
+              type: "date",
               tickangle: 0,
-              anchor: 'y',
+              anchor: "y",
               domain: [SPLIT_OLDER_SHARE + halfGap, 1],
               range: [cutoff, latest],
               dtick: 7 * DAY_MS,
-              tickformat: '%d %b',
+              tickformat: "%d %b",
             },
           },
         }
@@ -568,8 +706,12 @@
             traces.push(lineTrace({ label, color, points }))
             return
           }
-          const older = points.filter((point) => new Date(point.x).getTime() < split.cutoff)
-          const recent = points.filter((point) => new Date(point.x).getTime() >= split.cutoff)
+          const older = points.filter(
+            (point) => new Date(point.x).getTime() < split.cutoff
+          )
+          const recent = points.filter(
+            (point) => new Date(point.x).getTime() >= split.cutoff
+          )
           // One legend entry per metric: whichever half is drawn first owns it, so
           // a metric that exists only in the recent window is still labelled.
           let inLegend = false
@@ -578,15 +720,17 @@
             inLegend = true
           }
           if (recent.length) {
-            const bridged = older.length ? [older[older.length - 1], ...recent] : recent
+            const bridged = older.length
+              ? [older[older.length - 1], ...recent]
+              : recent
             traces.push(
               lineTrace({
                 label,
                 color,
                 points: bridged,
-                xAxis: 'x2',
+                xAxis: "x2",
                 showLegend: !inLegend,
-              }),
+              })
             )
           }
         })
@@ -594,53 +738,64 @@
         Plotly.newPlot(
           groupConfig.id,
           traces,
-          chartLayout(groupConfig.label, split ? splitLayout(groupConfig.id, split) : {}),
-          PLOT_CONFIG,
+          chartLayout(
+            groupConfig.label,
+            split ? splitLayout(groupConfig.id, split) : {}
+          ),
+          PLOT_CONFIG
         )
       }
 
       // Language and game-blog trends, read from the same aggregate response as
       // the activity panels above.
       const langSeries = [
-        ['chineseUsage', 'Chinese', '#d33'],
-        ['koreanUsage', 'Korean', '#36c'],
-        ['germanUsage', 'German', '#393'],
-        ['turkishUsage', 'Turkish', '#c83'],
-        ['vietnameseUsage', 'Vietnamese', '#93c'],
-        ['japaneseUsage', 'Japanese', '#653'],
-        ['spanishUsage', 'Spanish', '#e67e22'],
-        ['dutchUsage', 'Dutch', '#0891b2'],
+        ["chineseUsage", "Chinese", "#d33"],
+        ["koreanUsage", "Korean", "#36c"],
+        ["germanUsage", "German", "#393"],
+        ["turkishUsage", "Turkish", "#c83"],
+        ["vietnameseUsage", "Vietnamese", "#93c"],
+        ["japaneseUsage", "Japanese", "#653"],
+        ["spanishUsage", "Spanish", "#e67e22"],
+        ["dutchUsage", "Dutch", "#0891b2"],
       ]
 
       const gameSeries = [
-        ['snookerUsage', 'Snooker', '#8e44ad'],
-        ['nineballUsage', 'Nine Ball', '#2563eb'],
-        ['eightballUsage', 'Eight Ball', '#e5e7eb'],
-        ['threecushionUsage', 'Three Cushion', '#84cc16'],
-        ['mapUsage', 'Map', '#f39c12'],
-        ['revealUsage', 'Reveal', '#2dd4bf'],
-        ['challengeUsage', 'Challenge', '#e11d48'],
+        ["snookerUsage", "Snooker", "#8e44ad"],
+        ["nineballUsage", "Nine Ball", "#2563eb"],
+        ["eightballUsage", "Eight Ball", "#e5e7eb"],
+        ["threecushionUsage", "Three Cushion", "#84cc16"],
+        ["mapUsage", "Map", "#f39c12"],
+        ["revealUsage", "Reveal", "#2dd4bf"],
+        ["challengeUsage", "Challenge", "#e11d48"],
       ]
 
       // Language and game-blog trends: one line per page, aligned to the union of
       // dates so a day a page skipped still dips to zero for it.
       function plotBlogCharts(data) {
-        plotBlogChart('lang-chart', 'LANGUAGE BLOGS', langSeries, data)
-        plotBlogChart('game-chart', 'GAME BLOGS', gameSeries, data)
+        plotBlogChart("lang-chart", "LANGUAGE BLOGS", langSeries, data)
+        plotBlogChart("game-chart", "GAME BLOGS", gameSeries, data)
       }
 
       function plotBlogChart(elementId, title, series, data) {
-        const rows = series.flatMap(([key]) => (Array.isArray(data[key]) ? data[key].map((item) => item.date) : []))
+        const rows = series.flatMap(([key]) =>
+          Array.isArray(data[key]) ? data[key].map((item) => item.date) : []
+        )
         const dates = [...new Set(rows)].sort()
 
         const traces = series.map(([key, label, color]) => {
           const counts = new Map(
-            (Array.isArray(data[key]) ? data[key] : []).map((item) => [item.date, Number(item.count)]),
+            (Array.isArray(data[key]) ? data[key] : []).map((item) => [
+              item.date,
+              Number(item.count),
+            ])
           )
           return lineTrace({
             label,
             color,
-            points: dates.map((date) => ({ x: date, y: counts.get(date) || 0 })),
+            points: dates.map((date) => ({
+              x: date,
+              y: counts.get(date) || 0,
+            })),
           })
         })
 
@@ -652,30 +807,33 @@
       // so one date axis carries both; the byte stack is read on the left axis,
       // the user count on the right.
       function activityLayout(spanMs) {
-        const layout = chartLayout('USERS ONLINE & NETWORK (TOTAL Mb / HR)', {
-          xaxis: { nticks: 8, tickformat: spanMs > DAY_MS ? '%b %d %H:%M' : '%H:%M' },
+        const layout = chartLayout("USERS ONLINE & NETWORK (TOTAL Mb / HR)", {
+          xaxis: {
+            nticks: 8,
+            tickformat: spanMs > DAY_MS ? "%b %d %H:%M" : "%H:%M",
+          },
           yaxis: {
             // One decimal keeps the labels to four characters (0.5Mb, 12.0Mb),
             // and the smaller tick font keeps them inside the 32px left margin.
-            tickformat: ',.1f',
-            hoverformat: ',.1f',
-            ticksuffix: 'Mb',
-            tickfont: { family: SANS_FONT, size: 8, color: '#999' },
+            tickformat: ",.1f",
+            hoverformat: ",.1f",
+            ticksuffix: "Mb",
+            tickfont: { family: SANS_FONT, size: 8, color: "#999" },
           },
           extra: {
             // One tooltip per bucket listing every series, so the individual
             // bars can be read alongside the total the stack tops out at.
-            hovermode: 'x unified',
+            hovermode: "x unified",
             // The byte series share each hour's slot, stacked rather than grouped.
-            barmode: 'stack',
+            barmode: "stack",
             bargap: 0.05,
             yaxis2: {
               ...axisStyle(),
-              overlaying: 'y',
-              side: 'right',
+              overlaying: "y",
+              side: "right",
               showgrid: false,
-              rangemode: 'tozero',
-              tickformat: 'd',
+              rangemode: "tozero",
+              tickformat: "d",
             },
           },
         })
@@ -711,7 +869,10 @@
       // applied to the recorded samples only, then the live count is appended as
       // sent — it is what the server reports now, not a point to smooth.
       function userPoints(data) {
-        const samples = (data.samples || []).map(([ts, count]) => ({ x: ts, y: Number(count) }))
+        const samples = (data.samples || []).map(([ts, count]) => ({
+          x: ts,
+          y: Number(count),
+        }))
         const points = movingAverage3(samples)
         points.push({ x: data.ts, y: Number(data.current) })
         return points
@@ -732,24 +893,31 @@
           track(points)
           traces.push(
             lineTrace({
-              label: 'USERS ONLINE',
-              color: '#f59e0b',
+              label: "USERS ONLINE",
+              color: "#f59e0b",
               points,
               smooth: true,
-              axis: 'y2',
-            }),
+              axis: "y2",
+            })
           )
         }
         if (net) {
           NET_SERIES.forEach((series) => {
             const points = netSeries(net, series.key)
             track(points)
-            traces.push(barTrace({ label: series.label, color: series.color, points }))
+            traces.push(
+              barTrace({ label: series.label, color: series.color, points })
+            )
           })
         }
 
         const spanMs = Number.isFinite(min) ? max - min : 0
-        Plotly.newPlot('activity-chart', traces, activityLayout(spanMs), PLOT_CONFIG)
+        Plotly.newPlot(
+          "activity-chart",
+          traces,
+          activityLayout(spanMs),
+          PLOT_CONFIG
+        )
       }
 
       // Network bytes from the server's in-memory counters. The series are dense
@@ -758,8 +926,8 @@
       // WebSocket frames are not compressed at all, so only the API line is
       // inflated relative to the wire.
       function formatBytes(value) {
-        if (!value) return '0 B'
-        const units = ['B', 'KB', 'MB', 'GB']
+        if (!value) return "0 B"
+        const units = ["B", "KB", "MB", "GB"]
         let index = 0
         let size = Number(value)
         while (size >= 1024 && index < units.length - 1) {
@@ -770,10 +938,10 @@
       }
 
       const NET_SERIES = [
-        { key: 'presence.out', label: 'PRESENCE OUT', color: '#0055ff' },
-        { key: 'table.out', label: 'TABLE OUT', color: '#9c27b0' },
-        { key: 'api.out', label: 'API OUT', color: '#00bcd4' },
-        { key: 'in', label: 'PUBLISH IN', color: '#888' },
+        { key: "presence.out", label: "PRESENCE OUT", color: "#0055ff" },
+        { key: "table.out", label: "TABLE OUT", color: "#9c27b0" },
+        { key: "api.out", label: "API OUT", color: "#00bcd4" },
+        { key: "in", label: "PUBLISH IN", color: "#888" },
       ]
 
       // The minute slots are accumulated into one-hour buckets, aligned to a round
@@ -790,9 +958,9 @@
         const series = data.series || {}
         const blank = () => new Array(data.minutes).fill(0)
         let values
-        if (key === 'in') {
-          const presence = series['presence.in'] || blank()
-          const table = series['table.in'] || blank()
+        if (key === "in") {
+          const presence = series["presence.in"] || blank()
+          const table = series["table.in"] || blank()
           values = presence.map((value, index) => value + (table[index] || 0))
         } else {
           values = series[key] || blank()
@@ -804,7 +972,9 @@
           buckets.set(x, (buckets.get(x) || 0) + value)
         })
 
-        return [...buckets.entries()].sort((a, b) => a[0] - b[0]).map(([x, bytes]) => ({ x, y: bytes / (1024 * 1024) }))
+        return [...buckets.entries()]
+          .sort((a, b) => a[0] - b[0])
+          .map(([x, bytes]) => ({ x, y: bytes / (1024 * 1024) }))
       }
 
       // The busiest API routes over the same window as the chart, as four
@@ -814,47 +984,51 @@
       // from the outbound channel bytes the chart already plots. Nothing counts
       // publishes per channel, so its call columns stay blank rather than guessed.
       function renderRoutes(routes, series = {}) {
-        const body = document.getElementById('net-routes')
-        body.textContent = ''
+        const body = document.getElementById("net-routes")
+        body.textContent = ""
         const measured = (routes || []).filter((route) => route.bytes > 0)
         const top = measured.slice(0, 6)
         // The match-results port answers a few hundred bytes per upload, so a table
         // ranked purely by bytes would never show it while bigger routes are live.
         // Keep its row visible whenever it is measured, outside the top-six cut.
         measured.forEach((route) => {
-          if (route.route === 'match-results' && top.indexOf(route) === -1) {
+          if (route.route === "match-results" && top.indexOf(route) === -1) {
             top.push(route)
           }
         })
-        const nchanBytes = ['presence.out', 'table.out'].reduce(
-          (sum, key) => sum + (series[key] || []).reduce((total, value) => total + value, 0),
-          0,
+        const nchanBytes = ["presence.out", "table.out"].reduce(
+          (sum, key) =>
+            sum +
+            (series[key] || []).reduce((total, value) => total + value, 0),
+          0
         )
         if (top.length === 0 && !nchanBytes) {
           const empty = body.insertRow().insertCell()
           empty.colSpan = 4
-          empty.textContent = 'nothing recorded yet'
+          empty.textContent = "nothing recorded yet"
           return
         }
         top.forEach((route) => {
           const row = body.insertRow()
-          const name = document.createElement('span')
-          name.className = 'net-route-name'
+          const name = document.createElement("span")
+          name.className = "net-route-name"
           name.textContent = route.calls ? `/api/${route.route}` : route.route
           row.insertCell().appendChild(name)
           row.insertCell().textContent = formatBytes(route.bytes)
           row.insertCell().textContent = route.calls
-          row.insertCell().textContent = route.calls ? formatBytes(route.bytes / route.calls) : '–'
+          row.insertCell().textContent = route.calls
+            ? formatBytes(route.bytes / route.calls)
+            : "–"
         })
         if (nchanBytes) {
           const row = body.insertRow()
-          const name = document.createElement('span')
-          name.className = 'net-route-name'
-          name.textContent = '/nchan/'
+          const name = document.createElement("span")
+          name.className = "net-route-name"
+          name.textContent = "/nchan/"
           row.insertCell().appendChild(name)
           row.insertCell().textContent = formatBytes(nchanBytes)
-          row.insertCell().textContent = '–'
-          row.insertCell().textContent = '–'
+          row.insertCell().textContent = "–"
+          row.insertCell().textContent = "–"
         }
       }
 
@@ -862,15 +1036,22 @@
       // always cover the same window. Loaded once per visit: this page does not
       // poll or refresh on its own.
       async function loadActivity() {
-        const [users, net] = await Promise.allSettled([getData('/api/presence/history'), getData('/api/net/history')])
-        if (users.status === 'rejected') {
-          console.error('Could not load users-online history:', users.reason)
+        const [users, net] = await Promise.allSettled([
+          getData("/api/presence/history"),
+          getData("/api/net/history"),
+        ])
+        if (users.status === "rejected") {
+          console.error("Could not load users-online history:", users.reason)
         }
-        if (net.status === 'rejected') {
-          console.error('Could not load network history:', net.reason)
+        if (net.status === "rejected") {
+          console.error("Could not load network history:", net.reason)
         }
-        renderActivity(users.status === 'fulfilled' ? users.value : null, net.status === 'fulfilled' ? net.value : null)
-        if (net.status === 'fulfilled') renderRoutes(net.value.routes, net.value.series)
+        renderActivity(
+          users.status === "fulfilled" ? users.value : null,
+          net.status === "fulfilled" ? net.value : null
+        )
+        if (net.status === "fulfilled")
+          renderRoutes(net.value.routes, net.value.series)
       }
 
       // Canonical page label for the referrers-by-page table. The same page is
@@ -879,24 +1060,26 @@
       // dropped: /billiards/dist/map/index.html reads as /map/.
       function canonicalPage(page) {
         let path = String(page)
-        if (path.indexOf('/billiards/dist') === 0) {
-          path = path.slice('/billiards/dist'.length)
+        if (path.indexOf("/billiards/dist") === 0) {
+          path = path.slice("/billiards/dist".length)
         }
-        if (path.endsWith('.html')) path = path.slice(0, -'.html'.length)
+        if (path.endsWith(".html")) path = path.slice(0, -".html".length)
         // Removed after the suffix so /map/index.html leaves the trailing slash.
-        path = path.replace(/index$/, '')
-        return path || '/'
+        path = path.replace(/index$/, "")
+        return path || "/"
       }
 
       // Every page on the GitHub Pages deployment shares one host, so a visit
       // that came from another page there is rolled up to the site root: the
       // individual paths say nothing about where traffic came from, and folding
       // them here also merges their counts into a single row.
-      const GITHUB_PAGES_ORIGIN = 'https://tailuge.github.io/'
+      const GITHUB_PAGES_ORIGIN = "https://tailuge.github.io/"
 
       function normalizeReferrer(ref) {
         const value = String(ref)
-        return value.toLowerCase().indexOf(GITHUB_PAGES_ORIGIN) === 0 ? GITHUB_PAGES_ORIGIN : value
+        return value.toLowerCase().indexOf(GITHUB_PAGES_ORIGIN) === 0
+          ? GITHUB_PAGES_ORIGIN
+          : value
       }
 
       // The server keys its counters by the exact pathname each page reports, so
@@ -937,7 +1120,9 @@
       function referrerHref(ref) {
         try {
           const url = new URL(ref)
-          return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null
+          return url.protocol === "http:" || url.protocol === "https:"
+            ? url.href
+            : null
         } catch (error) {
           return null
         }
@@ -949,19 +1134,19 @@
       // docker/nchan_meta.js). There is no history behind it, so this is a table
       // rather than another line chart.
       async function loadReferrers() {
-        const body = document.getElementById('referrer-rows')
+        const body = document.getElementById("referrer-rows")
         let rows = []
         try {
-          const data = await getData('/api/referrers')
+          const data = await getData("/api/referrers")
           rows = Array.isArray(data.referrers) ? data.referrers : []
         } catch (error) {
           console.error(`Could not load referrer sites: ${error.message}`)
         }
-        body.textContent = ''
+        body.textContent = ""
         if (rows.length === 0) {
           const empty = body.insertRow().insertCell()
           empty.colSpan = 2
-          empty.textContent = 'nothing recorded yet'
+          empty.textContent = "nothing recorded yet"
           return
         }
         rows.forEach((row) => {
@@ -972,13 +1157,15 @@
           // Referer header (and implies noopener); `nofollow` asks search engines
           // not to credit the link. A ref that is not http(s) (e.g. an app scheme)
           // stays plain text rather than becoming a dead link.
-          const link = referrerHref(row.ref) ? document.createElement('a') : document.createElement('span')
-          link.className = 'referrer-name'
+          const link = referrerHref(row.ref)
+            ? document.createElement("a")
+            : document.createElement("span")
+          link.className = "referrer-name"
           link.textContent = row.ref
-          if (link.tagName === 'A') {
+          if (link.tagName === "A") {
             link.href = referrerHref(row.ref)
-            link.target = '_blank'
-            link.rel = 'noreferrer noopener nofollow'
+            link.target = "_blank"
+            link.rel = "noreferrer noopener nofollow"
           }
           tr.insertCell().appendChild(link)
         })
@@ -989,20 +1176,20 @@
       // so this is the one view that knows which page got the visit. In-memory
       // since process start, so totals rather than a time series.
       async function loadPageReferrers() {
-        const body = document.getElementById('page-referrer-rows')
+        const body = document.getElementById("page-referrer-rows")
         let pages = []
         try {
-          const data = await getData('/api/referrers/pages')
+          const data = await getData("/api/referrers/pages")
           pages = Array.isArray(data.pages) ? data.pages : []
         } catch (error) {
           console.error(`Could not load page referrers: ${error.message}`)
         }
-        body.textContent = ''
+        body.textContent = ""
         pages = mergePageReferrers(pages)
         if (pages.length === 0) {
           const empty = body.insertRow().insertCell()
           empty.colSpan = 3
-          empty.textContent = 'nothing recorded yet'
+          empty.textContent = "nothing recorded yet"
           return
         }
         pages.forEach((page) => {
@@ -1013,16 +1200,18 @@
             if (index === 0) {
               const pageCell = tr.insertCell()
               pageCell.rowSpan = page.refs.length
-              pageCell.className = 'page-name'
+              pageCell.className = "page-name"
               pageCell.textContent = page.page
             }
-            const link = referrerHref(row.ref) ? document.createElement('a') : document.createElement('span')
-            link.className = 'referrer-name'
+            const link = referrerHref(row.ref)
+              ? document.createElement("a")
+              : document.createElement("span")
+            link.className = "referrer-name"
             link.textContent = row.ref
-            if (link.tagName === 'A') {
+            if (link.tagName === "A") {
               link.href = referrerHref(row.ref)
-              link.target = '_blank'
-              link.rel = 'noreferrer noopener nofollow'
+              link.target = "_blank"
+              link.rel = "noreferrer noopener nofollow"
             }
             tr.insertCell().appendChild(link)
           })

@@ -7,7 +7,10 @@
       href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>D</text></svg>"
     />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="Dashboard for Nchan and Nginx server metrics and system status." />
+    <meta
+      name="description"
+      content="Dashboard for Nchan and Nginx server metrics and system status."
+    />
     <title>Nchan Dashboard</title>
     <style>
       * {
@@ -25,7 +28,9 @@
         --border-color: #dee2e6;
       }
       body {
-        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+        font-family:
+          -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+          "Helvetica Neue", Arial, sans-serif;
         background-color: var(--bg-color);
         color: var(--text-color);
         margin: 0;
@@ -137,7 +142,7 @@
         font-size: 0.7rem;
         color: #333333;
       }
-      input[type='text'] {
+      input[type="text"] {
         padding: 5px 1px;
         border: 1px solid var(--border-color);
         border-radius: 4px;
@@ -414,7 +419,9 @@
           <div class="card-content" id="presence-info">
             <div class="presence-controls">
               <span id="presence-meta" class="refresh-tag">Loading…</span>
-              <button type="button" onclick="loadPresence()">Refresh online users</button>
+              <button type="button" onclick="loadPresence()">
+                Refresh online users
+              </button>
             </div>
             <ul id="presence-list">
               <li class="muted">Loading presence registry…</li>
@@ -466,7 +473,9 @@
               </thead>
               <tbody>
                 <tr>
-                  <td colspan="2" class="empty-cell">No referrer data available.</td>
+                  <td colspan="2" class="empty-cell">
+                    No referrer data available.
+                  </td>
                 </tr>
               </tbody>
             </table>
@@ -550,22 +559,22 @@
     <script>
       function toggleCard(cardId) {
         const card = document.getElementById(cardId)
-        card.classList.toggle('collapsed')
-        const indicator = card.querySelector('.toggle-indicator')
-        indicator.textContent = card.classList.contains('collapsed') ? '▸' : '▾'
+        card.classList.toggle("collapsed")
+        const indicator = card.querySelector(".toggle-indicator")
+        indicator.textContent = card.classList.contains("collapsed") ? "▸" : "▾"
       }
 
       function escapeHtml(text) {
-        const div = document.createElement('div')
+        const div = document.createElement("div")
         div.textContent = text
         return div.innerHTML
       }
 
       function safeDecode(str) {
-        if (!str || typeof str !== 'string') return str || ''
+        if (!str || typeof str !== "string") return str || ""
         try {
           const decoded = decodeURIComponent(str)
-          if (decoded !== str && decoded.includes('%')) {
+          if (decoded !== str && decoded.includes("%")) {
             try {
               return decodeURIComponent(decoded)
             } catch (e) {
@@ -587,14 +596,15 @@
         const arenaId = user.A || user.arenaId
         const rule = user.r || user.ruleType
         const spectator = user.S === true || user.isSpectator === true
-        if (tableId) return `${rule || 'game'} @ ${tableId}${spectator ? ' (spectating)' : ''}`
+        if (tableId)
+          return `${rule || "game"} @ ${tableId}${spectator ? " (spectating)" : ""}`
         if (arenaId) return `arena ${arenaId}`
-        return 'available'
+        return "available"
       }
 
       function presenceAge(meta) {
-        const ts = meta && (typeof meta.t === 'number' ? meta.t : meta.ts)
-        if (typeof ts !== 'number') return 'unknown age'
+        const ts = meta && (typeof meta.t === "number" ? meta.t : meta.ts)
+        if (typeof ts !== "number") return "unknown age"
         const seconds = Math.max(0, Math.round((Date.now() - ts) / 1000))
         if (seconds < 60) return `${seconds}s ago`
         if (seconds < 3600) return `${Math.round(seconds / 60)}m ago`
@@ -604,60 +614,73 @@
       // Time since firstseen as compact 2h34m (dashboard-only firstSeen in
       // meta.f; falls back to the frame time for legacy entries without one).
       function presenceJoinDur(meta, nowMs) {
-        const now = typeof nowMs === 'number' ? nowMs : Date.now()
+        const now = typeof nowMs === "number" ? nowMs : Date.now()
         const first =
-          meta && (typeof meta.f === 'number' ? meta.f : typeof meta.firstSeen === 'number' ? meta.firstSeen : null)
-        const base = first !== null ? first : meta && (typeof meta.t === 'number' ? meta.t : meta.ts)
-        if (typeof base !== 'number') return '?'
+          meta &&
+          (typeof meta.f === "number"
+            ? meta.f
+            : typeof meta.firstSeen === "number"
+              ? meta.firstSeen
+              : null)
+        const base =
+          first !== null
+            ? first
+            : meta && (typeof meta.t === "number" ? meta.t : meta.ts)
+        if (typeof base !== "number") return "?"
         const mins = Math.max(0, Math.floor((now - base) / 60000))
         const hours = Math.floor(mins / 60)
         const mm = mins % 60
         if (hours === 0) return `${mm}m`
-        return `${hours}h${mm < 10 ? '0' + mm : mm}m`
+        return `${hours}h${mm < 10 ? "0" + mm : mm}m`
       }
 
       function presenceRow(user, nowMs) {
-        const name = user.n || user.userName || '(no name)'
-        const id = user.u || user.userId || '?'
+        const name = user.n || user.userName || "(no name)"
+        const id = user.u || user.userId || "?"
         const meta = user.meta || {}
-        const country = meta.c || meta.country || ''
-        const city = meta.y || meta.city || ''
-        const place = [country, city].filter(Boolean).join(' ')
-        const li = document.createElement('li')
+        const country = meta.c || meta.country || ""
+        const city = meta.y || meta.city || ""
+        const place = [country, city].filter(Boolean).join(" ")
+        const li = document.createElement("li")
         li.textContent =
           `${name} (${id}) — ${presenceState(user)} — ${presenceAge(meta)} — ${presenceJoinDur(meta, nowMs)}` +
-          (place ? ` — ${place}` : '')
+          (place ? ` — ${place}` : "")
         return li
       }
 
       async function loadPresence() {
-        const meta = document.getElementById('presence-meta')
-        const list = document.getElementById('presence-list')
+        const meta = document.getElementById("presence-meta")
+        const list = document.getElementById("presence-list")
         if (!meta || !list) return
-        meta.textContent = 'Loading…'
+        meta.textContent = "Loading…"
         try {
-          const response = await fetch('/api/online/presence', { cache: 'no-store' })
+          const response = await fetch("/api/online/presence", {
+            cache: "no-store",
+          })
           if (!response.ok) throw new Error(`HTTP ${response.status}`)
           const data = await response.json()
           const users = Array.isArray(data.users) ? data.users : []
           const stamp =
-            typeof data.ts === 'number' ? new Date(data.ts).toLocaleTimeString() : new Date().toLocaleTimeString()
-          const ttl = typeof data.ttl === 'number' ? Math.round(data.ttl / 1000) : 0
+            typeof data.ts === "number"
+              ? new Date(data.ts).toLocaleTimeString()
+              : new Date().toLocaleTimeString()
+          const ttl =
+            typeof data.ttl === "number" ? Math.round(data.ttl / 1000) : 0
           meta.textContent = `${users.length} online at ${stamp} (ttl ${ttl}s)`
-          list.textContent = ''
+          list.textContent = ""
           if (users.length === 0) {
-            const empty = document.createElement('li')
-            empty.textContent = 'No presence frames in the registry.'
+            const empty = document.createElement("li")
+            empty.textContent = "No presence frames in the registry."
             list.appendChild(empty)
             return
           }
-          const nowMs = typeof data.ts === 'number' ? data.ts : Date.now()
+          const nowMs = typeof data.ts === "number" ? data.ts : Date.now()
           users.forEach((user) => list.appendChild(presenceRow(user, nowMs)))
         } catch (error) {
           meta.textContent = `Presence fetch failed: ${error.message}`
-          list.textContent = ''
-          const failed = document.createElement('li')
-          failed.textContent = 'Unable to load the presence registry.'
+          list.textContent = ""
+          const failed = document.createElement("li")
+          failed.textContent = "Unable to load the presence registry."
           list.appendChild(failed)
         }
       }
@@ -666,18 +689,25 @@
       // rows and split its traffic. The high-volume sources roll up onto the
       // site root, which also keeps the table short enough to read.
       const REFERRER_ROLLUPS = [
-        { prefix: 'https://tailuge.github.io/', label: 'https://tailuge.github.io/' },
-        { prefix: 'https://github.com/tailuge/billiards', label: 'https://github.com/tailuge/billiards' },
-        { prefix: 'http://localhost/', label: 'http://localhost/' },
+        {
+          prefix: "https://tailuge.github.io/",
+          label: "https://tailuge.github.io/",
+        },
+        {
+          prefix: "https://github.com/tailuge/billiards",
+          label: "https://github.com/tailuge/billiards",
+        },
+        { prefix: "http://localhost/", label: "http://localhost/" },
       ]
 
       // Our own Cloudflare host is shown as a path only: a row reads "/lobby.html"
       // instead of the full origin, and the bare origin collapses to "/".
-      const SELF_ORIGIN = /^https:\/\/billiards\.tailuge\.workers\.dev(?=[/?#]|$)/i
+      const SELF_ORIGIN =
+        /^https:\/\/billiards\.tailuge\.workers\.dev(?=[/?#]|$)/i
 
       function rollupReferrer(ref) {
         const self = ref.match(SELF_ORIGIN)
-        if (self) return ref.substring(self[0].length) || '/'
+        if (self) return ref.substring(self[0].length) || "/"
         const lower = ref.toLowerCase()
         // Map 127.* and localhost:* (with or without protocol/port/path)
         // to http://localhost/ so all local traffic is in the same bucket.
@@ -686,7 +716,10 @@
         }
         for (const rollup of REFERRER_ROLLUPS) {
           // The bare origin (no trailing slash) is the same source as its root.
-          if (lower.startsWith(rollup.prefix) || lower === rollup.prefix.replace(/\/$/, '')) {
+          if (
+            lower.startsWith(rollup.prefix) ||
+            lower === rollup.prefix.replace(/\/$/, "")
+          ) {
             return rollup.label
           }
         }
@@ -694,24 +727,26 @@
       }
 
       async function fetchStats() {
-        const dashboard = document.querySelector('.dashboard')
+        const dashboard = document.querySelector(".dashboard")
         // dashboard.classList.add('loading'); // Optional: show loading state
 
         try {
           // Use relative URL to fetch stats from the same origin
-          const response = await fetch('/api/stats')
+          const response = await fetch("/api/stats")
           if (!response.ok) {
             throw new Error(`HTTP error! status: ${response.status}`)
           }
           const data = await response.json()
-          console.log('Stats received:', data)
+          console.log("Stats received:", data)
           updateUI(data)
 
           const now = new Date()
-          document.getElementById('last-update').textContent = `Last update: ${now.toLocaleTimeString()}`
+          document.getElementById("last-update").textContent =
+            `Last update: ${now.toLocaleTimeString()}`
         } catch (error) {
-          console.error('Error fetching stats:', error)
-          document.getElementById('last-update').textContent = 'Error fetching stats'
+          console.error("Error fetching stats:", error)
+          document.getElementById("last-update").textContent =
+            "Error fetching stats"
         } finally {
           // dashboard.classList.remove('loading');
         }
@@ -719,64 +754,96 @@
 
       function updateUI(data) {
         // Older Safari has no `??`; keep 0 visible instead of turning it into "-".
-        const dash = (value) => (value === undefined || value === null ? '-' : value)
+        const dash = (value) =>
+          value === undefined || value === null ? "-" : value
 
         if (data.nginx) {
           const nginx = data.nginx
-          document.getElementById('ngx-accepts').textContent = nginx.accepts
-          document.getElementById('ngx-handled').textContent = nginx.handled
-          document.getElementById('ngx-requests').textContent = nginx.requests
-          document.getElementById('ngx-active').textContent = dash(nginx.active)
-          document.getElementById('ngx-rw').textContent =
+          document.getElementById("ngx-accepts").textContent = nginx.accepts
+          document.getElementById("ngx-handled").textContent = nginx.handled
+          document.getElementById("ngx-requests").textContent = nginx.requests
+          document.getElementById("ngx-active").textContent = dash(nginx.active)
+          document.getElementById("ngx-rw").textContent =
             `${dash(nginx.reading)} / ${dash(nginx.writing)} / ${dash(nginx.waiting)}`
         }
 
         if (data.uptime) {
           const up = data.uptime
-          document.getElementById('ngx-uptime').textContent = `${up.days}d ${up.hours}h ${up.mins}m`
+          document.getElementById("ngx-uptime").textContent =
+            `${up.days}d ${up.hours}h ${up.mins}m`
         }
 
         if (data.nchan) {
           const nchan = data.nchan
-          document.getElementById('nch-published').textContent = nchan.total_published_messages || 0
-          document.getElementById('nch-subscribers').textContent = dash(nchan.subscribers)
-          document.getElementById('nch-channels').textContent = dash(nchan.channels)
-          document.getElementById('nch-stored').textContent = dash(nchan.stored_messages)
+          document.getElementById("nch-published").textContent =
+            nchan.total_published_messages || 0
+          document.getElementById("nch-subscribers").textContent = dash(
+            nchan.subscribers
+          )
+          document.getElementById("nch-channels").textContent = dash(
+            nchan.channels
+          )
+          document.getElementById("nch-stored").textContent = dash(
+            nchan.stored_messages
+          )
         }
 
         if (Array.isArray(data.online_users)) {
-          document.getElementById('nch-online').textContent = data.online_users.length
+          document.getElementById("nch-online").textContent =
+            data.online_users.length
         }
 
         if (data.system) {
           const memory = data.system.memory || {}
           const cpu = data.system.cpu || {}
           const network = data.system.network || {}
-          const bytes = (value) => (typeof value === 'number' ? formatBytes(value) : '-')
-          document.getElementById('sys-mem-used').textContent = bytes(memory.used_bytes)
-          document.getElementById('sys-mem-limit').textContent = bytes(memory.limit_bytes)
-          document.getElementById('sys-mem-peak').textContent = bytes(memory.peak_bytes)
-          document.getElementById('sys-cpu-used').textContent =
-            typeof cpu.used_usec === 'number' ? (cpu.used_usec / 1000000).toFixed(1) + ' s' : '-'
-          document.getElementById('sys-cpu-avg').textContent = typeof cpu.avg_pct === 'number' ? cpu.avg_pct + '%' : '-'
+          const bytes = (value) =>
+            typeof value === "number" ? formatBytes(value) : "-"
+          document.getElementById("sys-mem-used").textContent = bytes(
+            memory.used_bytes
+          )
+          document.getElementById("sys-mem-limit").textContent = bytes(
+            memory.limit_bytes
+          )
+          document.getElementById("sys-mem-peak").textContent = bytes(
+            memory.peak_bytes
+          )
+          document.getElementById("sys-cpu-used").textContent =
+            typeof cpu.used_usec === "number"
+              ? (cpu.used_usec / 1000000).toFixed(1) + " s"
+              : "-"
+          document.getElementById("sys-cpu-avg").textContent =
+            typeof cpu.avg_pct === "number" ? cpu.avg_pct + "%" : "-"
           const budget =
-            typeof cpu.quota_us === 'number' && typeof cpu.period_us === 'number'
+            typeof cpu.quota_us === "number" &&
+            typeof cpu.period_us === "number"
               ? ` (${cpu.quota_us / 1000} ms / ${cpu.period_us / 1000} ms)`
-              : ''
-          document.getElementById('sys-cpu-limit').textContent =
-            typeof cpu.limit_cores === 'number' ? cpu.limit_cores + ' cores' + budget : '-'
-          document.getElementById('sys-cpu-throttled').textContent =
-            typeof cpu.nr_throttled === 'number' && typeof cpu.nr_periods === 'number'
+              : ""
+          document.getElementById("sys-cpu-limit").textContent =
+            typeof cpu.limit_cores === "number"
+              ? cpu.limit_cores + " cores" + budget
+              : "-"
+          document.getElementById("sys-cpu-throttled").textContent =
+            typeof cpu.nr_throttled === "number" &&
+            typeof cpu.nr_periods === "number"
               ? `${cpu.nr_throttled.toLocaleString()} / ${cpu.nr_periods.toLocaleString()} periods` +
-                (typeof cpu.throttled_pct === 'number' ? ` (${cpu.throttled_pct}%)` : '')
-              : '-'
-          document.getElementById('sys-cpu-throttle-delay').textContent =
-            typeof cpu.throttled_usec === 'number'
+                (typeof cpu.throttled_pct === "number"
+                  ? ` (${cpu.throttled_pct}%)`
+                  : "")
+              : "-"
+          document.getElementById("sys-cpu-throttle-delay").textContent =
+            typeof cpu.throttled_usec === "number"
               ? `${(cpu.throttled_usec / 1000000).toFixed(2)} s total` +
-                (typeof cpu.throttled_avg_ms === 'number' ? `, ${cpu.throttled_avg_ms} ms/period` : '')
-              : '-'
-          document.getElementById('sys-net-rx').textContent = bytes(network.rx_bytes)
-          document.getElementById('sys-net-tx').textContent = bytes(network.tx_bytes)
+                (typeof cpu.throttled_avg_ms === "number"
+                  ? `, ${cpu.throttled_avg_ms} ms/period`
+                  : "")
+              : "-"
+          document.getElementById("sys-net-rx").textContent = bytes(
+            network.rx_bytes
+          )
+          document.getElementById("sys-net-tx").textContent = bytes(
+            network.tx_bytes
+          )
         }
 
         // In-memory counters from the last hour, next to the container totals
@@ -785,66 +852,85 @@
         if (data.net) {
           const net = data.net
           const totals = net.totals || {}
-          const size = (value) => (typeof value === 'number' ? formatBytes(value) : '-')
-          const countedIn = (totals['presence.in'] || 0) + (totals['table.in'] || 0)
-          const countedOut = (totals['presence.out'] || 0) + (totals['table.out'] || 0) + (totals['api.out'] || 0)
-          document.getElementById('net-counted').textContent = `${size(countedIn)} in / ${size(countedOut)} out`
-          document.getElementById('net-presence').textContent = size(totals['presence.out'])
-          document.getElementById('net-table').textContent = size(totals['table.out'])
+          const size = (value) =>
+            typeof value === "number" ? formatBytes(value) : "-"
+          const countedIn =
+            (totals["presence.in"] || 0) + (totals["table.in"] || 0)
+          const countedOut =
+            (totals["presence.out"] || 0) +
+            (totals["table.out"] || 0) +
+            (totals["api.out"] || 0)
+          document.getElementById("net-counted").textContent =
+            `${size(countedIn)} in / ${size(countedOut)} out`
+          document.getElementById("net-presence").textContent = size(
+            totals["presence.out"]
+          )
+          document.getElementById("net-table").textContent = size(
+            totals["table.out"]
+          )
         }
 
         if (data.system_stats) {
           const counters = data.system_stats
-          document.getElementById('nch-presence-leaves').textContent = counters.presence_leave_total || 0
-          document.getElementById('nch-presence-unsubs').textContent = counters.presence_unsubscribe_total || 0
-          document.getElementById('nch-presence-ws-unsubs').textContent =
+          document.getElementById("nch-presence-leaves").textContent =
+            counters.presence_leave_total || 0
+          document.getElementById("nch-presence-unsubs").textContent =
+            counters.presence_unsubscribe_total || 0
+          document.getElementById("nch-presence-ws-unsubs").textContent =
             counters.presence_unsubscribe_websocket_total || 0
-          document.getElementById('nch-publish-requests').textContent = counters.publish_requests_total || 0
-          document.getElementById('nch-presence-publishes').textContent = counters.presence_publish_total || 0
+          document.getElementById("nch-publish-requests").textContent =
+            counters.publish_requests_total || 0
+          document.getElementById("nch-presence-publishes").textContent =
+            counters.presence_publish_total || 0
         }
 
-        const ipCacheTableBody = document.querySelector('#ip-cache-table tbody')
-        const ipCacheMeta = document.getElementById('ip-cache-meta')
-        const ipCacheEntries = data.ip_cache && typeof data.ip_cache === 'object' ? data.ip_cache : null
-        ipCacheMeta.textContent = ''
+        const ipCacheTableBody = document.querySelector("#ip-cache-table tbody")
+        const ipCacheMeta = document.getElementById("ip-cache-meta")
+        const ipCacheEntries =
+          data.ip_cache && typeof data.ip_cache === "object"
+            ? data.ip_cache
+            : null
+        ipCacheMeta.textContent = ""
 
         if (ipCacheEntries && Object.keys(ipCacheEntries).length > 0) {
           ipCacheTableBody.innerHTML = Object.entries(ipCacheEntries)
             .sort((a, b) => {
-              const partsA = a[1].split('|')
-              const partsB = b[1].split('|')
+              const partsA = a[1].split("|")
+              const partsB = b[1].split("|")
               const hitsA = parseInt(partsA[2]) || 0
               const hitsB = parseInt(partsB[2]) || 0
               return hitsB - hitsA // Descending order (highest first)
             })
             .map(([ip, value]) => {
-              const parts = value.split('|')
-              const country = escapeHtml(parts[0] || '-')
-              const city = escapeHtml(safeDecode(parts[1] || ''))
-              const hits = escapeHtml(parts[2] || '1')
-              const originsArr = (parts[3] || '')
-                .split(',')
+              const parts = value.split("|")
+              const country = escapeHtml(parts[0] || "-")
+              const city = escapeHtml(safeDecode(parts[1] || ""))
+              const hits = escapeHtml(parts[2] || "1")
+              const originsArr = (parts[3] || "")
+                .split(",")
                 .map((s) => safeDecode(s))
                 .filter(Boolean)
-              const origins = escapeHtml(originsArr.join(', ') || '-')
-              const location = city ? city : '-'
+              const origins = escapeHtml(originsArr.join(", ") || "-")
+              const location = city ? city : "-"
               return `<tr><td class="ip-col">${escapeHtml(ip)}</td><td>${country}</td><td>${location}</td><td>${hits}</td><td>${origins}</td></tr>`
             })
-            .join('')
+            .join("")
         } else {
           ipCacheTableBody.innerHTML =
             '<tr><td colspan="5" style="text-align: center; color: var(--secondary-color);">No cache data available.</td></tr>'
         }
 
-        const refTableBody = document.querySelector('#ref-table tbody')
+        const refTableBody = document.querySelector("#ref-table tbody")
         const refCacheEntries =
-          data.referrer_cache && typeof data.referrer_cache === 'object' ? data.referrer_cache : null
+          data.referrer_cache && typeof data.referrer_cache === "object"
+            ? data.referrer_cache
+            : null
         if (refCacheEntries && Object.keys(refCacheEntries).length > 0) {
           const aggregated = {}
           for (const val of Object.values(refCacheEntries)) {
-            const entries = val.split(',')
+            const entries = val.split(",")
             for (const entry of entries) {
-              const pipeIdx = entry.indexOf('|')
+              const pipeIdx = entry.indexOf("|")
               if (pipeIdx === -1) continue
               const count = parseInt(entry.substring(0, pipeIdx)) || 1
               const encodedRef = entry.substring(pipeIdx + 1)
@@ -858,8 +944,8 @@
             const refB = b[0]
             const countB = b[1]
 
-            const isTailugeA = refA.includes('billiards.tailuge.')
-            const isTailugeB = refB.includes('billiards.tailuge.')
+            const isTailugeA = refA.includes("billiards.tailuge.")
+            const isTailugeB = refB.includes("billiards.tailuge.")
 
             if (isTailugeA && !isTailugeB) {
               return -1
@@ -872,27 +958,29 @@
           })
           refTableBody.innerHTML = sorted
             .map(
-              ([ref, count]) => `<tr><td class="count-col">${count}</td><td>${escapeHtml(safeDecode(ref))}</td></tr>`,
+              ([ref, count]) =>
+                `<tr><td class="count-col">${count}</td><td>${escapeHtml(safeDecode(ref))}</td></tr>`
             )
-            .join('')
+            .join("")
         } else {
           refTableBody.innerHTML =
             '<tr><td colspan="2" style="text-align: center; color: var(--secondary-color);">No referrer data available.</td></tr>'
         }
 
-        const uaTableBody = document.querySelector('#ua-table tbody')
+        const uaTableBody = document.querySelector("#ua-table tbody")
         if (ipCacheEntries && Object.keys(ipCacheEntries).length > 0) {
           const osData = {}
           for (const val of Object.values(ipCacheEntries)) {
-            const parts = val.split('|')
+            const parts = val.split("|")
             // Cache format: country|city|hits|origins|os|browser
-            const os = safeDecode(parts[4] || 'Unknown')
-            const browser = safeDecode(parts[5] || 'Unknown')
+            const os = safeDecode(parts[4] || "Unknown")
+            const browser = safeDecode(parts[5] || "Unknown")
             if (!osData[os]) {
               osData[os] = { total: 0, browsers: {} }
             }
             osData[os].total += 1
-            osData[os].browsers[browser] = (osData[os].browsers[browser] || 0) + 1
+            osData[os].browsers[browser] =
+              (osData[os].browsers[browser] || 0) + 1
           }
           const sortedOS = Object.entries(osData).sort((a, b) => {
             if (b[1].total !== a[1].total) {
@@ -902,64 +990,77 @@
           })
           const rows = []
           for (const [os, group] of sortedOS) {
-            const sortedBrowsers = Object.entries(group.browsers).sort((a, b) => {
-              if (b[1] !== a[1]) {
-                return b[1] - a[1]
+            const sortedBrowsers = Object.entries(group.browsers).sort(
+              (a, b) => {
+                if (b[1] !== a[1]) {
+                  return b[1] - a[1]
+                }
+                return a[0].localeCompare(b[0])
               }
-              return a[0].localeCompare(b[0])
-            })
+            )
             for (const [browser, count] of sortedBrowsers) {
-              rows.push(`<tr><td>${escapeHtml(os)}</td><td>${escapeHtml(browser)}</td><td>${count}</td></tr>`)
+              rows.push(
+                `<tr><td>${escapeHtml(os)}</td><td>${escapeHtml(browser)}</td><td>${count}</td></tr>`
+              )
             }
           }
-          uaTableBody.innerHTML = rows.join('')
+          uaTableBody.innerHTML = rows.join("")
         } else {
           uaTableBody.innerHTML =
             '<tr><td colspan="3" style="text-align: center; color: var(--secondary-color);">No data available.</td></tr>'
         }
 
-        const geoTableBody = document.querySelector('#geo-table tbody')
+        const geoTableBody = document.querySelector("#geo-table tbody")
         if (ipCacheEntries && Object.keys(ipCacheEntries).length > 0) {
           const geoCounts = {}
           for (const val of Object.values(ipCacheEntries)) {
-            const parts = val.split('|')
-            const country = parts[0] || 'XX'
-            const location = safeDecode(parts[1] || '')
+            const parts = val.split("|")
+            const country = parts[0] || "XX"
+            const location = safeDecode(parts[1] || "")
             if (!geoCounts[country]) {
               geoCounts[country] = { count: 0, cities: new Set() }
             }
             geoCounts[country].count += 1
             if (location) geoCounts[country].cities.add(location)
           }
-          const sorted = Object.entries(geoCounts).sort((a, b) => b[1].count - a[1].count)
+          const sorted = Object.entries(geoCounts).sort(
+            (a, b) => b[1].count - a[1].count
+          )
           geoTableBody.innerHTML = sorted
             .map(([country, info]) => {
-              const cities = [...info.cities].map((c) => safeDecode(c)).join(', ')
-              return `<tr><td>${escapeHtml(country)}</td><td class="cities-col">${escapeHtml(cities || '-')}</td></tr>`
+              const cities = [...info.cities]
+                .map((c) => safeDecode(c))
+                .join(", ")
+              return `<tr><td>${escapeHtml(country)}</td><td class="cities-col">${escapeHtml(cities || "-")}</td></tr>`
             })
-            .join('')
+            .join("")
         } else {
           geoTableBody.innerHTML =
             '<tr><td colspan="2" style="text-align: center; color: var(--secondary-color);">No data available.</td></tr>'
         }
 
-        const njsLogsTableBody = document.querySelector('#njs-logs-table tbody')
-        const njsLogsMeta = document.getElementById('njs-logs-meta')
+        const njsLogsTableBody = document.querySelector("#njs-logs-table tbody")
+        const njsLogsMeta = document.getElementById("njs-logs-meta")
         const njsLogs = Array.isArray(data.njs_logs) ? data.njs_logs : null
-        njsLogsMeta.textContent = ''
+        njsLogsMeta.textContent = ""
 
         if (njsLogs && njsLogs.length > 0) {
           njsLogsTableBody.innerHTML = njsLogs
             .map((logLine) => {
-              const isError = logLine.toLowerCase().includes('api error')
-              const errorClass = isError ? 'log-error' : ''
-              const match = logLine.match(/^\d{4}\/\d{2}\/\d{2} (\d{2}:\d{2}:\d{2})/)
-              const timestamp = match ? match[1] : ''
-              const rawMessage = logLine.replace(/^(\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}:\d{2})\s*\[.*?\]\s*/, '')
+              const isError = logLine.toLowerCase().includes("api error")
+              const errorClass = isError ? "log-error" : ""
+              const match = logLine.match(
+                /^\d{4}\/\d{2}\/\d{2} (\d{2}:\d{2}:\d{2})/
+              )
+              const timestamp = match ? match[1] : ""
+              const rawMessage = logLine.replace(
+                /^(\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}:\d{2})\s*\[.*?\]\s*/,
+                ""
+              )
               const message = escapeHtml(safeDecode(rawMessage))
               return `<tr class="${errorClass}"><td>${timestamp}</td><td>${message}</td></tr>`
             })
-            .join('')
+            .join("")
         } else {
           njsLogsTableBody.innerHTML =
             '<tr><td colspan="2" style="text-align: center; color: var(--secondary-color);">No logs available.</td></tr>'
@@ -967,11 +1068,11 @@
       }
 
       function formatBytes(bytes) {
-        if (bytes === 0) return '0 B'
+        if (bytes === 0) return "0 B"
         const k = 1024
-        const sizes = ['B', 'KB', 'MB', 'GB']
+        const sizes = ["B", "KB", "MB", "GB"]
         const i = Math.floor(Math.log(bytes) / Math.log(k))
-        return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i]
+        return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + " " + sizes[i]
       }
 
       fetchStats()

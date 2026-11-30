@@ -50,14 +50,14 @@
       const suffix = Math.random().toString(36).slice(2, 7)
       const p = new URLSearchParams(location.search)
       const users = [
-        { id: p.get('aid') || `Alice-${suffix}`, name: p.get('a') || 'Alice' },
-        { id: p.get('bid') || `Bob-${suffix}`, name: p.get('b') || 'Bob' },
-        { id: p.get('cid') || `Carol-${suffix}`, name: p.get('c') || 'Carol' },
+        { id: p.get("aid") || `Alice-${suffix}`, name: p.get("a") || "Alice" },
+        { id: p.get("bid") || `Bob-${suffix}`, name: p.get("b") || "Bob" },
+        { id: p.get("cid") || `Carol-${suffix}`, name: p.get("c") || "Carol" },
       ]
 
       users.forEach((u) => {
-        const pane = document.createElement('div')
-        pane.className = 'pane'
+        const pane = document.createElement("div")
+        pane.className = "pane"
         pane.innerHTML = `
                 <div class="pane-label">${u.name} (${u.id})</div>
                 <iframe name="${u.id}" src="lobby.html?userId=${encodeURIComponent(u.id)}&userName=${encodeURIComponent(u.name)}"></iframe>
@@ -67,10 +67,11 @@
 
       // Hide third pane on portrait/mobile
       const check = () => {
-        const panes = document.querySelectorAll('.pane')
-        if (window.innerHeight > window.innerWidth && panes.length > 2) panes[2].remove()
+        const panes = document.querySelectorAll(".pane")
+        if (window.innerHeight > window.innerWidth && panes.length > 2)
+          panes[2].remove()
       }
-      window.addEventListener('resize', check)
+      window.addEventListener("resize", check)
       check()
     </script>
   </body>

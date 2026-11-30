@@ -6,7 +6,10 @@
     <title>Selector — Variant Selection Modal</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Exo:wght@200;600&display=swap" rel="stylesheet" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Exo:wght@200;600&display=swap"
+      rel="stylesheet"
+    />
     <style>
       :root {
         --bg: #f5f5f5;
@@ -24,7 +27,7 @@
         --accent: #0d6efd;
         --accent-hover: #0b5ed7;
       }
-      html[data-theme='dark'] {
+      html[data-theme="dark"] {
         --bg: #1a1a1a;
         --surface: #2a2a2a;
         --border: #444444;
@@ -45,7 +48,7 @@
         padding: 1rem;
         background: var(--bg);
         color: var(--text);
-        font-family: 'Exo', sans-serif;
+        font-family: "Exo", sans-serif;
         font-weight: 200;
       }
       .page-head {
@@ -131,35 +134,47 @@
 
     <div class="openers">
       <button type="button" class="solo-btn" id="openSolo">▶ Solo play</button>
-      <button type="button" class="chal-btn" id="openChal">⚔ Challenge Alice</button>
+      <button type="button" class="chal-btn" id="openChal">
+        ⚔ Challenge Alice
+      </button>
     </div>
 
     <div class="launch-log" id="log">Last confirm will appear here…</div>
 
     <selector-modal id="modalSolo" mode="solo"></selector-modal>
-    <selector-modal id="modalChal" mode="challenge" opponent="Alice"></selector-modal>
+    <selector-modal
+      id="modalChal"
+      mode="challenge"
+      opponent="Alice"
+    ></selector-modal>
 
     <script type="module">
-      import './selector-modal.js'
+      import "./selector-modal.js"
 
-      document.addEventListener('confirm', (e) => {
+      document.addEventListener("confirm", (e) => {
         const { mode, ruleType, options, opponent } = e.detail
-        const params = new URLSearchParams({ ruletype: ruleType, ...options }).toString()
+        const params = new URLSearchParams({
+          ruletype: ruleType,
+          ...options,
+        }).toString()
         log.textContent =
-          `[${mode}] ${location.origin}/game/?${params}` + (opponent ? `  → offer sent to ${opponent}` : '')
+          `[${mode}] ${location.origin}/game/?${params}` +
+          (opponent ? `  → offer sent to ${opponent}` : "")
       })
-      document.addEventListener('cancel', () => {
-        log.textContent = 'Cancelled.'
+      document.addEventListener("cancel", () => {
+        log.textContent = "Cancelled."
       })
 
-      document.getElementById('openSolo').onclick = () => document.getElementById('modalSolo').show()
-      document.getElementById('openChal').onclick = () => document.getElementById('modalChal').show()
+      document.getElementById("openSolo").onclick = () =>
+        document.getElementById("modalSolo").show()
+      document.getElementById("openChal").onclick = () =>
+        document.getElementById("modalChal").show()
 
-      document.getElementById('themeToggle')?.addEventListener('click', (e) => {
+      document.getElementById("themeToggle")?.addEventListener("click", (e) => {
         const root = document.documentElement
-        const dark = root.dataset.theme !== 'dark'
-        root.dataset.theme = dark ? 'dark' : 'light'
-        e.target.textContent = dark ? '☀️ Light' : '🌙 Dark'
+        const dark = root.dataset.theme !== "dark"
+        root.dataset.theme = dark ? "dark" : "light"
+        e.target.textContent = dark ? "☀️ Light" : "🌙 Dark"
       })
     </script>
   </body>
