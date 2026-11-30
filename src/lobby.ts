@@ -476,12 +476,7 @@ export class Lobby {
       }
       if (existing) {
         this.users.delete(msg.userId)
-        // Diagnostic: the leave reached this client and removed the user. If a
-        // killed browser's row stays online, this line is the missing half.
-        console.info(`[Lobby] applied leave for ${msg.userId} (origin=${msg.meta?.origin ?? 'client'})`)
         this.notifyListeners()
-      } else {
-        console.info(`[Lobby] leave for unknown user ${msg.userId} (already removed)`)
       }
     } else if (msg.type === 'join') {
       // A user can publish a fresh join from another page or session while
