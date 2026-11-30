@@ -13,7 +13,7 @@ A low-level, platform-agnostic transport layer for interacting with an Nchan-pow
 ## Constructor
 
 ```typescript
-const client = new NchanClient("your-server.com:8080");
+const client = new NchanClient('your-server.com:8080')
 ```
 
 - `server`: The hostname and port. The client automatically handles `http/ws` protocol prefixes.
@@ -28,10 +28,10 @@ Broadcast user join/leave/heartbeat events to the global lobby.
 
 ```typescript
 await client.publishPresence({
-  type: "join" | "leave" | "heartbeat",
-  userId: "user-123",
-  userName: "Alice",
-});
+  type: 'join' | 'leave' | 'heartbeat',
+  userId: 'user-123',
+  userName: 'Alice',
+})
 ```
 
 ### Challenges
@@ -40,12 +40,12 @@ Broadcast a peer-to-peer game challenge.
 
 ```typescript
 await client.publishChallenge({
-  type: "offer" | "accept" | "decline" | "cancel",
-  challengerId: "user-1",
-  challengerName: "Alice",
-  recipientId: "user-2",
-  ruleType: "standard",
-});
+  type: 'offer' | 'accept' | 'decline' | 'cancel',
+  challengerId: 'user-1',
+  challengerName: 'Alice',
+  recipientId: 'user-2',
+  ruleType: 'standard',
+})
 ```
 
 ### Table Events
@@ -54,13 +54,13 @@ Publish game-specific events to a specific table.
 
 ```typescript
 await client.publishTable(
-  "table-xyz",
+  'table-xyz',
   {
-    type: "MOVE",
+    type: 'MOVE',
     data: { x: 10, y: 20 },
   },
-  "user-123",
-); // tableId, message, senderId
+  'user-123',
+) // tableId, message, senderId
 ```
 
 ## Subscribing
@@ -70,26 +70,26 @@ Subscription methods return a `Subscription` object. The client will automatical
 ### Global Presence & Challenges
 
 ```typescript
-const sub = client.subscribePresence("user-123", (data: string) => {
-  const msg = JSON.parse(data);
+const sub = client.subscribePresence('user-123', (data: string) => {
+  const msg = JSON.parse(data)
   // msg is either PresenceMessage or ChallengeMessage
-  console.log(msg.messageType, msg.meta.ts);
-});
+  console.log(msg.messageType, msg.meta.ts)
+})
 ```
 
 ### Table Events
 
 ```typescript
-const sub = client.subscribeTable("table-xyz", (data: string) => {
-  const msg = JSON.parse(data);
-  console.log("Received move:", msg.data);
-});
+const sub = client.subscribeTable('table-xyz', (data: string) => {
+  const msg = JSON.parse(data)
+  console.log('Received move:', msg.data)
+})
 ```
 
 ### Stopping a Subscription
 
 ```typescript
-sub.stop(); // Closes the WebSocket and prevents reconnection
+sub.stop() // Closes the WebSocket and prevents reconnection
 ```
 
 ## Internal Reconnection Logic

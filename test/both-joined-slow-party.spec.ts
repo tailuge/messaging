@@ -15,120 +15,113 @@
  * messages would lose message1.
  */
 
-import {
-  startContainer,
-  stopContainer,
-  createTestClient,
-  waitUntil,
-  cleanupClients,
-  wait,
-} from "./utils";
+import { startContainer, stopContainer, createTestClient, waitUntil, cleanupClients, wait } from './utils'
 
-describe("bothJoined slow-party race condition", () => {
+describe('bothJoined slow-party race condition', () => {
   beforeAll(async () => {
-    await startContainer();
-  }, 30000);
+    await startContainer()
+  }, 30000)
 
   afterAll(async () => {
-    await stopContainer();
-  });
+    await stopContainer()
+  })
 
   afterEach(async () => {
-    await cleanupClients();
-  });
+    await cleanupClients()
+  })
 
-  it("B receives bothJoined and message1 when A sends message1 immediately after join and B joins 1 second later", async () => {
-    const clientA = createTestClient();
-    const clientB = createTestClient();
-    const tableId = `table-slow-join-${Date.now()}`;
+  it('B receives bothJoined and message1 when A sends message1 immediately after join and B joins 1 second later', async () => {
+    const clientA = createTestClient()
+    const clientB = createTestClient()
+    const tableId = `table-slow-join-${Date.now()}`
 
     // --- Player A joins ---
-    const tableA = await clientA.joinTable(tableId, "user-a");
+    const tableA = await clientA.joinTable(tableId, 'user-a')
 
     // A immediately publishes a message (before B even exists)
-    await tableA.publish("message1", { data: "first-message" } as any);
+    await tableA.publish('message1', { data: 'first-message' } as any)
 
     // --- Player B joins 1 second later (slow connection) ---
-    await wait(1000);
+    await wait(1000)
 
-    let bReceivedMessage1 = false;
-    let bReceivedBeforeBothJoined = false;
-    let bFiredBothJoined = false;
+    let bReceivedMessage1 = false
+    let bReceivedBeforeBothJoined = false
+    let bFiredBothJoined = false
 
-    await clientB.joinTable(tableId, "user-b", {
+    await clientB.joinTable(tableId, 'user-b', {
       onBothJoined: () => {
         // onBothJoined fires synchronously inside resolveBothJoined(),
         // before the queue is drained — so this is the correct flag to check.
-        bFiredBothJoined = true;
+        bFiredBothJoined = true
       },
       onMessage: (msg) => {
-        if (msg.type === "message1") {
+        if (msg.type === 'message1') {
           // If the fix is correct, bFiredBothJoined is already true here
           // because the queue is drained after onBothJoined is called.
-          bReceivedBeforeBothJoined = !bFiredBothJoined;
-          bReceivedMessage1 = true;
+          bReceivedBeforeBothJoined = !bFiredBothJoined
+          bReceivedMessage1 = true
         }
       },
-    });
+    })
 
     // Wait for both conditions
-    await waitUntil(() => bReceivedMessage1 && bFiredBothJoined, 6000);
+    await waitUntil(() => bReceivedMessage1 && bFiredBothJoined, 6000)
 
     // Core assertions: B must receive the message and bothJoined must fire
-    expect(bReceivedMessage1).toBe(true);
-    expect(bFiredBothJoined).toBe(true);
+    expect(bReceivedMessage1).toBe(true)
+    expect(bFiredBothJoined).toBe(true)
 
     // Race condition check: message must NOT arrive before bothJoined resolves
-    console.log(`[race condition] message1 arrived BEFORE B's bothJoined: ${bReceivedBeforeBothJoined}`);
-    
+    console.log(`[race condition] message1 arrived BEFORE B's bothJoined: ${bReceivedBeforeBothJoined}`)
+
     // THE CRITICAL ASSERTION: If this fails, consuming apps that wait for bothJoined
     // before processing messages will lose the first message.
-    expect(bReceivedBeforeBothJoined).toBe(false);
-  });
+    expect(bReceivedBeforeBothJoined).toBe(false)
+  })
 
   it("B receives bothJoined and message1 when A sends immediately after bothJoined fires on A's side", async () => {
-    const clientA = createTestClient();
-    const clientB = createTestClient();
-    const tableId = `table-slow-join-2-${Date.now()}`;
+    const clientA = createTestClient()
+    const clientB = createTestClient()
+    const tableId = `table-slow-join-2-${Date.now()}`
 
     // --- Player A joins ---
-    const tableA = await clientA.joinTable(tableId, "user-a");
+    const tableA = await clientA.joinTable(tableId, 'user-a')
 
-    let aFiredBothJoined = false;
+    let aFiredBothJoined = false
 
     // A waits for bothJoined then immediately sends
     tableA.bothJoined.then(async () => {
-      aFiredBothJoined = true;
-      await tableA.publish("message1", { data: "after-both-joined" } as any);
-    });
+      aFiredBothJoined = true
+      await tableA.publish('message1', { data: 'after-both-joined' } as any)
+    })
 
     // --- Player B joins 1 second later ---
-    await wait(1000);
+    await wait(1000)
 
-    let bReceivedMessage1 = false;
-    let bReceivedBeforeBothJoined = false;
-    let bFiredBothJoined = false;
+    let bReceivedMessage1 = false
+    let bReceivedBeforeBothJoined = false
+    let bFiredBothJoined = false
 
-    await clientB.joinTable(tableId, "user-b", {
+    await clientB.joinTable(tableId, 'user-b', {
       onBothJoined: () => {
-        bFiredBothJoined = true;
+        bFiredBothJoined = true
       },
       onMessage: (msg) => {
-        if (msg.type === "message1") {
-          bReceivedBeforeBothJoined = !bFiredBothJoined;
-          bReceivedMessage1 = true;
+        if (msg.type === 'message1') {
+          bReceivedBeforeBothJoined = !bFiredBothJoined
+          bReceivedMessage1 = true
         }
       },
-    });
+    })
 
     // Wait for the message to propagate
-    await waitUntil(() => aFiredBothJoined && bReceivedMessage1 && bFiredBothJoined, 6000);
+    await waitUntil(() => aFiredBothJoined && bReceivedMessage1 && bFiredBothJoined, 6000)
 
-    expect(aFiredBothJoined).toBe(true);
-    expect(bReceivedMessage1).toBe(true);
-    expect(bFiredBothJoined).toBe(true);
+    expect(aFiredBothJoined).toBe(true)
+    expect(bReceivedMessage1).toBe(true)
+    expect(bFiredBothJoined).toBe(true)
 
-    console.log(`[race condition] message1 arrived BEFORE B's bothJoined: ${bReceivedBeforeBothJoined}`);
-    expect(bReceivedBeforeBothJoined).toBe(false);
-  });
-});
+    console.log(`[race condition] message1 arrived BEFORE B's bothJoined: ${bReceivedBeforeBothJoined}`)
+    expect(bReceivedBeforeBothJoined).toBe(false)
+  })
+})

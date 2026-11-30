@@ -1,888 +1,882 @@
 // @ts-nocheck — the suite has no @types/node, matching the other unit specs.
-import fs from "fs";
-import os from "os";
-import path from "path";
+import fs from 'fs'
+import os from 'os'
+import path from 'path'
 
 // docker/nchan_meta.js runs inside NJS, where `ngx` and `require` are globals.
 // None of the classification helpers touch either, so the module body can be
 // evaluated over stubs and its pure functions exercised directly. The fs-backed
 // log reader gets Node's `fs` when a test supplies it.
 function loadNchanMeta(fsImpl: any = null, redisImpl: any = null): any {
-  const file = path.resolve(process.cwd(), "docker/nchan_meta.js");
+  const file = path.resolve(process.cwd(), 'docker/nchan_meta.js')
   const source = fs
-    .readFileSync(file, "utf-8")
-    .replace(/^import .*;$/gm, "")
-    .replace(/export default \{[\s\S]*?\};/, "");
-  expect(source).not.toContain("export default");
+    .readFileSync(file, 'utf-8')
+    .replace(/^import .*;$/gm, '')
+    .replace(/export default \{[\s\S]*?\};/, '')
+  expect(source).not.toContain('export default')
   // The msg_ids zone from docker/nginx.conf: a number-typed shared dict holding a
   // single counter that starts at 0. njs returns init + delta for an absent key,
   // so the first incr() is 1. Fresh per load, which keeps ids deterministic.
-  let messageIdCounter = 0;
+  let messageIdCounter = 0
   const ngx = {
     log: () => {},
-    WARN: "warn",
+    WARN: 'warn',
     shared: {
       msg_ids: { incr: (_key: string, delta: number) => (messageIdCounter += delta) },
     },
-    fetch: () => Promise.reject(new Error("no fetch")),
-  };
+    fetch: () => Promise.reject(new Error('no fetch')),
+  }
   const requireStub = (name: string) => {
-    if (name === "fs" && fsImpl) return fsImpl;
-    throw new Error("require is not available in this test");
-  };
+    if (name === 'fs' && fsImpl) return fsImpl
+    throw new Error('require is not available in this test')
+  }
   // Upstash is stubbed: only the daily online peak reaches it, and a test that
   // cares passes its own `redis`.
-  const upstash = { redis: redisImpl || function () { return Promise.resolve(null); } };
+  const upstash = {
+    redis:
+      redisImpl ||
+      function () {
+        return Promise.resolve(null)
+      },
+  }
   return new Function(
-    "ngx",
-    "require",
-    "upstash",
+    'ngx',
+    'require',
+    'upstash',
     `${source}
-     return { parseUA, reduceUA, cacheSafeUA, classifyForCache, formatCacheValue, geoForRequest, summariseCpuThrottling, publish, getOnlineUsers, recordPresenceCount, isPresenceHeartbeat, readLogTail, aggregateReferrers, LOG_TAIL_LINES, LOG_TAIL_BYTES, LOG_TAIL_NOISE, ngx };`
-  )(ngx, requireStub, upstash);
+     return { parseUA, reduceUA, cacheSafeUA, classifyForCache, formatCacheValue, geoForRequest, summariseCpuThrottling, publish, getOnlineUsers, recordPresenceCount, isPresenceHeartbeat, readLogTail, aggregateReferrers, LOG_TAIL_LINES, LOG_TAIL_BYTES, LOG_TAIL_NOISE, ngx };`,
+  )(ngx, requireStub, upstash)
 }
 
 const CHROME_WINDOWS =
-  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36'
 const CHROME_OS =
-  "Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/110.0.0.0 Safari/537.36";
+  'Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/110.0.0.0 Safari/537.36'
 const UBUNTU_CHROME =
-  "Mozilla/5.0 (X11; Ubuntu; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36";
+  'Mozilla/5.0 (X11; Ubuntu; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36'
 // Old Firefox on Linux carries a `U` locale token where newer UAs have the OS.
-const FIREFOX_LINUX_LEGACY =
-  "Mozilla/5.0 (X11; U; Linux i686; en-US; rv:1.9.2.8) Gecko/20101026 Firefox/3.6.12";
+const FIREFOX_LINUX_LEGACY = 'Mozilla/5.0 (X11; U; Linux i686; en-US; rv:1.9.2.8) Gecko/20101026 Firefox/3.6.12'
 // An OS parseUA() genuinely cannot classify, with a browser it can.
 const PLAYSTATION =
-  "Mozilla/5.0 (PlayStation; PlayStation 5/2.26) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/13.0 Safari/605.1.15";
+  'Mozilla/5.0 (PlayStation; PlayStation 5/2.26) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/13.0 Safari/605.1.15'
 const CHROMIUM =
-  "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chromium/120.0.6099.71 Chrome/120.0.6099.71 Safari/537.36";
+  'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chromium/120.0.6099.71 Chrome/120.0.6099.71 Safari/537.36'
 const EDGE_WINDOWS =
-  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36 Edg/130.0.0.0";
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36 Edg/130.0.0.0'
 const OPERA_WINDOWS =
-  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36 OPR/114.0.0.0";
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36 OPR/114.0.0.0'
 const SAMSUNG_ANDROID =
-  "Mozilla/5.0 (Linux; Android 13; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/23.0 Chrome/115.0.0.0 Mobile Safari/537.36";
-const FIREFOX_WINDOWS =
-  "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:115.0) Gecko/20100101 Firefox/115.0";
+  'Mozilla/5.0 (Linux; Android 13; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/23.0 Chrome/115.0.0.0 Mobile Safari/537.36'
+const FIREFOX_WINDOWS = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:115.0) Gecko/20100101 Firefox/115.0'
 const TAURI =
-  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) tbilliards/1.2.3 Tauri/2.0.0";
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) tbilliards/1.2.3 Tauri/2.0.0'
 // Pinterest's in-app browser: a WebKit app shell with no Safari token at all.
 const PINTEREST_IOS =
-  "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Pinterest/iOS";
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Pinterest/iOS'
 // A bare iOS WKWebView: the app gave no browser or app token of its own.
 const IOS_WEBVIEW =
-  "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148";
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148'
 // Bing's crawler is Chrome-shaped and carries no OS hint, so both fields
 // used to fall back to the raw user agent or "Chr".
 const BINGBOT =
-  "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm) Chrome/136.0.0.0 Safari/537.36";
+  'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm) Chrome/136.0.0.0 Safari/537.36'
 const CUBOT_ANDROID =
-  "Mozilla/5.0 (Linux; Android 11; CUBOT X30) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36";
+  'Mozilla/5.0 (Linux; Android 11; CUBOT X30) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36'
 // Meta's crawlers: no OS token and no bot/crawler/spider suffix, so they used to
 // be stored verbatim in both ip_cache fields. meta-externalagent names Facebook
 // only in its docs URL.
-const FACEBOOK_EXTERNAL_HIT =
-  "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)";
-const META_EXTERNAL_AGENT =
-  "meta-externalagent/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler)";
+const FACEBOOK_EXTERNAL_HIT = 'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)'
+const META_EXTERNAL_AGENT = 'meta-externalagent/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler)'
 
-describe("presence heartbeat wire validation", () => {
-  const meta = loadNchanMeta();
+describe('presence heartbeat wire validation', () => {
+  const meta = loadNchanMeta()
 
-  test("accepts canonical and compact heartbeat types", () => {
-    expect(meta.isPresenceHeartbeat({ type: "heartbeat" })).toBe(true);
-    expect(meta.isPresenceHeartbeat({ t: "h" })).toBe(true);
-    expect(meta.isPresenceHeartbeat({ t: "j" })).toBe(false);
-  });
-});
+  test('accepts canonical and compact heartbeat types', () => {
+    expect(meta.isPresenceHeartbeat({ type: 'heartbeat' })).toBe(true)
+    expect(meta.isPresenceHeartbeat({ t: 'h' })).toBe(true)
+    expect(meta.isPresenceHeartbeat({ t: 'j' })).toBe(false)
+  })
+})
 
-describe("nchan_meta geoForRequest", () => {
-  let meta: any;
-  let cacheStore: Record<string, string>;
-  let cacheWrites: Array<{ key: string; value: string; ttl: number }>;
+describe('nchan_meta geoForRequest', () => {
+  let meta: any
+  let cacheStore: Record<string, string>
+  let cacheWrites: Array<{ key: string; value: string; ttl: number }>
 
   beforeEach(() => {
-    meta = loadNchanMeta();
-    cacheStore = {};
-    cacheWrites = [];
+    meta = loadNchanMeta()
+    cacheStore = {}
+    cacheWrites = []
     meta.ngx.shared.ip_cache = {
       get: (key: string) => cacheStore[key],
       set: (key: string, value: string, ttl: number) => {
-        cacheStore[key] = value;
-        cacheWrites.push({ key, value, ttl });
+        cacheStore[key] = value
+        cacheWrites.push({ key, value, ttl })
       },
-    };
-  });
+    }
+  })
 
-  test("a cache hit returns the stored geo and refreshes that entry", async () => {
+  test('a cache hit returns the stored geo and refreshes that entry', async () => {
     // The cache is keyed by the obfuscated address, not the raw one.
-    cacheStore["x.x.x.4"] = "US|Boydton|4|https://example.com|Win|Chr";
+    cacheStore['x.x.x.4'] = 'US|Boydton|4|https://example.com|Win|Chr'
 
     const geo = await meta.geoForRequest({
-      headersIn: { "x-real-ip": "1.2.3.4", origin: "https://example.com", "user-agent": CHROME_WINDOWS },
-    });
+      headersIn: { 'x-real-ip': '1.2.3.4', origin: 'https://example.com', 'user-agent': CHROME_WINDOWS },
+    })
 
-    expect(geo).toEqual({ country: "US", city: "Boydton" });
-    expect(cacheWrites).toEqual([
-      { key: "x.x.x.4", value: "US|Boydton|5|https://example.com|Win|Chr", ttl: 259200000 },
-    ]);
-  });
+    expect(geo).toEqual({ country: 'US', city: 'Boydton' })
+    expect(cacheWrites).toEqual([{ key: 'x.x.x.4', value: 'US|Boydton|5|https://example.com|Win|Chr', ttl: 259200000 }])
+  })
 
-  test("a cold IP runs the lookup once and seeds the cache", async () => {
-    let fetches = 0;
+  test('a cold IP runs the lookup once and seeds the cache', async () => {
+    let fetches = 0
     meta.ngx.fetch = () => {
-      fetches += 1;
-      return Promise.resolve({ text: () => Promise.resolve(JSON.stringify({ country: "GB", city: "London" })) });
-    };
+      fetches += 1
+      return Promise.resolve({ text: () => Promise.resolve(JSON.stringify({ country: 'GB', city: 'London' })) })
+    }
 
     const geo = await meta.geoForRequest({
-      headersIn: { "x-real-ip": "5.6.7.8", "user-agent": CHROME_WINDOWS },
-    });
+      headersIn: { 'x-real-ip': '5.6.7.8', 'user-agent': CHROME_WINDOWS },
+    })
 
-    expect(geo).toEqual({ country: "GB", city: "London" });
-    expect(fetches).toBe(1);
-    expect(cacheStore["x.x.x.8"]).toBe("GB|London|1||Win|Chr");
-  });
+    expect(geo).toEqual({ country: 'GB', city: 'London' })
+    expect(fetches).toBe(1)
+    expect(cacheStore['x.x.x.8']).toBe('GB|London|1||Win|Chr')
+  })
 
-  test("a failed lookup returns the XX sentinel and still caches an entry", async () => {
-    meta.ngx.fetch = () => Promise.reject(new Error("boom"));
+  test('a failed lookup returns the XX sentinel and still caches an entry', async () => {
+    meta.ngx.fetch = () => Promise.reject(new Error('boom'))
 
-    const geo = await meta.geoForRequest({ headersIn: { "x-real-ip": "9.9.9.9" } });
+    const geo = await meta.geoForRequest({ headersIn: { 'x-real-ip': '9.9.9.9' } })
 
-    expect(geo).toEqual({ country: "XX", city: "" });
-    expect(cacheStore["x.x.x.9"]).toBe("XX||1||Unknown|Unknown");
-  });
+    expect(geo).toEqual({ country: 'XX', city: '' })
+    expect(cacheStore['x.x.x.9']).toBe('XX||1||Unknown|Unknown')
+  })
 
   test("is reachable through the module's default export", () => {
     // Only a default export can be imported by the njs in the runtime image.
-    const source = fs.readFileSync(path.resolve(process.cwd(), "docker/nchan_meta.js"), "utf-8");
-    expect(source).toMatch(/export default \{[^}]*geoForRequest/);
-  });
-});
+    const source = fs.readFileSync(path.resolve(process.cwd(), 'docker/nchan_meta.js'), 'utf-8')
+    expect(source).toMatch(/export default \{[^}]*geoForRequest/)
+  })
+})
 
-describe("nchan_meta ip_cache user agent retention", () => {
-  let meta: any;
+describe('nchan_meta ip_cache user agent retention', () => {
+  let meta: any
 
   beforeEach(() => {
-    meta = loadNchanMeta();
-  });
+    meta = loadNchanMeta()
+  })
 
-  test("classified user agents are written unchanged", () => {
+  test('classified user agents are written unchanged', () => {
     const value = meta.formatCacheValue(
-      "US",
-      "Boydton",
+      'US',
+      'Boydton',
       3,
-      "https://tailuge.github.io",
+      'https://tailuge.github.io',
       meta.parseUA(CHROME_WINDOWS),
-      CHROME_WINDOWS
-    );
+      CHROME_WINDOWS,
+    )
 
-    expect(value).toBe("US|Boydton|3|https://tailuge.github.io|Win|Chr");
-  });
+    expect(value).toBe('US|Boydton|3|https://tailuge.github.io|Win|Chr')
+  })
 
-  test("ChromeOS is classified from the X11 platform token", () => {
-    const parts = meta.formatCacheValue("US", "San Jose", 1, "", meta.parseUA(CHROME_OS), CHROME_OS)
-      .split("|");
+  test('ChromeOS is classified from the X11 platform token', () => {
+    const parts = meta.formatCacheValue('US', 'San Jose', 1, '', meta.parseUA(CHROME_OS), CHROME_OS).split('|')
 
-    expect(parts[4]).toBe("Chr");
-    expect(parts[5]).toBe("Chr");
-  });
+    expect(parts[4]).toBe('Chr')
+    expect(parts[5]).toBe('Chr')
+  })
 
-  test("the reduced user agent in meta.ua uses the short labels", () => {
+  test('the reduced user agent in meta.ua uses the short labels', () => {
     // OS and browser labels are independent, so Chrome on ChromeOS is "Chr Chr".
-    expect(meta.reduceUA(CHROME_OS)).toBe("Chr Chr");
-    expect(meta.reduceUA(CHROME_WINDOWS)).toBe("Win Chr");
-  });
+    expect(meta.reduceUA(CHROME_OS)).toBe('Chr Chr')
+    expect(meta.reduceUA(CHROME_WINDOWS)).toBe('Win Chr')
+  })
 
-  test("browser labels are three letters, with a fourth to split a family", () => {
-    expect(meta.parseUA(CHROME_WINDOWS).browser).toBe("Chr");
-    expect(meta.parseUA(CHROMIUM).browser).toBe("Chro");
-    expect(meta.parseUA(EDGE_WINDOWS).browser).toBe("Edg");
-    expect(meta.parseUA(FIREFOX_WINDOWS).browser).toBe("Fir");
-    expect(meta.parseUA(OPERA_WINDOWS).browser).toBe("Opr");
-    expect(meta.parseUA(SAMSUNG_ANDROID).browser).toBe("Sam");
-    expect(meta.parseUA(PLAYSTATION).browser).toBe("Saf");
-    expect(meta.reduceUA(TAURI)).toBe("Tau Tau");
-  });
+  test('browser labels are three letters, with a fourth to split a family', () => {
+    expect(meta.parseUA(CHROME_WINDOWS).browser).toBe('Chr')
+    expect(meta.parseUA(CHROMIUM).browser).toBe('Chro')
+    expect(meta.parseUA(EDGE_WINDOWS).browser).toBe('Edg')
+    expect(meta.parseUA(FIREFOX_WINDOWS).browser).toBe('Fir')
+    expect(meta.parseUA(OPERA_WINDOWS).browser).toBe('Opr')
+    expect(meta.parseUA(SAMSUNG_ANDROID).browser).toBe('Sam')
+    expect(meta.parseUA(PLAYSTATION).browser).toBe('Saf')
+    expect(meta.reduceUA(TAURI)).toBe('Tau Tau')
+  })
 
-  test("the Pinterest in-app browser is classified as Pin", () => {
-    expect(meta.parseUA(PINTEREST_IOS)).toEqual({ os: "iOS", browser: "Pin" });
-    expect(meta.reduceUA(PINTEREST_IOS)).toBe("iOS Pin");
-  });
+  test('the Pinterest in-app browser is classified as Pin', () => {
+    expect(meta.parseUA(PINTEREST_IOS)).toEqual({ os: 'iOS', browser: 'Pin' })
+    expect(meta.reduceUA(PINTEREST_IOS)).toBe('iOS Pin')
+  })
 
-  test("a bare iOS WKWebView is classified as a WebView", () => {
-    expect(meta.parseUA(IOS_WEBVIEW)).toEqual({ os: "iOS", browser: "Web" });
-    expect(meta.reduceUA(IOS_WEBVIEW)).toBe("iOS Web");
-  });
+  test('a bare iOS WKWebView is classified as a WebView', () => {
+    expect(meta.parseUA(IOS_WEBVIEW)).toEqual({ os: 'iOS', browser: 'Web' })
+    expect(meta.reduceUA(IOS_WEBVIEW)).toBe('iOS Web')
+  })
 
-  test("crawlers are classified from their bot token, not their Chrome token", () => {
-    expect(meta.parseUA(BINGBOT)).toEqual({ os: "Bot", browser: "Bing" });
-    const parts = meta.formatCacheValue("US", "Boydton", 1, "", meta.parseUA(BINGBOT), BINGBOT).split("|");
-    expect(parts[4]).toBe("Bot");
-    expect(parts[5]).toBe("Bing");
-  });
+  test('crawlers are classified from their bot token, not their Chrome token', () => {
+    expect(meta.parseUA(BINGBOT)).toEqual({ os: 'Bot', browser: 'Bing' })
+    const parts = meta.formatCacheValue('US', 'Boydton', 1, '', meta.parseUA(BINGBOT), BINGBOT).split('|')
+    expect(parts[4]).toBe('Bot')
+    expect(parts[5]).toBe('Bing')
+  })
 
   test("Facebook's crawlers are labelled FB, since their user agents carry no OS", () => {
     for (const ua of [FACEBOOK_EXTERNAL_HIT, META_EXTERNAL_AGENT]) {
-      expect(meta.parseUA(ua)).toEqual({ os: "FB", browser: "FB" });
-      expect(meta.reduceUA(ua)).toBe("FB FB");
-      const parts = meta.formatCacheValue("US", "Boydton", 1, "", meta.parseUA(ua), ua).split("|");
-      expect(parts[4]).toBe("FB");
-      expect(parts[5]).toBe("FB");
+      expect(meta.parseUA(ua)).toEqual({ os: 'FB', browser: 'FB' })
+      expect(meta.reduceUA(ua)).toBe('FB FB')
+      const parts = meta.formatCacheValue('US', 'Boydton', 1, '', meta.parseUA(ua), ua).split('|')
+      expect(parts[4]).toBe('FB')
+      expect(parts[5]).toBe('FB')
     }
-  });
+  })
 
-  test("a phone model ending in bot is not mistaken for a crawler", () => {
-    expect(meta.parseUA(CUBOT_ANDROID)).toEqual({ os: "And", browser: "Chr" });
-  });
+  test('a phone model ending in bot is not mistaken for a crawler', () => {
+    expect(meta.parseUA(CUBOT_ANDROID)).toEqual({ os: 'And', browser: 'Chr' })
+  })
 
-  test("a real browser token still wins over the late Pinterest rule", () => {
+  test('a real browser token still wins over the late Pinterest rule', () => {
     const ua =
-      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36 Pinterest/1.0";
-    expect(meta.parseUA(ua).browser).toBe("Chr");
-  });
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36 Pinterest/1.0'
+    expect(meta.parseUA(ua).browser).toBe('Chr')
+  })
 
-  test("X11 platform tokens give three-letter OS labels", () => {
-    expect(meta.parseUA(CHROME_OS).os).toBe("Chr");
-    expect(meta.parseUA(UBUNTU_CHROME).os).toBe("Ubu");
-    expect(meta.parseUA(FIREFOX_LINUX_LEGACY).os).toBe("Lnx");
-    expect(
-      meta.parseUA("Mozilla/5.0 (X11; FreeBSD amd64) Gecko/20100101 Firefox/115.0").os
-    ).toBe("Fre");
-    expect(meta.parseUA(CHROME_WINDOWS).os).toBe("Win");
-  });
+  test('X11 platform tokens give three-letter OS labels', () => {
+    expect(meta.parseUA(CHROME_OS).os).toBe('Chr')
+    expect(meta.parseUA(UBUNTU_CHROME).os).toBe('Ubu')
+    expect(meta.parseUA(FIREFOX_LINUX_LEGACY).os).toBe('Lnx')
+    expect(meta.parseUA('Mozilla/5.0 (X11; FreeBSD amd64) Gecko/20100101 Firefox/115.0').os).toBe('Fre')
+    expect(meta.parseUA(CHROME_WINDOWS).os).toBe('Win')
+  })
 
-  test("an unclassified OS keeps the raw user agent instead of the Unknown keyword", () => {
-    const value = meta.formatCacheValue("US", "San Jose", 1, "", meta.parseUA(PLAYSTATION), PLAYSTATION);
-    const parts = value.split("|");
+  test('an unclassified OS keeps the raw user agent instead of the Unknown keyword', () => {
+    const value = meta.formatCacheValue('US', 'San Jose', 1, '', meta.parseUA(PLAYSTATION), PLAYSTATION)
+    const parts = value.split('|')
 
-    expect(parts).toHaveLength(6);
-    expect(parts[4]).toBe(PLAYSTATION);
-    expect(parts[5]).toBe("Saf");
-    expect(value).not.toContain("Unknown");
-  });
+    expect(parts).toHaveLength(6)
+    expect(parts[4]).toBe(PLAYSTATION)
+    expect(parts[5]).toBe('Saf')
+    expect(value).not.toContain('Unknown')
+  })
 
-  test("an unclassified browser keeps the raw user agent too", () => {
-    const ua = "Mozilla/5.0 (X11; Linux x86_64) UnknownBrowser/1.0";
-    const parts = meta.formatCacheValue("GB", "Blackwood", 2, "/", meta.parseUA(ua), ua).split("|");
+  test('an unclassified browser keeps the raw user agent too', () => {
+    const ua = 'Mozilla/5.0 (X11; Linux x86_64) UnknownBrowser/1.0'
+    const parts = meta.formatCacheValue('GB', 'Blackwood', 2, '/', meta.parseUA(ua), ua).split('|')
 
-    expect(parts[4]).toBe("Lnx");
-    expect(parts[5]).toBe(ua);
-  });
+    expect(parts[4]).toBe('Lnx')
+    expect(parts[5]).toBe(ua)
+  })
 
-  test("a fully unclassified user agent fills both fields with the raw string", () => {
-    const ua = "SomeCustomAgent/1.0 (en-US)";
-    const parts = meta.formatCacheValue("GR", "Athens", 7, "/", meta.parseUA(ua), ua).split("|");
+  test('a fully unclassified user agent fills both fields with the raw string', () => {
+    const ua = 'SomeCustomAgent/1.0 (en-US)'
+    const parts = meta.formatCacheValue('GR', 'Athens', 7, '/', meta.parseUA(ua), ua).split('|')
 
-    expect(parts).toEqual(["GR", "Athens", "7", "/", ua, ua]);
-  });
+    expect(parts).toEqual(['GR', 'Athens', '7', '/', ua, ua])
+  })
 
-  test("a user agent with pipes cannot add cache fields", () => {
-    const ua = "Weird|Agent/1.0";
-    const parts = meta.formatCacheValue("NP", "", 1, "", meta.parseUA(ua), ua).split("|");
+  test('a user agent with pipes cannot add cache fields', () => {
+    const ua = 'Weird|Agent/1.0'
+    const parts = meta.formatCacheValue('NP', '', 1, '', meta.parseUA(ua), ua).split('|')
 
-    expect(parts).toHaveLength(6);
-    expect(parts[4]).toBe("Weird Agent/1.0");
-    expect(parts[5]).toBe("Weird Agent/1.0");
-  });
+    expect(parts).toHaveLength(6)
+    expect(parts[4]).toBe('Weird Agent/1.0')
+    expect(parts[5]).toBe('Weird Agent/1.0')
+  })
 
-  test("stored user agents are single-line and length capped", () => {
-    const ua = `Bot/1.0\n${"x".repeat(400)}`;
-    const stored = meta.cacheSafeUA(ua);
+  test('stored user agents are single-line and length capped', () => {
+    const ua = `Bot/1.0\n${'x'.repeat(400)}`
+    const stored = meta.cacheSafeUA(ua)
 
-    expect(stored.startsWith("Bot/1.0 x")).toBe(true);
-    expect(stored).not.toContain("\n");
-    expect(stored.length).toBe(200);
-  });
+    expect(stored.startsWith('Bot/1.0 x')).toBe(true)
+    expect(stored).not.toContain('\n')
+    expect(stored.length).toBe(200)
+  })
 
-  test("an absent user agent keeps the Unknown keyword, since there is nothing to retain", () => {
-    const value = meta.formatCacheValue("XX", "", 1, "", meta.parseUA(""), "");
-    expect(value).toBe("XX||1||Unknown|Unknown");
-  });
-});
+  test('an absent user agent keeps the Unknown keyword, since there is nothing to retain', () => {
+    const value = meta.formatCacheValue('XX', '', 1, '', meta.parseUA(''), '')
+    expect(value).toBe('XX||1||Unknown|Unknown')
+  })
+})
 
-describe("nchan_meta cpu throttling summary", () => {
-  let meta: any;
+describe('nchan_meta cpu throttling summary', () => {
+  let meta: any
 
   beforeEach(() => {
-    meta = loadNchanMeta();
-  });
+    meta = loadNchanMeta()
+  })
 
-  test("reads cgroup v2 counters", () => {
-    expect(
-      meta.summariseCpuThrottling({ nr_periods: 1000, nr_throttled: 10, throttled_usec: 250000 })
-    ).toEqual({
+  test('reads cgroup v2 counters', () => {
+    expect(meta.summariseCpuThrottling({ nr_periods: 1000, nr_throttled: 10, throttled_usec: 250000 })).toEqual({
       nr_periods: 1000,
       nr_throttled: 10,
       throttled_usec: 250000,
       throttled_pct: 1,
       throttled_avg_ms: 25,
-    });
-  });
+    })
+  })
 
-  test("reads cgroup v1 throttled_time nanoseconds", () => {
-    expect(
-      meta.summariseCpuThrottling({ nr_periods: 200, nr_throttled: 1, throttled_time: 5000000 })
-    ).toEqual({
+  test('reads cgroup v1 throttled_time nanoseconds', () => {
+    expect(meta.summariseCpuThrottling({ nr_periods: 200, nr_throttled: 1, throttled_time: 5000000 })).toEqual({
       nr_periods: 200,
       nr_throttled: 1,
       throttled_usec: 5000,
       throttled_pct: 0.5,
       throttled_avg_ms: 5,
-    });
-  });
+    })
+  })
 
-  test("zero throttled periods do not divide by zero", () => {
-    expect(
-      meta.summariseCpuThrottling({ nr_periods: 400, nr_throttled: 0, throttled_usec: 0 })
-    ).toEqual({
+  test('zero throttled periods do not divide by zero', () => {
+    expect(meta.summariseCpuThrottling({ nr_periods: 400, nr_throttled: 0, throttled_usec: 0 })).toEqual({
       nr_periods: 400,
       nr_throttled: 0,
       throttled_usec: 0,
       throttled_pct: 0,
       throttled_avg_ms: null,
-    });
-  });
+    })
+  })
 
-  test("missing counters stay null", () => {
+  test('missing counters stay null', () => {
     expect(meta.summariseCpuThrottling({})).toEqual({
       nr_periods: null,
       nr_throttled: null,
       throttled_usec: null,
       throttled_pct: null,
       throttled_avg_ms: null,
-    });
-  });
-});
+    })
+  })
+})
 
 // `publish` only needs the request text, the uri, and a subrequest sink, so the
 // whole handler runs here against stubs.
-describe("nchan_meta publish meta per channel", () => {
+describe('nchan_meta publish meta per channel', () => {
   function prepare(meta: any) {
-    meta.ngx.shared.system_stats = { get: () => "0", set: () => {} };
-    meta.ngx.shared.ip_cache = { get: () => undefined, set: () => {} };
+    meta.ngx.shared.system_stats = { get: () => '0', set: () => {} }
+    meta.ngx.shared.ip_cache = { get: () => undefined, set: () => {} }
     meta.ngx.fetch = async () => ({
-      text: async () => JSON.stringify({ country: "GB", city: "Blackwood" }),
-    });
+      text: async () => JSON.stringify({ country: 'GB', city: 'Blackwood' }),
+    })
   }
 
   function fakeRequest(meta: any, uri: string, payload: unknown) {
-    const published: string[] = [];
-    expect(meta).toBeDefined();
+    const published: string[] = []
+    expect(meta).toBeDefined()
     return {
       uri,
-      method: "POST",
-      remoteAddress: "203.0.113.5",
+      method: 'POST',
+      remoteAddress: '203.0.113.5',
       requestText: JSON.stringify(payload),
       headersIn: {
-        origin: "https://billiards.tailuge.workers.dev",
-        "user-agent": CHROME_WINDOWS,
+        origin: 'https://billiards.tailuge.workers.dev',
+        'user-agent': CHROME_WINDOWS,
       },
       subrequest: async (_path: string, opts: { body: string }) => {
-        published.push(opts.body);
-        return { status: 200, responseText: "" };
+        published.push(opts.body)
+        return { status: 200, responseText: '' }
       },
       return: () => {},
       published,
-    };
+    }
   }
 
-  test("table publishes carry only meta.t and meta.i", async () => {
-    const meta = loadNchanMeta();
-    prepare(meta);
-    const r = fakeRequest(meta, "/publish/table/table-123", {
-      type: "CHAT",
-      data: { message: "hello" },
-      senderId: "Luke-zxcos",
-    });
+  test('table publishes carry only meta.t and meta.i', async () => {
+    const meta = loadNchanMeta()
+    prepare(meta)
+    const r = fakeRequest(meta, '/publish/table/table-123', {
+      type: 'CHAT',
+      data: { message: 'hello' },
+      senderId: 'Luke-zxcos',
+    })
 
-    await meta.publish(r);
+    await meta.publish(r)
 
-    const published = JSON.parse(r.published[0]);
-    expect(Object.keys(published.meta).sort()).toEqual(["i", "t"]);
-    expect(typeof published.meta.t).toBe("number");
+    const published = JSON.parse(r.published[0])
+    expect(Object.keys(published.meta).sort()).toEqual(['i', 't'])
+    expect(typeof published.meta.t).toBe('number')
     // A base36 counter, not a random hex draw: 6 chars covers 36^6 = 2.2 billion
     // messages, and a counter cannot collide.
-    expect(published.meta.i).toMatch(/^[0-9a-z]+$/);
-    expect(published.senderId).toBe("Luke-zxcos");
-  });
+    expect(published.meta.i).toMatch(/^[0-9a-z]+$/)
+    expect(published.senderId).toBe('Luke-zxcos')
+  })
 
-  test("msgId is a counter, so two messages can never share one", async () => {
-    const meta = loadNchanMeta();
-    prepare(meta);
-    const first = fakeRequest(meta, "/publish/table/table-123", { type: "CHAT", senderId: "a" });
-    const second = fakeRequest(meta, "/publish/table/table-123", { type: "CHAT", senderId: "b" });
+  test('msgId is a counter, so two messages can never share one', async () => {
+    const meta = loadNchanMeta()
+    prepare(meta)
+    const first = fakeRequest(meta, '/publish/table/table-123', { type: 'CHAT', senderId: 'a' })
+    const second = fakeRequest(meta, '/publish/table/table-123', { type: 'CHAT', senderId: 'b' })
 
-    await meta.publish(first);
-    await meta.publish(second);
+    await meta.publish(first)
+    await meta.publish(second)
 
-    expect(JSON.parse(first.published[0]).meta.i).toBe("1");
-    expect(JSON.parse(second.published[0]).meta.i).toBe("2");
-  });
+    expect(JSON.parse(first.published[0]).meta.i).toBe('1')
+    expect(JSON.parse(second.published[0]).meta.i).toBe('2')
+  })
 
-  test("presence publishes keep the full enriched meta", async () => {
-    const meta = loadNchanMeta();
-    prepare(meta);
-    const r = fakeRequest(meta, "/publish/presence/lobby", {
-      messageType: "presence",
-      type: "join",
-      userId: "user-1",
-      userName: "Alice",
-      meta: { version: "261019.07-4" },
-    });
+  test('presence publishes keep the full enriched meta', async () => {
+    const meta = loadNchanMeta()
+    prepare(meta)
+    const r = fakeRequest(meta, '/publish/presence/lobby', {
+      messageType: 'presence',
+      type: 'join',
+      userId: 'user-1',
+      userName: 'Alice',
+      meta: { version: '261019.07-4' },
+    })
 
-    await meta.publish(r);
+    await meta.publish(r)
 
-    const published = JSON.parse(r.published[0]);
+    const published = JSON.parse(r.published[0])
     expect(published.meta).toMatchObject({
-      u: "Win Chr",
-      o: "/",
-      c: "GB",
-      y: "Blackwood",
-      v: "261019.07-4",
-    });
-    expect(typeof published.meta.t).toBe("number");
-    expect(typeof published.meta.i).toBe("string");
-  });
+      u: 'Win Chr',
+      o: '/',
+      c: 'GB',
+      y: 'Blackwood',
+      v: '261019.07-4',
+    })
+    expect(typeof published.meta.t).toBe('number')
+    expect(typeof published.meta.i).toBe('string')
+  })
 
   function requestWithOrigin(meta: any, origin: string) {
-    const r = fakeRequest(meta, "/publish/presence/lobby", {
-      messageType: "presence",
-      type: "join",
-      userId: "user-1",
-      userName: "Alice",
-    });
-    r.headersIn.origin = origin;
-    return r;
+    const r = fakeRequest(meta, '/publish/presence/lobby', {
+      messageType: 'presence',
+      type: 'join',
+      userId: 'user-1',
+      userName: 'Alice',
+    })
+    r.headersIn.origin = origin
+    return r
   }
 
-  test("the GitHub Pages origin is reduced to its path like the Workers host", async () => {
-    const meta = loadNchanMeta();
-    prepare(meta);
+  test('the GitHub Pages origin is reduced to its path like the Workers host', async () => {
+    const meta = loadNchanMeta()
+    prepare(meta)
 
-    const root = requestWithOrigin(meta, "https://tailuge.github.io/");
-    await meta.publish(root);
-    expect(JSON.parse(root.published[0]).meta.o).toBe("/");
+    const root = requestWithOrigin(meta, 'https://tailuge.github.io/')
+    await meta.publish(root)
+    expect(JSON.parse(root.published[0]).meta.o).toBe('/')
 
-    const deep = requestWithOrigin(meta, "https://tailuge.github.io/billiards/lobby.html");
-    await meta.publish(deep);
-    expect(JSON.parse(deep.published[0]).meta.o).toBe("/billiards/lobby.html");
-  });
+    const deep = requestWithOrigin(meta, 'https://tailuge.github.io/billiards/lobby.html')
+    await meta.publish(deep)
+    expect(JSON.parse(deep.published[0]).meta.o).toBe('/billiards/lobby.html')
+  })
 
-  test("other origins are kept verbatim", async () => {
-    const meta = loadNchanMeta();
-    prepare(meta);
-    const r = requestWithOrigin(meta, "https://example.com/x.html");
+  test('other origins are kept verbatim', async () => {
+    const meta = loadNchanMeta()
+    prepare(meta)
+    const r = requestWithOrigin(meta, 'https://example.com/x.html')
 
-    await meta.publish(r);
+    await meta.publish(r)
 
-    expect(JSON.parse(r.published[0]).meta.o).toBe("https://example.com/x.html");
-  });
-});
+    expect(JSON.parse(r.published[0]).meta.o).toBe('https://example.com/x.html')
+  })
+})
 
 // The online count is derived from the presence registry, not from the retired
 // online_users zone: keys are "u:<userId>" and the value is the published frame.
-describe("nchan_meta online users derived from presence_live", () => {
+describe('nchan_meta online users derived from presence_live', () => {
   function fakePresenceDict(entries: Record<string, string>) {
     return {
       keys: () => Object.keys(entries),
       get: (key: string) => entries[key],
       set: () => undefined,
       delete: () => undefined,
-    };
+    }
   }
 
   function load(frames: Record<string, unknown>) {
-    const meta = loadNchanMeta();
-    const entries: Record<string, string> = {};
+    const meta = loadNchanMeta()
+    const entries: Record<string, string> = {}
     Object.keys(frames).forEach((userId) => {
-      entries["u:" + userId] = JSON.stringify(frames[userId]);
-    });
-    meta.ngx.shared.presence_live = fakePresenceDict(entries);
-    return meta;
+      entries['u:' + userId] = JSON.stringify(frames[userId])
+    })
+    meta.ngx.shared.presence_live = fakePresenceDict(entries)
+    return meta
   }
 
-  test("lists ids from live presence frames", () => {
-    const now = Date.now();
+  test('lists ids from live presence frames', () => {
+    const now = Date.now()
     const meta = load({
-      "user-b": { u: "user-b", n: "Bob", meta: { t: now } },
-      "user-a": { u: "user-a", n: "Alice", meta: { t: now } },
-    });
+      'user-b': { u: 'user-b', n: 'Bob', meta: { t: now } },
+      'user-a': { u: 'user-a', n: 'Alice', meta: { t: now } },
+    })
 
     // Sorted by display name, so the dashboard list is stable between polls.
-    expect(meta.getOnlineUsers()).toEqual(["user-a", "user-b"]);
-  });
+    expect(meta.getOnlineUsers()).toEqual(['user-a', 'user-b'])
+  })
 
-  test("drops frames older than the presence TTL", () => {
-    const now = Date.now();
+  test('drops frames older than the presence TTL', () => {
+    const now = Date.now()
     const meta = load({
-      stale: { u: "stale", n: "Stale", meta: { t: now - 131 * 1000 } },
-      fresh: { u: "fresh", n: "Fresh", meta: { t: now } },
-    });
+      stale: { u: 'stale', n: 'Stale', meta: { t: now - 131 * 1000 } },
+      fresh: { u: 'fresh', n: 'Fresh', meta: { t: now } },
+    })
 
-    expect(meta.getOnlineUsers()).toEqual(["fresh"]);
-  });
+    expect(meta.getOnlineUsers()).toEqual(['fresh'])
+  })
 
-  test("skips unparseable entries instead of throwing", () => {
-    const now = Date.now();
-    const meta = load({ ok: { u: "ok", n: "Ok", meta: { t: now } } });
-    const dict = meta.ngx.shared.presence_live;
-    const get = dict.get;
-    dict.get = (key: string) => (key === "u:broken" ? "{not json" : get(key));
-    const keys = dict.keys;
-    dict.keys = () => ["u:broken"].concat(keys());
+  test('skips unparseable entries instead of throwing', () => {
+    const now = Date.now()
+    const meta = load({ ok: { u: 'ok', n: 'Ok', meta: { t: now } } })
+    const dict = meta.ngx.shared.presence_live
+    const get = dict.get
+    dict.get = (key: string) => (key === 'u:broken' ? '{not json' : get(key))
+    const keys = dict.keys
+    dict.keys = () => ['u:broken'].concat(keys())
 
-    expect(meta.getOnlineUsers()).toEqual(["ok"]);
-  });
+    expect(meta.getOnlineUsers()).toEqual(['ok'])
+  })
 
-  test("returns an empty list when the registry is empty", () => {
-    const meta = load({});
+  test('returns an empty list when the registry is empty', () => {
+    const meta = load({})
 
-    expect(meta.getOnlineUsers()).toEqual([]);
-  });
-});
+    expect(meta.getOnlineUsers()).toEqual([])
+  })
+})
 
 // The history sampler buckets samples by minute and stores that minute's peak
 // count; an unchanged count (heartbeats) writes nothing.
-describe("nchan_meta presence history sampling", () => {
+describe('nchan_meta presence history sampling', () => {
   function load(count: number, last?: string) {
-    const meta = loadNchanMeta();
-    const writes: [string, string][] = [];
-    const store = new Map<string, string>();
-    if (last !== undefined) store.set("last", last);
-    let online = count;
+    const meta = loadNchanMeta()
+    const writes: [string, string][] = []
+    const store = new Map<string, string>()
+    if (last !== undefined) store.set('last', last)
+    let online = count
     meta.ngx.shared.presence_live = {
       keys: () => Array.from({ length: online }, (_, i) => `u:user-${i}`),
-    };
+    }
     meta.ngx.shared.presence_history = {
       get: (key: string) => store.get(key),
       set: (key: string, value: string) => {
-        store.set(key, value);
-        writes.push([key, value]);
+        store.set(key, value)
+        writes.push([key, value])
       },
-    };
-    return { meta, writes, store, setCount: (n: number) => { online = n; } };
+    }
+    return {
+      meta,
+      writes,
+      store,
+      setCount: (n: number) => {
+        online = n
+      },
+    }
   }
 
-  afterEach(() => jest.useRealTimers());
+  afterEach(() => jest.useRealTimers())
 
-  test("stores a sample when the online count changes", () => {
-    const { meta, writes } = load(3, "2");
+  test('stores a sample when the online count changes', () => {
+    const { meta, writes } = load(3, '2')
 
-    meta.recordPresenceCount();
+    meta.recordPresenceCount()
 
-    expect(writes).toHaveLength(3);
+    expect(writes).toHaveLength(3)
     // The day's peak is seeded alongside the minute sample.
-    expect(writes[0][0]).toMatch(/^p:\d{4}-\d{2}-\d{2}$/);
-    expect(writes[0][1]).toBe("3");
-    expect(writes[1][0]).toMatch(/^s:\d+$/);
-    expect(writes[1][1]).toBe("3");
-    expect(writes[2]).toEqual(["last", "3"]);
-  });
+    expect(writes[0][0]).toMatch(/^p:\d{4}-\d{2}-\d{2}$/)
+    expect(writes[0][1]).toBe('3')
+    expect(writes[1][0]).toMatch(/^s:\d+$/)
+    expect(writes[1][1]).toBe('3')
+    expect(writes[2]).toEqual(['last', '3'])
+  })
 
-  test("writes nothing while heartbeats leave the count unchanged", () => {
-    const { meta, writes, store } = load(3, "3");
+  test('writes nothing while heartbeats leave the count unchanged', () => {
+    const { meta, writes, store } = load(3, '3')
     // The steady state: today's peak is already known.
-    store.set(`p:${new Date().toISOString().split("T")[0]}`, "3");
+    store.set(`p:${new Date().toISOString().split('T')[0]}`, '3')
 
-    meta.recordPresenceCount();
+    meta.recordPresenceCount()
 
-    expect(writes).toEqual([]);
-  });
+    expect(writes).toEqual([])
+  })
 
-  test("starts the series on the first sample", () => {
-    const { meta, writes } = load(0, undefined);
+  test('starts the series on the first sample', () => {
+    const { meta, writes } = load(0, undefined)
 
-    meta.recordPresenceCount();
+    meta.recordPresenceCount()
 
-    expect(writes[1]).toEqual(["last", "0"]);
-  });
+    expect(writes[1]).toEqual(['last', '0'])
+  })
 
   test("keeps one bucket per minute, holding that minute's peak count", () => {
-    jest.useFakeTimers().setSystemTime(new Date("2026-10-21T10:00:05Z"));
-    const { meta, writes, store, setCount } = load(2, "1");
+    jest.useFakeTimers().setSystemTime(new Date('2026-10-21T10:00:05Z'))
+    const { meta, writes, store, setCount } = load(2, '1')
 
-    meta.recordPresenceCount();
-    setCount(5);
-    meta.recordPresenceCount();
-    setCount(3);
-    meta.recordPresenceCount();
+    meta.recordPresenceCount()
+    setCount(5)
+    meta.recordPresenceCount()
+    setCount(3)
+    meta.recordPresenceCount()
 
     // Same key three times: 2, then the higher 5, then the lower 3 is skipped.
-    expect(writes.filter(([key]) => key !== "last")).toEqual([
-      ["p:2026-10-21", "2"],
-      ["s:1792576800000", "2"],
-      ["p:2026-10-21", "5"],
-      ["s:1792576800000", "5"],
-    ]);
-    expect(store.get("s:1792576800000")).toBe("5");
-    expect(store.get("last")).toBe("3");
-  });
+    expect(writes.filter(([key]) => key !== 'last')).toEqual([
+      ['p:2026-10-21', '2'],
+      ['s:1792576800000', '2'],
+      ['p:2026-10-21', '5'],
+      ['s:1792576800000', '5'],
+    ])
+    expect(store.get('s:1792576800000')).toBe('5')
+    expect(store.get('last')).toBe('3')
+  })
 
-  test("rolls over to a new bucket when the minute changes", () => {
-    jest.useFakeTimers().setSystemTime(new Date("2026-10-21T10:00:59Z"));
-    const { meta, writes, setCount } = load(4, "3");
+  test('rolls over to a new bucket when the minute changes', () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-10-21T10:00:59Z'))
+    const { meta, writes, setCount } = load(4, '3')
 
-    meta.recordPresenceCount();
-    jest.setSystemTime(new Date("2026-10-21T10:01:00Z"));
-    setCount(1);
-    meta.recordPresenceCount();
+    meta.recordPresenceCount()
+    jest.setSystemTime(new Date('2026-10-21T10:01:00Z'))
+    setCount(1)
+    meta.recordPresenceCount()
 
-    expect(writes.map(([key]) => key)).toEqual([
-      "p:2026-10-21",
-      "s:1792576800000",
-      "last",
-      "s:1792576860000",
-      "last",
-    ]);
-  });
-});
+    expect(writes.map(([key]) => key)).toEqual(['p:2026-10-21', 's:1792576800000', 'last', 's:1792576860000', 'last'])
+  })
+})
 
 // The day's peak online count goes to Upstash once, after 23:50 UTC, in the
 // shape the usage counters use.
-describe("nchan_meta daily online peak", () => {
+describe('nchan_meta daily online peak', () => {
   function load(count: number, redisImpl: any) {
-    const meta = loadNchanMeta(null, redisImpl);
-    const store = new Map<string, string>();
+    const meta = loadNchanMeta(null, redisImpl)
+    const store = new Map<string, string>()
     meta.ngx.shared.presence_live = {
       keys: () => Array.from({ length: count }, (_, i) => `u:user-${i}`),
-    };
+    }
     meta.ngx.shared.presence_history = {
       get: (key: string) => store.get(key),
       set: (key: string, value: string) => {
-        store.set(key, value);
+        store.set(key, value)
       },
       delete: (key: string) => {
-        store.delete(key);
+        store.delete(key)
       },
-    };
-    return { meta, store };
+    }
+    return { meta, store }
   }
 
-  afterEach(() => jest.useRealTimers());
+  afterEach(() => jest.useRealTimers())
 
   test("writes the day's peak once, after 23:50 UTC", async () => {
-    jest.useFakeTimers().setSystemTime(new Date("2026-10-21T23:55:00Z"));
-    const calls: any[][] = [];
+    jest.useFakeTimers().setSystemTime(new Date('2026-10-21T23:55:00Z'))
+    const calls: any[][] = []
     const { meta } = load(7, (...args: any[]) => {
-      calls.push(args);
-      return Promise.resolve(1);
-    });
+      calls.push(args)
+      return Promise.resolve(1)
+    })
 
-    await meta.recordPresenceCount();
+    await meta.recordPresenceCount()
 
-    expect(calls).toEqual([["ZADD", "onlinePeakUsage", "7", '{"date":"2026-10-21"}']]);
+    expect(calls).toEqual([['ZADD', 'onlinePeakUsage', '7', '{"date":"2026-10-21"}']])
 
     // The day is marked done, so later presence activity writes nothing.
-    await meta.recordPresenceCount();
-    expect(calls).toHaveLength(1);
-  });
+    await meta.recordPresenceCount()
+    expect(calls).toHaveLength(1)
+  })
 
-  test("keeps the peak without writing before 23:50", async () => {
-    jest.useFakeTimers().setSystemTime(new Date("2026-10-21T23:49:00Z"));
-    const calls: any[][] = [];
+  test('keeps the peak without writing before 23:50', async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-10-21T23:49:00Z'))
+    const calls: any[][] = []
     const { meta, store } = load(7, (...args: any[]) => {
-      calls.push(args);
-      return Promise.resolve(1);
-    });
+      calls.push(args)
+      return Promise.resolve(1)
+    })
 
-    await meta.recordPresenceCount();
+    await meta.recordPresenceCount()
 
-    expect(calls).toEqual([]);
-    expect(store.get("p:2026-10-21")).toBe("7");
-    expect(store.get("x:2026-10-21")).toBeUndefined();
-  });
+    expect(calls).toEqual([])
+    expect(store.get('p:2026-10-21')).toBe('7')
+    expect(store.get('x:2026-10-21')).toBeUndefined()
+  })
 
-  test("a failed write clears the flag so the next change retries", async () => {
-    jest.useFakeTimers().setSystemTime(new Date("2026-10-21T23:55:00Z"));
-    const calls: any[][] = [];
-    let fail = true;
+  test('a failed write clears the flag so the next change retries', async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-10-21T23:55:00Z'))
+    const calls: any[][] = []
+    let fail = true
     const { meta, store } = load(4, (...args: any[]) => {
-      calls.push(args);
-      return fail ? Promise.reject(new Error("upstash down")) : Promise.resolve(1);
-    });
+      calls.push(args)
+      return fail ? Promise.reject(new Error('upstash down')) : Promise.resolve(1)
+    })
 
-    await meta.recordPresenceCount();
-    expect(calls).toHaveLength(1);
-    expect(store.get("x:2026-10-21")).toBeUndefined();
+    await meta.recordPresenceCount()
+    expect(calls).toHaveLength(1)
+    expect(store.get('x:2026-10-21')).toBeUndefined()
 
-    fail = false;
-    await meta.recordPresenceCount();
-    expect(calls).toHaveLength(2);
-    expect(store.get("x:2026-10-21")).toBe("1");
-  });
-});
+    fail = false
+    await meta.recordPresenceCount()
+    expect(calls).toHaveLength(2)
+    expect(store.get('x:2026-10-21')).toBe('1')
+  })
+})
 
 // /api/stats must not park the worker on a whole-log read, so the reader takes
 // bounded windows from the end of the file, widens them until it has the
 // requested number of useful records, and filters the noisy ones out.
-describe("nchan_meta error log tail reader", () => {
-  let dir: string;
+describe('nchan_meta error log tail reader', () => {
+  let dir: string
 
   beforeEach(() => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), "njs-log-"));
-  });
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'njs-log-'))
+  })
 
   afterEach(() => {
-    fs.rmSync(dir, { recursive: true, force: true });
-  });
+    fs.rmSync(dir, { recursive: true, force: true })
+  })
 
   function writeLog(name: string, lines: string[]): string {
-    const file = path.join(dir, name);
-    fs.writeFileSync(file, lines.join("\n"));
-    return file;
+    const file = path.join(dir, name)
+    fs.writeFileSync(file, lines.join('\n'))
+    return file
   }
 
   // Wraps readSync so a test can prove the whole file was not read.
   function countingFs() {
-    const bytes = { read: 0 };
+    const bytes = { read: 0 }
     return {
       fs: {
         openSync: fs.openSync,
         closeSync: fs.closeSync,
         fstatSync: fs.fstatSync,
         readSync: (fd: number, buffer: any, offset: number, length: number, position: number) => {
-          const n = fs.readSync(fd, buffer, offset, length, position);
-          bytes.read += n;
-          return n;
+          const n = fs.readSync(fd, buffer, offset, length, position)
+          bytes.read += n
+          return n
         },
       },
       bytesRead: () => bytes.read,
-    };
+    }
   }
 
-  test("returns the whole log when it fits in one window", () => {
-    const file = writeLog("small.log", ["first", "second", "third"]);
-    const meta = loadNchanMeta(fs);
+  test('returns the whole log when it fits in one window', () => {
+    const file = writeLog('small.log', ['first', 'second', 'third'])
+    const meta = loadNchanMeta(fs)
 
-    expect(meta.readLogTail(file, 100)).toEqual(["first", "second", "third"]);
-  });
+    expect(meta.readLogTail(file, 100)).toEqual(['first', 'second', 'third'])
+  })
 
-  test("does not keep the empty record after the final newline", () => {
-    const file = path.join(dir, "newline.log");
-    fs.writeFileSync(file, "one\ntwo\n");
-    const meta = loadNchanMeta(fs);
+  test('does not keep the empty record after the final newline', () => {
+    const file = path.join(dir, 'newline.log')
+    fs.writeFileSync(file, 'one\ntwo\n')
+    const meta = loadNchanMeta(fs)
 
-    expect(meta.readLogTail(file, 100)).toEqual(["one", "two"]);
-  });
+    expect(meta.readLogTail(file, 100)).toEqual(['one', 'two'])
+  })
 
-  test("returns complete records from a log larger than the window", () => {
-    const lines = Array.from({ length: 500 }, (_, i) => `line-${i} ${"x".repeat(100)}`);
-    const file = writeLog("large.log", lines);
-    const counting = countingFs();
-    const meta = loadNchanMeta(counting.fs);
+  test('returns complete records from a log larger than the window', () => {
+    const lines = Array.from({ length: 500 }, (_, i) => `line-${i} ${'x'.repeat(100)}`)
+    const file = writeLog('large.log', lines)
+    const counting = countingFs()
+    const meta = loadNchanMeta(counting.fs)
 
-    const tail = meta.readLogTail(file, 100);
+    const tail = meta.readLogTail(file, 100)
 
     // The window begins mid-file, so the leading fragment must be discarded and
     // the first record returned whole.
-    expect(tail).toHaveLength(100);
-    expect(tail[0]).toBe(lines[400]);
-    expect(tail[99]).toBe(lines[499]);
-    expect(counting.bytesRead()).toBeLessThan(fs.statSync(file).size);
-  });
+    expect(tail).toHaveLength(100)
+    expect(tail[0]).toBe(lines[400])
+    expect(tail[99]).toBe(lines[499])
+    expect(counting.bytesRead()).toBeLessThan(fs.statSync(file).size)
+  })
 
-  test("widens the window backwards until it has the requested number of records", () => {
-    const lines = Array.from({ length: 150 }, (_, i) => `line-${i} ${"y".repeat(900)}`);
-    const file = writeLog("long.log", lines);
-    const meta = loadNchanMeta(fs);
+  test('widens the window backwards until it has the requested number of records', () => {
+    const lines = Array.from({ length: 150 }, (_, i) => `line-${i} ${'y'.repeat(900)}`)
+    const file = writeLog('long.log', lines)
+    const meta = loadNchanMeta(fs)
 
-    const tail = meta.readLogTail(file, 100);
+    const tail = meta.readLogTail(file, 100)
 
     // 16 KB holds ~18 of these records, so the window has to double a few times.
-    expect(tail).toHaveLength(100);
-    expect(tail.every((line) => line.startsWith("line-"))).toBe(true);
-    expect(tail[0]).toBe(lines[50]);
-    expect(tail[99]).toBe(lines[149]);
-  });
+    expect(tail).toHaveLength(100)
+    expect(tail.every((line) => line.startsWith('line-'))).toBe(true)
+    expect(tail[0]).toBe(lines[50])
+    expect(tail[99]).toBe(lines[149])
+  })
 
-  test("keeps widening past a tail that is nothing but noise", () => {
-    const useful = Array.from({ length: 120 }, (_, i) => `2026/10/24 12:00:00 [warn] 29#29: *9 js: API: tidy removed ${i}`);
+  test('keeps widening past a tail that is nothing but noise', () => {
+    const useful = Array.from(
+      { length: 120 },
+      (_, i) => `2026/10/24 12:00:00 [warn] 29#29: *9 js: API: tidy removed ${i}`,
+    )
     const noise = Array.from(
       { length: 400 },
-      () => "2026/10/24 12:00:01 [info] 29#29: *2 client 1.2.3.4 closed keepalive connection"
-    );
-    const file = writeLog("noise-tail.log", useful.concat(noise));
-    const meta = loadNchanMeta(fs);
+      () => '2026/10/24 12:00:01 [info] 29#29: *2 client 1.2.3.4 closed keepalive connection',
+    )
+    const file = writeLog('noise-tail.log', useful.concat(noise))
+    const meta = loadNchanMeta(fs)
 
-    const tail = meta.readLogTail(file, 100);
+    const tail = meta.readLogTail(file, 100)
 
     // The last 16 KB is all noise, so only widening finds the records behind it.
-    expect(tail).toHaveLength(100);
-    expect(tail[0]).toBe(useful[20]);
-    expect(tail[99]).toBe(useful[119]);
-  });
+    expect(tail).toHaveLength(100)
+    expect(tail[0]).toBe(useful[20])
+    expect(tail[99]).toBe(useful[119])
+  })
 
-  test("drops keepalive and socket noise before taking the tail", () => {
+  test('drops keepalive and socket noise before taking the tail', () => {
     const lines = [
-      "2026/10/24 12:00:00 [warn] 29#29: *1 js: Stats data",
-      "2026/10/24 12:00:01 [info] 29#29: *2 client 1.2.3.4 closed keepalive connection",
-      "2026/10/24 12:00:02 [error] 29#29: *3 recv() failed (107: Socket not connected)",
-      "2026/10/24 12:00:03 [warn] 29#29: *4 js: API: tidy removed 1",
-    ];
-    const file = writeLog("noise.log", lines);
-    const meta = loadNchanMeta(fs);
+      '2026/10/24 12:00:00 [warn] 29#29: *1 js: Stats data',
+      '2026/10/24 12:00:01 [info] 29#29: *2 client 1.2.3.4 closed keepalive connection',
+      '2026/10/24 12:00:02 [error] 29#29: *3 recv() failed (107: Socket not connected)',
+      '2026/10/24 12:00:03 [warn] 29#29: *4 js: API: tidy removed 1',
+    ]
+    const file = writeLog('noise.log', lines)
+    const meta = loadNchanMeta(fs)
 
-    expect(meta.readLogTail(file, 100)).toEqual([lines[0], lines[3]]);
-  });
+    expect(meta.readLogTail(file, 100)).toEqual([lines[0], lines[3]])
+  })
 
+  test('missing and empty logs have an empty tail', () => {
+    const meta = loadNchanMeta(fs)
+    const empty = writeLog('empty.log', [])
 
-  test("missing and empty logs have an empty tail", () => {
-    const meta = loadNchanMeta(fs);
-    const empty = writeLog("empty.log", []);
-
-    expect(meta.readLogTail(path.join(dir, "absent.log"), 100)).toEqual([]);
-    expect(meta.readLogTail(empty, 100)).toEqual([]);
-  });
-});
+    expect(meta.readLogTail(path.join(dir, 'absent.log'), 100)).toEqual([])
+    expect(meta.readLogTail(empty, 100)).toEqual([])
+  })
+})
 
 // /api/referrers feeds the usage page: the per-IP rref: lists are summed per
 // site, the known high-volume sources roll up to their root, and our own
 // Cloudflare host is dropped as self-navigation.
-describe("referrer aggregation for the usage page", () => {
-  const meta = loadNchanMeta();
-  const encode = (url: string) => encodeURIComponent(url);
+describe('referrer aggregation for the usage page', () => {
+  const meta = loadNchanMeta()
+  const encode = (url: string) => encodeURIComponent(url)
   const cache = (lists: string[]) => {
-    const entries: Record<string, string> = {};
+    const entries: Record<string, string> = {}
     lists.forEach((list, index) => {
-      entries[`rref:10.x.x.${index}`] = list;
-    });
-    return entries;
-  };
+      entries[`rref:10.x.x.${index}`] = list
+    })
+    return entries
+  }
 
-  test("sums per-site counts and rolls the known sources onto their root", () => {
+  test('sums per-site counts and rolls the known sources onto their root', () => {
     const rows = meta.aggregateReferrers(
       cache([
-        `2|${encode("https://tailuge.github.io/billiards/game.html")},1|${encode("https://tailuge.github.io/lobby.html")}`,
-        `1|${encode("https://github.com/tailuge/billiards/releases")},2|${encode("https://example.com/page")}`,
-      ])
-    );
+        `2|${encode('https://tailuge.github.io/billiards/game.html')},1|${encode('https://tailuge.github.io/lobby.html')}`,
+        `1|${encode('https://github.com/tailuge/billiards/releases')},2|${encode('https://example.com/page')}`,
+      ]),
+    )
 
     expect(rows).toEqual([
-      { ref: "https://tailuge.github.io/", count: 3 },
-      { ref: "https://example.com/page", count: 2 },
-      { ref: "https://github.com/tailuge/billiards", count: 1 },
-    ]);
-  });
+      { ref: 'https://tailuge.github.io/', count: 3 },
+      { ref: 'https://example.com/page', count: 2 },
+      { ref: 'https://github.com/tailuge/billiards', count: 1 },
+    ])
+  })
 
-  test("drops our own hosts but keeps other referrers", () => {
+  test('drops our own hosts but keeps other referrers', () => {
     const rows = meta.aggregateReferrers(
       cache([
-        `4|${encode("https://billiards.tailuge.workers.dev/lobby")},1|${encode("https://billiards.tailuge.workers.dev/")}`,
-        `1|${encode("https://nchanproxy.tailuge.workers.dev/")}`,
-        `2|${encode("https://billiards-network.onrender.com/usage.html")}`,
-      ])
-    );
+        `4|${encode('https://billiards.tailuge.workers.dev/lobby')},1|${encode('https://billiards.tailuge.workers.dev/')}`,
+        `1|${encode('https://nchanproxy.tailuge.workers.dev/')}`,
+        `2|${encode('https://billiards-network.onrender.com/usage.html')}`,
+      ]),
+    )
 
-    expect(rows).toEqual([{ ref: "https://nchanproxy.tailuge.workers.dev/", count: 1 }]);
-  });
+    expect(rows).toEqual([{ ref: 'https://nchanproxy.tailuge.workers.dev/', count: 1 }])
+  })
 
-  test("ignores malformed entries instead of inventing rows", () => {
+  test('ignores malformed entries instead of inventing rows', () => {
     const rows = meta.aggregateReferrers({
-      "rref:10.x.x.1": `not-a-pair,x|y,0|${encode("https://example.com/zero")}`,
-      "rref:10.x.x.2": encode("https://example.com/bare"),
-    });
+      'rref:10.x.x.1': `not-a-pair,x|y,0|${encode('https://example.com/zero')}`,
+      'rref:10.x.x.2': encode('https://example.com/bare'),
+    })
 
-    expect(rows).toEqual([]);
-  });
-});
+    expect(rows).toEqual([])
+  })
+})

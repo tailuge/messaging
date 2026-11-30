@@ -1,37 +1,37 @@
-import type { PresenceMessage, ChallengeMessage, TableMessage, ChatMessage } from "./types";
-import { encodeWire, decodeWire } from "./wire";
+import type { PresenceMessage, ChallengeMessage, TableMessage, ChatMessage } from './types'
+import { encodeWire, decodeWire } from './wire'
 
 const PATHS = {
-  PRESENCE_PUBLISH: "/publish/presence/lobby",
-  PRESENCE_SUBSCRIBE: "/subscribe/presence/lobby",
+  PRESENCE_PUBLISH: '/publish/presence/lobby',
+  PRESENCE_SUBSCRIBE: '/subscribe/presence/lobby',
   TABLE_PUBLISH: (tableId: string) => `/publish/table/${tableId}`,
   TABLE_SUBSCRIBE: (tableId: string) => `/subscribe/table/${tableId}`,
-} as const;
+} as const
 
 export type Subscription = {
-  stop: () => void;
-  ready: Promise<void>;
-  onReconnect?: () => void;
-};
+  stop: () => void
+  ready: Promise<void>
+  onReconnect?: () => void
+}
 
 export class NchanClient {
-  private server: string;
-  private version?: string;
-  private _recordedMessages: string[] = [];
+  private server: string
+  private version?: string
+  private _recordedMessages: string[] = []
 
   constructor(server: string) {
     // Ensure server string doesn't end with a slash
-    this.server = server.replace(/\/$/, "");
+    this.server = server.replace(/\/$/, '')
 
     // If no protocol is provided, determine it based on the environment
-    if (!this.server.includes("://")) {
-      if (typeof window !== "undefined") {
+    if (!this.server.includes('://')) {
+      if (typeof window !== 'undefined') {
         // Use current page protocol if available
-        const protocol = window.location.protocol; // "http:" or "https:"
-        this.server = `${protocol}//${this.server}`;
+        const protocol = window.location.protocol // "http:" or "https:"
+        this.server = `${protocol}//${this.server}`
       } else {
         // Fallback for non-browser environments
-        this.server = `http://${this.server}`;
+        this.server = `http://${this.server}`
       }
     }
   }
@@ -40,57 +40,53 @@ export class NchanClient {
    * Sets the global version string to be included in all published messages.
    */
   setVersion(version: string): void {
-    this.version = version;
+    this.version = version
   }
 
   private getWsUrl(path: string): string {
     // Replace http with ws, and https with wss
-    return this.server.replace(/^http/, "ws") + path;
+    return this.server.replace(/^http/, 'ws') + path
   }
 
   private getHttpUrl(path: string): string {
-    return this.server + path;
+    return this.server + path
   }
 
-  private async publish(
-    path: string,
-    message: any,
-    options: { keepalive?: boolean } = {},
-  ): Promise<void> {
-    const url = this.getHttpUrl(path);
+  private async publish(path: string, message: any, options: { keepalive?: boolean } = {}): Promise<void> {
+    const url = this.getHttpUrl(path)
 
     // Inject version into meta if set
     if (this.version) {
-      message.meta = { ...message.meta, version: this.version };
+      message.meta = { ...message.meta, version: this.version }
     }
 
     // Lobby publishes use the compact wire form; table publishes stay canonical.
-    const body = path === PATHS.PRESENCE_PUBLISH ? encodeWire(message) : JSON.stringify(message);
+    const body = path === PATHS.PRESENCE_PUBLISH ? encodeWire(message) : JSON.stringify(message)
 
     // Use sendBeacon only for unload/keepalive scenarios
-    if (options.keepalive && typeof navigator !== "undefined" && navigator.sendBeacon) {
-      const blob = new Blob([body], { type: "application/json" });
+    if (options.keepalive && typeof navigator !== 'undefined' && navigator.sendBeacon) {
+      const blob = new Blob([body], { type: 'application/json' })
       if (navigator.sendBeacon(url, blob)) {
-        return; // Successfully queued by the browser
+        return // Successfully queued by the browser
       }
     }
 
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 20000);
-    let response: Response;
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 20000)
+    let response: Response
     try {
       response = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
         body,
         keepalive: options.keepalive,
         signal: controller.signal,
-      });
+      })
     } finally {
-      clearTimeout(timeout);
+      clearTimeout(timeout)
     }
     if (!response.ok) {
-      throw new Error(`Publish failed: ${response.status}`);
+      throw new Error(`Publish failed: ${response.status}`)
     }
   }
 
@@ -98,7 +94,7 @@ export class NchanClient {
    * Records a raw message string for debugging/inspection.
    */
   record(raw: string): void {
-    this._recordedMessages.push(raw);
+    this._recordedMessages.push(raw)
   }
 
   /**
@@ -106,76 +102,76 @@ export class NchanClient {
    * raw and decoded on read.
    */
   get recordedMessages(): string[] {
-    return this._recordedMessages.map(decodeWire);
+    return this._recordedMessages.map(decodeWire)
   }
 
   // Publishing
 
   async publishPresence(
     // The narrow form is the minimal leave frame (leave.md): no presence record.
-    message: Omit<PresenceMessage, "messageType"> | { type: "leave"; userId: string },
+    message: Omit<PresenceMessage, 'messageType'> | { type: 'leave'; userId: string },
     options?: { keepalive?: boolean },
   ): Promise<void> {
     return this.publish(
       PATHS.PRESENCE_PUBLISH,
       {
         ...message,
-        messageType: "presence",
+        messageType: 'presence',
       },
       options,
-    );
+    )
   }
 
   /** Refreshes presence through the registry API without publishing routine heartbeats. */
-  async publishPresenceHeartbeat(message: Omit<PresenceMessage, "messageType">): Promise<void> {
-    const body = encodeWire({ ...message, messageType: "presence" });
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 20000);
-    let response: Response;
+  async publishPresenceHeartbeat(message: Omit<PresenceMessage, 'messageType'>): Promise<void> {
+    const body = encodeWire({ ...message, messageType: 'presence' })
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 20000)
+    let response: Response
     try {
-      response = await fetch(this.getHttpUrl("/api/presence/heartbeat"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
+      response = await fetch(this.getHttpUrl('/api/presence/heartbeat'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
         body,
         signal: controller.signal,
-      });
+      })
     } finally {
-      clearTimeout(timeout);
+      clearTimeout(timeout)
     }
-    if (!response.ok) throw new Error(`Presence heartbeat failed: ${response.status}`);
+    if (!response.ok) throw new Error(`Presence heartbeat failed: ${response.status}`)
   }
 
   async publishChallenge(
-    message: Omit<ChallengeMessage, "messageType">,
+    message: Omit<ChallengeMessage, 'messageType'>,
     options?: { keepalive?: boolean },
   ): Promise<void> {
     return this.publish(
       PATHS.PRESENCE_PUBLISH,
       {
         ...message,
-        messageType: "challenge",
+        messageType: 'challenge',
       },
       options,
-    );
+    )
   }
 
   async publishChat(
-    message: Omit<ChatMessage, "messageType" | "meta">,
+    message: Omit<ChatMessage, 'messageType' | 'meta'>,
     options?: { keepalive?: boolean },
   ): Promise<void> {
     return this.publish(
       PATHS.PRESENCE_PUBLISH,
       {
         ...message,
-        messageType: "chat",
+        messageType: 'chat',
       },
       options,
-    );
+    )
   }
 
   async publishTable<T>(
     tableId: string,
-    message: Omit<TableMessage<T>, "senderId">,
+    message: Omit<TableMessage<T>, 'senderId'>,
     senderId: string,
     options?: { keepalive?: boolean },
   ): Promise<void> {
@@ -186,7 +182,7 @@ export class NchanClient {
         senderId,
       },
       options,
-    );
+    )
   }
 
   // Snapshot
@@ -199,40 +195,40 @@ export class NchanClient {
   async fetchPresenceSnapshot(
     userId?: string,
   ): Promise<{ ts: number; users: PresenceMessage[]; challenges: ChallengeMessage[] }> {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 3000);
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 3000)
     try {
-      const query = userId ? `?uid=${encodeURIComponent(userId)}` : "";
+      const query = userId ? `?uid=${encodeURIComponent(userId)}` : ''
       const res = await fetch(this.getHttpUrl(`/api/online/presence${query}`), {
-        cache: "no-store",
+        cache: 'no-store',
         signal: controller.signal,
-      });
-      if (!res.ok) throw new Error(`Snapshot failed: ${res.status}`);
-      const body = await res.json();
-      const decode = (u: unknown) => JSON.parse(decodeWire(JSON.stringify(u)));
+      })
+      if (!res.ok) throw new Error(`Snapshot failed: ${res.status}`)
+      const body = await res.json()
+      const decode = (u: unknown) => JSON.parse(decodeWire(JSON.stringify(u)))
       return {
         ts: body.ts,
         users: body.users.map(decode),
         challenges: (body.challenges ?? []).map(decode),
-      };
+      }
     } finally {
-      clearTimeout(timer);
+      clearTimeout(timer)
     }
   }
 
   // Subscribing
 
   subscribePresence(userId: string, onMessage: (data: string) => void): Subscription {
-    let params = `uid=${encodeURIComponent(userId)}`;
-    const referrer = typeof document !== "undefined" ? document.referrer : "";
+    let params = `uid=${encodeURIComponent(userId)}`
+    const referrer = typeof document !== 'undefined' ? document.referrer : ''
     if (referrer) {
       // Send the referring page only: the server strips the query/fragment
       // before recording it, and game URLs carry long option tails that would
       // otherwise bloat every handshake URL.
-      params += `&ref=${encodeURIComponent(referrer.split(/[?#]/)[0])}`;
+      params += `&ref=${encodeURIComponent(referrer.split(/[?#]/)[0])}`
     }
-    const path = `${PATHS.PRESENCE_SUBSCRIBE}?${params}`;
-    return this.subscribe(path, onMessage);
+    const path = `${PATHS.PRESENCE_SUBSCRIBE}?${params}`
+    return this.subscribe(path, onMessage)
   }
 
   subscribeTable(
@@ -241,124 +237,126 @@ export class NchanClient {
     onMessage: (data: string) => void,
     options?: { isSpectator?: boolean },
   ): Subscription {
-    let path = `${PATHS.TABLE_SUBSCRIBE(tableId)}?uid=${encodeURIComponent(userId)}`;
+    let path = `${PATHS.TABLE_SUBSCRIBE(tableId)}?uid=${encodeURIComponent(userId)}`
     if (options?.isSpectator) {
-      path += "&spectator=1";
+      path += '&spectator=1'
     }
-    return this.subscribe(path, onMessage);
+    return this.subscribe(path, onMessage)
   }
 
   private subscribe(path: string, onMessage: (data: string) => void): Subscription {
-    const url = this.getWsUrl(path);
-    const ts = () => new Date().toISOString().slice(11, 23); // HH:MM:SS.mmm
-    let ws: WebSocket | null = null;
-    let stopped = false;
-    let reconnectAttempts = 0;
-    const initialReconnectDelay = 8000;
-    const maxReconnectDelay = 60000;
-    let reconnectTimer: any = null;
-    let firstConnection = true;
-    const CONNECTION_TIMEOUT_MS = 20000;
-    let connectionTimeoutTimer: any = null;
+    const url = this.getWsUrl(path)
+    const ts = () => new Date().toISOString().slice(11, 23) // HH:MM:SS.mmm
+    let ws: WebSocket | null = null
+    let stopped = false
+    let reconnectAttempts = 0
+    const initialReconnectDelay = 8000
+    const maxReconnectDelay = 60000
+    let reconnectTimer: any = null
+    let firstConnection = true
+    const CONNECTION_TIMEOUT_MS = 20000
+    let connectionTimeoutTimer: any = null
 
     const subscription: Subscription = {
       stop: () => {
-        stopped = true;
+        stopped = true
         if (reconnectTimer) {
-          clearTimeout(reconnectTimer);
-          reconnectTimer = null;
+          clearTimeout(reconnectTimer)
+          reconnectTimer = null
         }
         if (connectionTimeoutTimer) {
-          clearTimeout(connectionTimeoutTimer);
-          connectionTimeoutTimer = null;
+          clearTimeout(connectionTimeoutTimer)
+          connectionTimeoutTimer = null
         }
         if (ws) {
-          ws.close();
-          ws = null;
+          ws.close()
+          ws = null
         }
       },
       ready: null as any,
-    };
+    }
 
-    let resolveReady: () => void;
+    let resolveReady: () => void
     subscription.ready = new Promise<void>((r) => {
-      resolveReady = r;
-    });
+      resolveReady = r
+    })
 
     const connect = () => {
-      if (stopped) return;
+      if (stopped) return
       if (ws && ws.readyState <= WebSocket.OPEN) {
-        resolveReady();
-        return;
+        resolveReady()
+        return
       }
 
       //console.log(`[NchanClient ${ts()}] Connecting to ${url} (attempt ${reconnectAttempts + 1})`);
-      ws = new globalThis.WebSocket(url);
+      ws = new globalThis.WebSocket(url)
 
       if (connectionTimeoutTimer) {
-        clearTimeout(connectionTimeoutTimer);
+        clearTimeout(connectionTimeoutTimer)
       }
       connectionTimeoutTimer = setTimeout(() => {
-        console.warn(`[NchanClient ${ts()}] Connection to ${url} timed out after ${CONNECTION_TIMEOUT_MS}ms, forcing reconnect`);
-        ws?.close();
-      }, CONNECTION_TIMEOUT_MS);
-      connectionTimeoutTimer.unref?.();
+        console.warn(
+          `[NchanClient ${ts()}] Connection to ${url} timed out after ${CONNECTION_TIMEOUT_MS}ms, forcing reconnect`,
+        )
+        ws?.close()
+      }, CONNECTION_TIMEOUT_MS)
+      connectionTimeoutTimer.unref?.()
 
       ws.onmessage = (event) => {
-        const raw = event.data as string;
-        this.record(raw);
-        onMessage(decodeWire(raw));
-      };
+        const raw = event.data as string
+        this.record(raw)
+        onMessage(decodeWire(raw))
+      }
 
       ws.onopen = () => {
-        const isReconnect = !firstConnection;
-        firstConnection = false;
-        reconnectAttempts = 0;
+        const isReconnect = !firstConnection
+        firstConnection = false
+        reconnectAttempts = 0
         if (reconnectTimer) {
-          clearTimeout(reconnectTimer);
-          reconnectTimer = null;
+          clearTimeout(reconnectTimer)
+          reconnectTimer = null
         }
         if (connectionTimeoutTimer) {
-          clearTimeout(connectionTimeoutTimer);
-          connectionTimeoutTimer = null;
+          clearTimeout(connectionTimeoutTimer)
+          connectionTimeoutTimer = null
         }
         //console.log(`[NchanClient ${ts()}] Connected to ${url}`);
-        resolveReady();
+        resolveReady()
         if (isReconnect && subscription.onReconnect) {
-          subscription.onReconnect();
+          subscription.onReconnect()
         }
-      };
+      }
 
       ws.onclose = (_event) => {
         //console.log(`[NchanClient ${ts()}] Connection closed: ${url} (code=${event.code}, reason="${event.reason}", wasClean=${event.wasClean})`);
         if (connectionTimeoutTimer) {
-          clearTimeout(connectionTimeoutTimer);
-          connectionTimeoutTimer = null;
+          clearTimeout(connectionTimeoutTimer)
+          connectionTimeoutTimer = null
         }
         if (!stopped) {
           if (reconnectAttempts >= 10) {
-            console.error(`[NchanClient ${ts()}] Max reconnect attempts reached for ${url}, giving up`);
-            return;
+            console.error(`[NchanClient ${ts()}] Max reconnect attempts reached for ${url}, giving up`)
+            return
           }
-          const delay = Math.min(Math.pow(2, reconnectAttempts) * initialReconnectDelay, maxReconnectDelay);
-          reconnectAttempts++;
+          const delay = Math.min(Math.pow(2, reconnectAttempts) * initialReconnectDelay, maxReconnectDelay)
+          reconnectAttempts++
           //console.log(`[NchanClient ${ts()}] Reconnecting in ${delay}ms (attempt ${reconnectAttempts})`);
-          reconnectTimer = setTimeout(connect, delay);
-          reconnectTimer.unref?.();
+          reconnectTimer = setTimeout(connect, delay)
+          reconnectTimer.unref?.()
         }
-      };
+      }
 
       ws.onerror = (event) => {
-        console.error(`[NchanClient ${ts()}] WebSocket error on ${url}:`, event);
+        console.error(`[NchanClient ${ts()}] WebSocket error on ${url}:`, event)
         if (ws) {
-          ws.onerror = null;
-          ws?.close();
+          ws.onerror = null
+          ws?.close()
         }
-      };
-    };
+      }
+    }
 
-    connect();
+    connect()
 
-    return subscription;
+    return subscription
   }
 }

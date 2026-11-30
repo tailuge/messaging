@@ -3,22 +3,22 @@
  * This is the absolute source of truth for timing.
  */
 export interface Meta {
-  ts: number; // Epoch milliseconds (Source of Truth for time)
-  ua: string; // User-Agent header
-  ip: string; // Client remote address
-  origin: string; // Origin header value
-  method: string; // HTTP method (always POST for publish)
-  country: string; // Country code from IP (e.g., "US", "GB", "XX")
-  version?: string; // Optional client-side software version
-  msgId?: string; // Server-generated message identity used for reconnect replay suppression
+  ts: number // Epoch milliseconds (Source of Truth for time)
+  ua: string // User-Agent header
+  ip: string // Client remote address
+  origin: string // Origin header value
+  method: string // HTTP method (always POST for publish)
+  country: string // Country code from IP (e.g., "US", "GB", "XX")
+  version?: string // Optional client-side software version
+  msgId?: string // Server-generated message identity used for reconnect replay suppression
 }
 
 /**
  * Seek object for table seeking in the lobby
  */
 export interface Seek {
-  tableId: string;
-  ruleType?: string;
+  tableId: string
+  ruleType?: string
   // Note: Timing is handled by the wrapping message's meta.ts
 }
 
@@ -26,108 +26,108 @@ export interface Seek {
  * Presence-related messages (user join/leave/heartbeat)
  */
 export interface PresenceMessage {
-  messageType: "presence";
-  type: "join" | "heartbeat" | "leave";
-  userId: string;
-  userName: string;
-  ruleType?: string;
-  opponentId?: string | null;
-  seek?: Seek;
-  meta?: Meta; // Server-enriched metadata (received messages only)
-  tableId?: string; // Current game/spectating table
-  arenaId?: string; // Current Arena
-  isSpectator?: boolean; // True when user is spectating (not playing) at tableId
-  isLeaving?: boolean; // True when user has sent 'leave' but grace period has not expired
-  readonly options?: Record<string, string>; // Optional: game-specific configuration
-  custom?: Record<string, unknown>; // Optional: customisation settings (nested objects flatten to custom.*.* URL params)
+  messageType: 'presence'
+  type: 'join' | 'heartbeat' | 'leave'
+  userId: string
+  userName: string
+  ruleType?: string
+  opponentId?: string | null
+  seek?: Seek
+  meta?: Meta // Server-enriched metadata (received messages only)
+  tableId?: string // Current game/spectating table
+  arenaId?: string // Current Arena
+  isSpectator?: boolean // True when user is spectating (not playing) at tableId
+  isLeaving?: boolean // True when user has sent 'leave' but grace period has not expired
+  readonly options?: Record<string, string> // Optional: game-specific configuration
+  custom?: Record<string, unknown> // Optional: customisation settings (nested objects flatten to custom.*.* URL params)
 }
 
 /**
  * Peer-to-peer challenge request
  */
 export interface ChallengeMessage {
-  messageType: "challenge";
-  type: "offer" | "accept" | "decline" | "cancel";
-  challengerId: string;
-  challengerName: string;
-  challengeeId: string;
-  ruleType: string;
-  tableId?: string; // Optional: table created by challenger
-  readonly options?: Record<string, string>; // Optional: game-specific configuration
-  custom?: Record<string, unknown>; // Optional: customisation settings (nested objects flatten to custom.*.* URL params)
-  nextTurnId?: string; // Who goes first on rematch
-  meta?: Meta; // Server-enriched metadata (received messages only)
+  messageType: 'challenge'
+  type: 'offer' | 'accept' | 'decline' | 'cancel'
+  challengerId: string
+  challengerName: string
+  challengeeId: string
+  ruleType: string
+  tableId?: string // Optional: table created by challenger
+  readonly options?: Record<string, string> // Optional: game-specific configuration
+  custom?: Record<string, unknown> // Optional: customisation settings (nested objects flatten to custom.*.* URL params)
+  nextTurnId?: string // Who goes first on rematch
+  meta?: Meta // Server-enriched metadata (received messages only)
 }
 
 /**
  * 1-to-1 public-broadcast chat message
  */
 export interface ChatMessage {
-  messageType: "chat";
-  senderId: string;
-  recipientId: string;
-  text: string;
-  meta?: Meta; // Server-enriched metadata (received messages only)
+  messageType: 'chat'
+  senderId: string
+  recipientId: string
+  text: string
+  meta?: Meta // Server-enriched metadata (received messages only)
 }
 
 /**
  * Generic structure for table/game events
  */
 export interface TableMessage<T = unknown> {
-  type: string;
-  senderId: string;
-  data: T; // Application-specific payload
-  meta?: Meta; // Server-enriched metadata (received messages only)
+  type: string
+  senderId: string
+  data: T // Application-specific payload
+  meta?: Meta // Server-enriched metadata (received messages only)
 }
 
 /** Payload for table:leave system messages */
 export interface TableLeaveData {
-  isSpectator?: boolean;
+  isSpectator?: boolean
 }
 
 export function isSpectatorTableLeave(msg: TableMessage): boolean {
-  return msg.type === "table:leave" && !!(msg.data as TableLeaveData)?.isSpectator;
+  return msg.type === 'table:leave' && !!(msg.data as TableLeaveData)?.isSpectator
 }
 
 /**
  * Lobby-level information about an active game table
  */
 export interface TableInfo {
-  tableId: string;
-  ruleType: string;
-  players: { id: string; name: string }[];
-  spectatorCount: number;
-  status: "waiting" | "playing" | "finished";
-  createdAt: number; // Derived from initial join meta.ts
+  tableId: string
+  ruleType: string
+  players: { id: string; name: string }[]
+  spectatorCount: number
+  status: 'waiting' | 'playing' | 'finished'
+  createdAt: number // Derived from initial join meta.ts
 }
 
 /**
  * Derived active game from presence list
  */
 export interface ActiveGame {
-  tableId: string;
-  players: { id: string; name: string }[];
-  ruleType?: string;
+  tableId: string
+  players: { id: string; name: string }[]
+  ruleType?: string
 }
 
 /**
  * Union type for messages received via the lobby channel
  */
-export type LobbyIncomingMessage = PresenceMessage | ChallengeMessage | ChatMessage;
+export type LobbyIncomingMessage = PresenceMessage | ChallengeMessage | ChatMessage
 
 /**
  * Type guards
  */
 export function isPresenceMessage(msg: any): msg is PresenceMessage {
-  return msg?.messageType === "presence";
+  return msg?.messageType === 'presence'
 }
 
 export function isChallengeMessage(msg: any): msg is ChallengeMessage {
-  return msg?.messageType === "challenge";
+  return msg?.messageType === 'challenge'
 }
 
 export function isChatMessage(msg: any): msg is ChatMessage {
-  return msg?.messageType === "chat";
+  return msg?.messageType === 'chat'
 }
 
 /**
@@ -135,7 +135,7 @@ export function isChatMessage(msg: any): msg is ChatMessage {
  * Returns true if target is not self, not in a game, and not seeking
  */
 export function canChallenge(target: PresenceMessage, currentUserId: string): boolean {
-  return target.userId !== currentUserId && !target.tableId && !target.seek;
+  return target.userId !== currentUserId && !target.tableId && !target.seek
 }
 
 /**
@@ -143,25 +143,25 @@ export function canChallenge(target: PresenceMessage, currentUserId: string): bo
  * Returns true if target is a player (not spectator) at a different table
  */
 export function canSpectate(target: PresenceMessage, currentTableId?: string): boolean {
-  return !!target.tableId && !target.isSpectator && target.tableId !== currentTableId;
+  return !!target.tableId && !target.isSpectator && target.tableId !== currentTableId
 }
 
 /**
  * Derived status of a user based on their presence state
  */
-export type UserStatus = "available" | "playing" | "spectating";
+export type UserStatus = 'available' | 'playing' | 'spectating'
 
 export function userStatus(user: PresenceMessage): UserStatus {
-  if (!user.tableId) return "available";
-  if (user.isSpectator) return "spectating";
-  return "playing";
+  if (!user.tableId) return 'available'
+  if (user.isSpectator) return 'spectating'
+  return 'playing'
 }
 
 /**
  * Predicate: is the user in the lobby (not in a game or spectating)?
  */
 export function isInLobby(user: PresenceMessage): boolean {
-  return !user.tableId;
+  return !user.tableId
 }
 
 /**
@@ -169,7 +169,7 @@ export function isInLobby(user: PresenceMessage): boolean {
  * Returns unique games (one entry per tableId) with their players
  */
 export function activeGames(users: PresenceMessage[]): ActiveGame[] {
-  const gameMap = new Map<string, ActiveGame>();
+  const gameMap = new Map<string, ActiveGame>()
 
   for (const user of users) {
     if (user.tableId) {
@@ -178,27 +178,27 @@ export function activeGames(users: PresenceMessage[]): ActiveGame[] {
           tableId: user.tableId,
           players: [],
           ruleType: user.ruleType,
-        });
+        })
       }
       gameMap.get(user.tableId)!.players.push({
         id: user.userId,
         name: user.userName,
-      });
+      })
     }
   }
 
-  return Array.from(gameMap.values());
+  return Array.from(gameMap.values())
 }
 
 /**
  * Helper to parse incoming Nchan JSON strings
  */
 export function parseMessage<T>(data: string): T | null {
-  if (!data || data.trim() === "") return null;
+  if (!data || data.trim() === '') return null
   try {
-    return JSON.parse(data) as T;
+    return JSON.parse(data) as T
   } catch (e) {
-    console.error("Failed to parse Nchan message:", e);
-    return null;
+    console.error('Failed to parse Nchan message:', e)
+    return null
   }
 }

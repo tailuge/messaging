@@ -1,24 +1,24 @@
-import { NchanClient, Subscription } from "./nchanclient";
-import { TableMessage, TableLeaveData, isSpectatorTableLeave, parseMessage, PresenceMessage } from "./types";
-import { Lobby } from "./lobby";
+import { NchanClient, Subscription } from './nchanclient'
+import { TableMessage, TableLeaveData, isSpectatorTableLeave, parseMessage, PresenceMessage } from './types'
+import { Lobby } from './lobby'
 
 /**
  * Configuration for the bounded application-publish outbox.
  */
 export interface TableOutboxOptions {
   /** Max queued publishes before publish() rejects. Default 1000. */
-  maxSize?: number;
+  maxSize?: number
   /** Base retry delay on publish failure (doubles each attempt). Default 4000ms. */
-  initialRetryDelayMs?: number;
+  initialRetryDelayMs?: number
   /** Maximum retry delay. Default 30000ms. */
-  maxRetryDelayMs?: number;
+  maxRetryDelayMs?: number
 }
 
 interface PendingPublish<T> {
-  type: string;
-  data: T;
-  resolve: () => void;
-  reject: (err: Error) => void;
+  type: string
+  data: T
+  resolve: () => void
+  reject: (err: Error) => void
 }
 
 /**
@@ -26,33 +26,33 @@ interface PendingPublish<T> {
  * Uses `any` as default for internal storage flexibility; consumers should use `unknown` or specific types.
  */
 export class Table<T = any> {
-  private subscription: Subscription | null = null;
-  private isJoined = false;
-  private isClosed = false;
+  private subscription: Subscription | null = null
+  private isJoined = false
+  private isClosed = false
   /** True once the subscription socket has opened (vs. still connecting). */
-  private socketEstablished = false;
+  private socketEstablished = false
   /** Bounded application-publish outbox. */
-  private readonly maxOutboxSize: number;
-  private readonly initialRetryDelayMs: number;
-  private readonly maxRetryDelayMs: number;
-  private publishQueue: PendingPublish<T>[] = [];
-  private flushing = false;
-  private flushPromise: Promise<void> | null = null;
-  private retryAttempt = 0;
+  private readonly maxOutboxSize: number
+  private readonly initialRetryDelayMs: number
+  private readonly maxRetryDelayMs: number
+  private publishQueue: PendingPublish<T>[] = []
+  private flushing = false
+  private flushPromise: Promise<void> | null = null
+  private retryAttempt = 0
   /** In-flight join operation; concurrent join() calls share it. */
-  private joinPromise: Promise<void> | null = null;
-  private messageListeners: ((event: TableMessage<T>) => void)[] = [];
-  private spectatorListeners: ((spectators: PresenceMessage[]) => void)[] = [];
-  private opponentLeftListeners: (() => void)[] = [];
-  private opponentRejoinedListeners: (() => void)[] = [];
-  public opponentLeft = false;
+  private joinPromise: Promise<void> | null = null
+  private messageListeners: ((event: TableMessage<T>) => void)[] = []
+  private spectatorListeners: ((spectators: PresenceMessage[]) => void)[] = []
+  private opponentLeftListeners: (() => void)[] = []
+  private opponentRejoinedListeners: (() => void)[] = []
+  public opponentLeft = false
 
-  public readonly bothJoined: Promise<void>;
-  private resolveBothJoined!: () => void;
-  private bothJoinedListeners: (() => void)[] = [];
-  private bothJoinedResolved = false;
-  private seenIds = new Set<string>();
-  private preJoinQueue: TableMessage<T>[] = [];
+  public readonly bothJoined: Promise<void>
+  private resolveBothJoined!: () => void
+  private bothJoinedListeners: (() => void)[] = []
+  private bothJoinedResolved = false
+  private seenIds = new Set<string>()
+  private preJoinQueue: TableMessage<T>[] = []
   /**
    * Reconnect replay dedup. Nchan replays the channel buffer from `oldest` on
    * reconnect, so messages already processed are re-delivered. Preferred key:
@@ -62,11 +62,11 @@ export class Table<T = any> {
    * would drop the second one and, e.g., strand the bothJoined handshake.
    * FIFO-bounded to the message buffer size (3000) with headroom.
    */
-  private seenMsgIds = new Map<string, true>();
-  private static readonly MAX_SEEN_MSG_IDS = 8192;
+  private seenMsgIds = new Map<string, true>()
+  private static readonly MAX_SEEN_MSG_IDS = 8192
   /** True once leave() has completed; join() rejects afterwards. */
   public get closed(): boolean {
-    return this.isClosed;
+    return this.isClosed
   }
 
   constructor(
@@ -81,29 +81,29 @@ export class Table<T = any> {
     private onClosed?: () => void,
     outbox?: TableOutboxOptions,
   ) {
-    this.maxOutboxSize = outbox?.maxSize ?? 1000;
-    this.initialRetryDelayMs = outbox?.initialRetryDelayMs ?? 4000;
-    this.maxRetryDelayMs = outbox?.maxRetryDelayMs ?? 30000;
+    this.maxOutboxSize = outbox?.maxSize ?? 1000
+    this.initialRetryDelayMs = outbox?.initialRetryDelayMs ?? 4000
+    this.maxRetryDelayMs = outbox?.maxRetryDelayMs ?? 30000
     this.bothJoined = new Promise<void>((resolve) => {
       this.resolveBothJoined = () => {
-        if (this.bothJoinedResolved) return;
-        this.bothJoinedResolved = true;
+        if (this.bothJoinedResolved) return
+        this.bothJoinedResolved = true
         // Fire onBothJoined callbacks FIRST, so consumers' flags are set
         // before we drain queued messages into onMessage.
-        this.bothJoinedListeners.forEach((cb) => cb());
+        this.bothJoinedListeners.forEach((cb) => cb())
         // Now drain queued messages synchronously. By this point bothJoinedResolved
         // is true and all onBothJoined callbacks have run, so any consumer checking
         // a flag set in onBothJoined will see it as set when onMessage fires.
-        const queued = this.preJoinQueue.splice(0);
-        queued.forEach((msg) => this.messageListeners.forEach((cb) => cb(msg)));
-        resolve();
-      };
-    });
+        const queued = this.preJoinQueue.splice(0)
+        queued.forEach((msg) => this.messageListeners.forEach((cb) => cb(msg)))
+        resolve()
+      }
+    })
     if (onMessage) {
-      this.messageListeners.push(onMessage);
+      this.messageListeners.push(onMessage)
     }
     if (onBothJoined) {
-      this.bothJoinedListeners.push(onBothJoined);
+      this.bothJoinedListeners.push(onBothJoined)
     }
   }
 
@@ -118,64 +118,64 @@ export class Table<T = any> {
    */
   join(): Promise<void> {
     if (this.isClosed) {
-      return Promise.reject(new Error(`Cannot join table ${this.tableId}: table is closed`));
+      return Promise.reject(new Error(`Cannot join table ${this.tableId}: table is closed`))
     }
-    if (this.isJoined) return Promise.resolve();
-    if (this.joinPromise) return this.joinPromise;
+    if (this.isJoined) return Promise.resolve()
+    if (this.joinPromise) return this.joinPromise
 
     this.joinPromise = this.doJoin().finally(() => {
-      this.joinPromise = null;
-    });
-    return this.joinPromise;
+      this.joinPromise = null
+    })
+    return this.joinPromise
   }
 
   private async doJoin(): Promise<void> {
-    if (this.isClosed) return;
+    if (this.isClosed) return
 
     this.subscription = this.nchan.subscribeTable(
       this.tableId,
       this.userId,
       (data) => {
-        this.handleIncomingMessage(data);
+        this.handleIncomingMessage(data)
       },
       { isSpectator: this.isSpectator },
-    );
+    )
     // The transport reconnects internally, keeping the same Subscription and
     // Table object; re-announce the handshake and flush the outbox per
     // replacement connection.
-    this.subscription.onReconnect = () => this.handleReconnect();
+    this.subscription.onReconnect = () => this.handleReconnect()
     try {
-      await this.subscription.ready;
+      await this.subscription.ready
     } catch (e) {
-      this.subscription.stop();
-      throw e;
+      this.subscription.stop()
+      throw e
     }
-    this.socketEstablished = true;
+    this.socketEstablished = true
 
     // The table may have been closed while the subscription was connecting.
     if (this.isClosed) {
-      this.subscription.stop();
-      return;
+      this.subscription.stop()
+      return
     }
 
     if (!this.isSpectator) {
       try {
         // Control path: never queued behind application publishes (handshake
         // deadlock), retried until accepted so bothJoined cannot hang.
-        await this.publishControl("joined", { id: this.userId });
+        await this.publishControl('joined', { id: this.userId })
       } catch (e) {
         // The handshake could not be announced. Tear the subscription down so a
         // retry starts clean instead of a broken half-joined state with a
         // duplicate subscription.
-        this.subscription.stop();
-        throw e;
+        this.subscription.stop()
+        throw e
       }
     }
     if (this.isClosed) {
-      this.subscription?.stop();
-      return;
+      this.subscription?.stop()
+      return
     }
-    this.isJoined = true;
+    this.isJoined = true
   }
 
   /**
@@ -191,17 +191,15 @@ export class Table<T = any> {
    */
   publish(type: string, data: T): Promise<void> {
     if (this.isClosed) {
-      return Promise.reject(new Error(`Cannot publish to table ${this.tableId}: table is closed`));
+      return Promise.reject(new Error(`Cannot publish to table ${this.tableId}: table is closed`))
     }
     if (this.publishQueue.length >= this.maxOutboxSize) {
-      return Promise.reject(
-        new Error(`Table ${this.tableId} publish queue is full (max ${this.maxOutboxSize})`),
-      );
+      return Promise.reject(new Error(`Table ${this.tableId} publish queue is full (max ${this.maxOutboxSize})`))
     }
     return new Promise<void>((resolve, reject) => {
-      this.publishQueue.push({ type, data, resolve, reject });
-      void this.flush();
-    });
+      this.publishQueue.push({ type, data, resolve, reject })
+      void this.flush()
+    })
   }
 
   /**
@@ -211,14 +209,14 @@ export class Table<T = any> {
    * queued during the gap are sent. Keeps the same Table object and listeners.
    */
   private handleReconnect(): void {
-    if (this.isClosed || !this.isJoined) return;
+    if (this.isClosed || !this.isJoined) return
     if (!this.isSpectator) {
-      this.publishControl("joined", { id: this.userId }).catch((e) => {
-        console.error(`Table ${this.tableId} re-announced joined failed:`, e);
-      });
+      this.publishControl('joined', { id: this.userId }).catch((e) => {
+        console.error(`Table ${this.tableId} re-announced joined failed:`, e)
+      })
     }
     // Kick the flusher so publishes held or queued during the gap are sent.
-    void this.flush();
+    void this.flush()
   }
 
   /**
@@ -230,45 +228,42 @@ export class Table<T = any> {
     return new Promise<void>((resolve, reject) => {
       const attempt = (retries: number): void => {
         if (this.isClosed) {
-          reject(new Error(`Cannot publish control message to closed table ${this.tableId}`));
-          return;
+          reject(new Error(`Cannot publish control message to closed table ${this.tableId}`))
+          return
         }
         this.nchan
           .publishTable(this.tableId, { type, data }, this.userId)
           .then(() => resolve())
           .catch((e: Error) => {
             if (this.isClosed) {
-              reject(e);
-              return;
+              reject(e)
+              return
             }
-            const delay = Math.min(
-              Math.pow(2, retries + 1) * this.initialRetryDelayMs,
-              this.maxRetryDelayMs,
-            );
-            setTimeout(() => attempt(retries + 1), delay);
-          });
-      };
-      attempt(0);
-    });
+            const delay = Math.min(Math.pow(2, retries + 1) * this.initialRetryDelayMs, this.maxRetryDelayMs)
+            setTimeout(() => attempt(retries + 1), delay)
+          })
+      }
+      attempt(0)
+    })
   }
 
   /** Starts the serial flusher if it is not already running. */
   private flush(): Promise<void> {
-    if (this.flushing && this.flushPromise) return this.flushPromise;
-    this.flushing = true;
+    if (this.flushing && this.flushPromise) return this.flushPromise
+    this.flushing = true
     this.flushPromise = this.runFlush().finally(() => {
-      this.flushing = false;
-      this.flushPromise = null;
+      this.flushing = false
+      this.flushPromise = null
       // A publish may have arrived in the window between the flusher's loop
       // exiting (queue momentarily empty) and this finally releasing the lock;
       // it grabbed the dead in-flight promise and would otherwise hang forever.
       // Restart the flusher so it is processed. (Without this, sequential
       // awaited publishes like `await publish(a); await publish(b)` deadlock.)
       if (this.publishQueue.length > 0 && !this.isClosed) {
-        void this.flush();
+        void this.flush()
       }
-    });
-    return this.flushPromise;
+    })
+    return this.flushPromise
   }
 
   /** Sends queued publishes one at a time, in order, retrying on failure. */
@@ -278,54 +273,47 @@ export class Table<T = any> {
       // subscription is live when a join is in flight.
       if (!this.socketEstablished && this.joinPromise) {
         try {
-          await this.joinPromise;
+          await this.joinPromise
         } catch {
           // Join failed; the retry loop owns delivery from here.
         }
       }
-      if (this.isClosed) break;
+      if (this.isClosed) break
 
-      const item = this.publishQueue.shift()!;
+      const item = this.publishQueue.shift()!
       try {
-        await this.nchan.publishTable(
-          this.tableId,
-          { type: item.type, data: item.data },
-          this.userId,
-        );
-        this.retryAttempt = 0;
-        item.resolve();
+        await this.nchan.publishTable(this.tableId, { type: item.type, data: item.data }, this.userId)
+        this.retryAttempt = 0
+        item.resolve()
       } catch (e) {
         if (this.isClosed) {
-          item.reject(e as Error);
-          return;
+          item.reject(e as Error)
+          return
         }
         // Keep the failed item at the head so retries preserve order.
-        this.publishQueue.unshift(item);
-        await this.delay(this.nextRetryDelay());
+        this.publishQueue.unshift(item)
+        await this.delay(this.nextRetryDelay())
       }
     }
   }
 
   private nextRetryDelay(): number {
-    const delay = Math.min(
-      Math.pow(2, this.retryAttempt + 1) * this.initialRetryDelayMs,
-      this.maxRetryDelayMs,
-    );
-    this.retryAttempt++;
-    return delay;
+    const delay = Math.min(Math.pow(2, this.retryAttempt + 1) * this.initialRetryDelayMs, this.maxRetryDelayMs)
+    this.retryAttempt++
+    return delay
   }
 
   private delay(ms: number): Promise<void> {
-    return new Promise((r) => setTimeout(r, ms));
+    return new Promise((r) => setTimeout(r, ms))
   }
 
   /**
    * Subscribe to opponent departure (explicit leave or timeout).
    */
   onOpponentLeft(callback: () => void): void {
-    this.opponentLeftListeners.push(callback);
+    this.opponentLeftListeners.push(callback)
     if (this.opponentLeft) {
-      callback();
+      callback()
     }
   }
 
@@ -333,7 +321,7 @@ export class Table<T = any> {
    * Subscribe to opponent rejoin.
    */
   onOpponentRejoined(callback: () => void): void {
-    this.opponentRejoinedListeners.push(callback);
+    this.opponentRejoinedListeners.push(callback)
   }
 
   /**
@@ -341,17 +329,17 @@ export class Table<T = any> {
    * Note: In a real implementation, this would track presence messages on the table channel.
    */
   onSpectatorChange(callback: (spectators: PresenceMessage[]) => void): void {
-    this.spectatorListeners.push(callback);
+    this.spectatorListeners.push(callback)
   }
 
   /**
    * Leave the table and stop all subscriptions.
    */
   async leave(options: { isTeardown?: boolean } = {}): Promise<void> {
-    if (this.isClosed) return;
+    if (this.isClosed) return
     // Mark closed immediately so new publishes reject, the flusher stops, and
     // the control path aborts its retries.
-    this.isClosed = true;
+    this.isClosed = true
 
     // Only send leave message on explicit user action, not on page hide/teardown
     if (!options.isTeardown) {
@@ -359,21 +347,21 @@ export class Table<T = any> {
         await this.nchan.publishTable(
           this.tableId,
           {
-            type: "table:leave",
+            type: 'table:leave',
             data: (this.isSpectator ? { isSpectator: true } : {}) as T & TableLeaveData,
           },
           this.userId,
-        );
+        )
         // Small delay to ensure message is dispatched before closing the socket
-        await new Promise((r) => setTimeout(r, 100));
+        await new Promise((r) => setTimeout(r, 100))
       } catch (e) {
-        console.error("Error leaving table:", e);
+        console.error('Error leaving table:', e)
       }
     }
 
     // Clear lobby presence if we have one
     if (this.lobby) {
-      await this.lobby.updatePresence({ tableId: undefined });
+      await this.lobby.updatePresence({ tableId: undefined })
     }
 
     // If the socket is still connecting, do NOT close it here: aborting a
@@ -382,32 +370,32 @@ export class Table<T = any> {
     // in-flight doJoin() closes it itself once established (it sees `closed`
     // and tears down). Once established, close it directly.
     if (this.socketEstablished) {
-      this.subscription?.stop();
+      this.subscription?.stop()
     }
-    this.messageListeners = [];
-    this.spectatorListeners = [];
-    this.opponentLeftListeners = [];
-    this.opponentRejoinedListeners = [];
-    this.isJoined = false;
-    this.joinPromise = null;
+    this.messageListeners = []
+    this.spectatorListeners = []
+    this.opponentLeftListeners = []
+    this.opponentRejoinedListeners = []
+    this.isJoined = false
+    this.joinPromise = null
     // Reject any held publishes: every held publish settles exactly once and
     // no stale async work can send them after the table is closed.
-    this.rejectQueuedPublishes();
+    this.rejectQueuedPublishes()
     // Notify the owning client so the closed session is dropped and later
     // joins create a fresh session.
-    this.onClosed?.();
+    this.onClosed?.()
   }
 
   private rejectQueuedPublishes(): void {
     while (this.publishQueue.length > 0) {
-      const item = this.publishQueue.shift()!;
-      item.reject(new Error(`Table ${this.tableId} publish cancelled: table closed`));
+      const item = this.publishQueue.shift()!
+      item.reject(new Error(`Table ${this.tableId} publish cancelled: table closed`))
     }
   }
 
   private handleIncomingMessage(data: string): void {
-    const msg = parseMessage<TableMessage<T>>(data);
-    if (!msg || !msg.type) return;
+    const msg = parseMessage<TableMessage<T>>(data)
+    if (!msg || !msg.type) return
 
     // Internal replay dedup: on reconnect Nchan replays the channel buffer from
     // `oldest`, so messages already processed are re-delivered. Dedup by the
@@ -415,42 +403,42 @@ export class Table<T = any> {
     // runs before system-message handling so replayed `joined`/`table:leave`
     // cannot re-trigger opponent-left/rejoin notifications. Messages without
     // server metadata (e.g. unit fixtures) are always delivered.
-    const msgId = msg.meta?.msgId;
-    if (typeof msgId === "string") {
-      if (this.seenMsgIds.has(msgId)) return;
-      this.seenMsgIds.set(msgId, true);
+    const msgId = msg.meta?.msgId
+    if (typeof msgId === 'string') {
+      if (this.seenMsgIds.has(msgId)) return
+      this.seenMsgIds.set(msgId, true)
       // FIFO-bounded: the channel buffer holds 3000 messages, so only that
       // many need remembering across a reconnect replay.
       if (this.seenMsgIds.size > Table.MAX_SEEN_MSG_IDS) {
-        const oldest = this.seenMsgIds.keys().next().value;
-        if (oldest !== undefined) this.seenMsgIds.delete(oldest);
+        const oldest = this.seenMsgIds.keys().next().value
+        if (oldest !== undefined) this.seenMsgIds.delete(oldest)
       }
     }
 
     // Handle system messages internally and filter them from generic onMessage.
-    if (msg.type === "table:leave") {
+    if (msg.type === 'table:leave') {
       if (msg.senderId !== this.userId && !isSpectatorTableLeave(msg)) {
-        this.notifyOpponentLeft();
+        this.notifyOpponentLeft()
       }
-      return; // Filter out internal "table:leave" messages from onMessage listeners
+      return // Filter out internal "table:leave" messages from onMessage listeners
     }
 
-    if (msg.type === "joined") {
-      const joinData = msg.data as any;
-      const joinedId = joinData?.id || msg.senderId;
+    if (msg.type === 'joined') {
+      const joinData = msg.data as any
+      const joinedId = joinData?.id || msg.senderId
       if (joinedId) {
-        this.seenIds.add(joinedId);
+        this.seenIds.add(joinedId)
         if (this.seenIds.size >= 2) {
-          this.resolveBothJoined();
+          this.resolveBothJoined()
         }
 
         // Detect rejoin if it is the opponent, bothJoined has resolved, and opponentLeft is currently true
         if (this.bothJoinedResolved && joinedId !== this.userId && this.opponentLeft) {
-          this.opponentLeft = false;
-          this.opponentRejoinedListeners.forEach((cb) => cb());
+          this.opponentLeft = false
+          this.opponentRejoinedListeners.forEach((cb) => cb())
         }
       }
-      return; // Filter out internal "joined" messages from generic onMessage listeners
+      return // Filter out internal "joined" messages from generic onMessage listeners
     }
 
     // Notify message listeners
@@ -458,15 +446,15 @@ export class Table<T = any> {
       // Queue messages that arrive before both players have joined.
       // They will be drained synchronously when resolveBothJoined() fires,
       // guaranteeing bothJoinedResolved is true before any onMessage callback runs.
-      this.preJoinQueue.push(msg);
-      return;
+      this.preJoinQueue.push(msg)
+      return
     }
-    this.messageListeners.forEach((cb) => cb(msg));
+    this.messageListeners.forEach((cb) => cb(msg))
   }
 
   private notifyOpponentLeft(): void {
-    if (this.opponentLeft) return; // Only notify once
-    this.opponentLeft = true;
-    this.opponentLeftListeners.forEach((cb) => cb());
+    if (this.opponentLeft) return // Only notify once
+    this.opponentLeft = true
+    this.opponentLeftListeners.forEach((cb) => cb())
   }
 }

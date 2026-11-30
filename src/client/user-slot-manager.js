@@ -22,21 +22,21 @@
 
 export class UserSlotManager {
   /** @type {Slot[]} */
-  #slots = [];
+  #slots = []
 
   /** @type {number} */
-  #gracePeriodMs;
+  #gracePeriodMs
 
   /** @type {() => number} */
-  #clock;
+  #clock
 
   /**
    * @param {number}   gracePeriodMs - Grace period in ms (default 30000)
    * @param {() => number} [clock]   - () => number, defaults to () => Date.now()
    */
   constructor(gracePeriodMs = 30000, clock = () => Date.now()) {
-    this.#gracePeriodMs = gracePeriodMs;
-    this.#clock = clock;
+    this.#gracePeriodMs = gracePeriodMs
+    this.#clock = clock
   }
 
   /**
@@ -46,13 +46,13 @@ export class UserSlotManager {
    * @returns {Slot[]} the updated slots array
    */
   update(users) {
-    const incomingIds = new Set(users.map((u) => u.userId));
+    const incomingIds = new Set(users.map((u) => u.userId))
 
     // Phase 1 — Process departures (users who left)
     for (const slot of this.#slots) {
       if (slot.status === 'online' && !incomingIds.has(slot.userId)) {
-        slot.status = 'offline';
-        slot.offlineSince = this.#clock();
+        slot.status = 'offline'
+        slot.offlineSince = this.#clock()
         // slot.user retained as snapshot for grey-out display
       }
     }
@@ -61,17 +61,15 @@ export class UserSlotManager {
     // Keep an existing user's slot stable, but always replace its snapshot so
     // live presence fields such as tableId and ruleType do not become stale.
     for (const user of users) {
-      const existingOnline = this.#slots.find(
-        (slot) => slot.status === 'online' && slot.userId === user.userId,
-      );
+      const existingOnline = this.#slots.find((slot) => slot.status === 'online' && slot.userId === user.userId)
       if (existingOnline) {
-        existingOnline.user = user;
+        existingOnline.user = user
       } else {
-        this.#placeUser(user);
+        this.#placeUser(user)
       }
     }
 
-    return this.getSlots();
+    return this.getSlots()
   }
 
   /**
@@ -79,14 +77,14 @@ export class UserSlotManager {
    * @returns {Slot[]}
    */
   getSlots() {
-    return [...this.#slots];
+    return [...this.#slots]
   }
 
   /**
    * Immediately clear all slots. Called on disconnect/reconnect.
    */
   reset() {
-    this.#slots = [];
+    this.#slots = []
   }
 
   /**
@@ -95,37 +93,37 @@ export class UserSlotManager {
    * @private
    */
   #placeUser(user) {
-    const now = this.#clock();
+    const now = this.#clock()
 
     // Step 1 — Reservation check: same userId reclaims their slot
-    const existing = this.#slots.find((s) => s.userId === user.userId);
+    const existing = this.#slots.find((s) => s.userId === user.userId)
     if (existing) {
-      existing.status = 'online';
-      existing.offlineSince = null;
-      existing.user = user;
-      return;
+      existing.status = 'online'
+      existing.offlineSince = null
+      existing.user = user
+      return
     }
 
     // Step 2 — Evict oldest expired slot
-    let oldestExpired = null;
-    let oldestElapsed = 0;
+    let oldestExpired = null
+    let oldestElapsed = 0
 
     for (const slot of this.#slots) {
       if (slot.status === 'offline') {
-        const elapsed = now - slot.offlineSince;
+        const elapsed = now - slot.offlineSince
         if (elapsed > this.#gracePeriodMs && elapsed > oldestElapsed) {
-          oldestExpired = slot;
-          oldestElapsed = elapsed;
+          oldestExpired = slot
+          oldestElapsed = elapsed
         }
       }
     }
 
     if (oldestExpired) {
-      oldestExpired.userId = user.userId;
-      oldestExpired.status = 'online';
-      oldestExpired.offlineSince = null;
-      oldestExpired.user = user;
-      return;
+      oldestExpired.userId = user.userId
+      oldestExpired.status = 'online'
+      oldestExpired.offlineSince = null
+      oldestExpired.user = user
+      return
     }
 
     // Step 3 — No slot available: push a new one
@@ -134,6 +132,6 @@ export class UserSlotManager {
       status: 'online',
       offlineSince: null,
       user: user,
-    });
+    })
   }
 }

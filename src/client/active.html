@@ -14,7 +14,8 @@
         margin: 10px;
         line-height: 1.4;
       }
-      h1, h2 {
+      h1,
+      h2 {
         font-size: 12px;
         margin: 0 0 10px 0;
         text-transform: uppercase;
@@ -257,49 +258,42 @@
           <button id="spectate-button" type="button" disabled>Spectate</button>
         </div>
         <dl id="game-stats" hidden></dl>
-        <iframe
-          id="spectate-frame"
-          title="Table spectator"
-          allow="fullscreen"
-          hidden
-        ></iframe>
-        <div id="spectator-status" class="status">
-          Select a game to spectate.
-        </div>
+        <iframe id="spectate-frame" title="Table spectator" allow="fullscreen" hidden></iframe>
+        <div id="spectator-status" class="status">Select a game to spectate.</div>
         <ul id="event-list"></ul>
       </div>
     </div>
 
     <script type="module">
-      import { MessagingClient } from './messaging.js';
+      import { MessagingClient } from './messaging.js'
 
-      const tableListEl = document.getElementById('table-list');
-      const spectatorTitle = document.getElementById('spectator-title');
-      const spectatorStatus = document.getElementById('spectator-status');
-      const eventList = document.getElementById('event-list');
-      const spectateButton = document.getElementById('spectate-button');
-      const spectateFrame = document.getElementById('spectate-frame');
-      const gameStatsEl = document.getElementById('game-stats');
+      const tableListEl = document.getElementById('table-list')
+      const spectatorTitle = document.getElementById('spectator-title')
+      const spectatorStatus = document.getElementById('spectator-status')
+      const eventList = document.getElementById('event-list')
+      const spectateButton = document.getElementById('spectate-button')
+      const spectateFrame = document.getElementById('spectate-frame')
+      const gameStatsEl = document.getElementById('game-stats')
 
       // The game client renders and replays a table's retained message history
       // when opened as a spectator. ruletype and tableSize come from the
       // table's BEGIN message, so they are only known once one has arrived.
-      const GAME_URL = 'https://billiards.tailuge.workers.dev/';
-      let spectateUrl = null;
+      const GAME_URL = 'https://billiards.tailuge.workers.dev/'
+      let spectateUrl = null
 
       // Table channels retain 24 hours of messages, so anything last seen
       // longer ago than that has no history left to spectate.
-      const STALE_AFTER_MS = 24 * 60 * 60 * 1000;
+      const STALE_AFTER_MS = 24 * 60 * 60 * 1000
 
       // Player ids and table ids can arrive percent-encoded (e.g. non-ASCII
       // player ids), so decode them for display only. The raw value is kept for
       // API calls and channel names.
       function displayText(str) {
-        if (typeof str !== 'string') return str;
+        if (typeof str !== 'string') return str
         try {
-          return decodeURIComponent(str);
+          return decodeURIComponent(str)
         } catch (e) {
-          return str;
+          return str
         }
       }
 
@@ -307,12 +301,12 @@
       // table channel as a spectator and replays its retained history, using
       // ruletype and tableSize to lay out the table.
       function buildSpectateUrl(tableId, ruletype, tableSize) {
-        let websocketserver = 'wss://billiards-network.onrender.com';
+        let websocketserver = 'wss://billiards-network.onrender.com'
         if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
-          websocketserver = `ws://${location.hostname}:80`;
+          websocketserver = `ws://${location.hostname}:80`
         }
-        const userId = (localStorage.getItem('userId') || '').trim() || 'spectator';
-        const userName = (localStorage.getItem('userName') || '').trim() || 'Spectator';
+        const userId = (localStorage.getItem('userId') || '').trim() || 'spectator'
+        const userName = (localStorage.getItem('userName') || '').trim() || 'Spectator'
         const params = new URLSearchParams({
           websocketserver,
           tableId,
@@ -320,245 +314,226 @@
           spectator: 'true',
           userId,
           userName,
-        });
+        })
         if (tableSize !== undefined && tableSize !== null && tableSize !== '') {
-          params.set('tableSize', String(tableSize));
+          params.set('tableSize', String(tableSize))
         }
-        return `${GAME_URL}?${params}`;
+        return `${GAME_URL}?${params}`
       }
 
       spectateButton.addEventListener('click', () => {
-        if (!spectateUrl) return;
+        if (!spectateUrl) return
         // Assigning src starts the spectate stream; assigning the same URL
         // again restarts it from the beginning of the retained history.
-        spectateFrame.src = spectateUrl;
-        spectateFrame.hidden = false;
-      });
+        spectateFrame.src = spectateUrl
+        spectateFrame.hidden = false
+      })
 
       // "3h 12m ago" from an epoch-ms timestamp.
       function formatAge(ts) {
-        if (typeof ts !== 'number' || !isFinite(ts)) return '--';
-        const mins = Math.max(0, Math.floor((Date.now() - ts) / 60000));
-        return `${Math.floor(mins / 60)}h ${String(mins % 60).padStart(2, '0')}m ago`;
+        if (typeof ts !== 'number' || !isFinite(ts)) return '--'
+        const mins = Math.max(0, Math.floor((Date.now() - ts) / 60000))
+        return `${Math.floor(mins / 60)}h ${String(mins % 60).padStart(2, '0')}m ago`
       }
 
       // Fill the list from the server's recently subscribed tables.
       async function loadTables() {
         try {
-          const res = await fetch('/api/tables/recent', { cache: 'no-store' });
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          const { tables } = await res.json();
-          tableListEl.innerHTML = '';
+          const res = await fetch('/api/tables/recent', { cache: 'no-store' })
+          if (!res.ok) throw new Error(`HTTP ${res.status}`)
+          const { tables } = await res.json()
+          tableListEl.innerHTML = ''
           if (tables.length === 0) {
-            tableListEl.innerHTML = '<li>No recent tables.</li>';
-            return;
+            tableListEl.innerHTML = '<li>No recent tables.</li>'
+            return
           }
           tables.forEach(({ tableId, lastSeen, uids }) => {
-            const li = document.createElement('li');
-            li.className = 'game-row';
-            li.dataset.tableId = tableId;
-            li.onclick = () => selectTable(tableId);
-            if (
-              typeof lastSeen === 'number' &&
-              Date.now() - lastSeen > STALE_AFTER_MS
-            ) {
-              li.classList.add('stale');
+            const li = document.createElement('li')
+            li.className = 'game-row'
+            li.dataset.tableId = tableId
+            li.onclick = () => selectTable(tableId)
+            if (typeof lastSeen === 'number' && Date.now() - lastSeen > STALE_AFTER_MS) {
+              li.classList.add('stale')
             }
-            const main = document.createElement('div');
-            main.className = 'table-main';
-            const ageSpan = document.createElement('span');
-            ageSpan.className = 'table-age';
-            ageSpan.textContent = formatAge(lastSeen);
-            main.appendChild(ageSpan);
-            const span = document.createElement('span');
-            span.className = 'table-link';
-            span.textContent = displayText(tableId);
-            main.appendChild(span);
-            li.appendChild(main);
+            const main = document.createElement('div')
+            main.className = 'table-main'
+            const ageSpan = document.createElement('span')
+            ageSpan.className = 'table-age'
+            ageSpan.textContent = formatAge(lastSeen)
+            main.appendChild(ageSpan)
+            const span = document.createElement('span')
+            span.className = 'table-link'
+            span.textContent = displayText(tableId)
+            main.appendChild(span)
+            li.appendChild(main)
             if (uids && uids.length > 0) {
-              const uidSpan = document.createElement('span');
-              uidSpan.className = 'table-uids';
-              uidSpan.textContent = `(${uids.map(displayText).join(', ')})`;
-              li.appendChild(uidSpan);
+              const uidSpan = document.createElement('span')
+              uidSpan.className = 'table-uids'
+              uidSpan.textContent = `(${uids.map(displayText).join(', ')})`
+              li.appendChild(uidSpan)
             }
-            tableListEl.appendChild(li);
-          });
+            tableListEl.appendChild(li)
+          })
         } catch (e) {
-          console.error('Failed to load tables:', e);
-          tableListEl.innerHTML = '<li>Could not load tables.</li>';
+          console.error('Failed to load tables:', e)
+          tableListEl.innerHTML = '<li>Could not load tables.</li>'
         }
       }
 
-      loadTables();
+      loadTables()
 
-      let currentClient = null;
-      let currentTable = null;
-      let idleTimer = null;
-      let messageCount = 0;
+      let currentClient = null
+      let currentTable = null
+      let idleTimer = null
+      let messageCount = 0
       // Subset of messageCount carrying type HIT (as sent by the game).
-      let hitCount = 0;
+      let hitCount = 0
       // Latest SCORE values (p1, p2), or null when none seen yet. Kept as
       // numbers so names arriving in earlier messages can be shown beside them.
-      let lastScore = null;
+      let lastScore = null
       // Display names for the score line: player 1 opens the table with the
       // first WATCHAIM, player 2 is named in the BEGIN message.
-      let player1Name = '';
-      let player2Name = '';
+      let player1Name = ''
+      let player2Name = ''
       // Approximate wire size of every received message, in UTF-8 bytes.
-      let messageBytes = 0;
+      let messageBytes = 0
       // Server timestamps of the first and last message, for the byte rate.
-      let firstMessageTs = null;
-      let lastMessageTs = null;
+      let firstMessageTs = null
+      let lastMessageTs = null
       // Layout details from the table's BEGIN message, for the summary table.
-      let beginRuletype = null;
-      let beginTableSize = null;
-      let beginRaceTo = null;
-      let beginShotClock = null;
+      let beginRuletype = null
+      let beginTableSize = null
+      let beginRaceTo = null
+      let beginShotClock = null
       // BEGIN sends practice as a boolean or the string "false".
-      let beginPractice = null;
-      const encoder = new TextEncoder();
+      let beginPractice = null
+      const encoder = new TextEncoder()
 
       // Game messages arrive with the type as published, so compare it
       // case-insensitively rather than assuming a single casing.
       function isHitMessage(msg) {
-        return String(msg?.type ?? '').toUpperCase() === 'HIT';
+        return String(msg?.type ?? '').toUpperCase() === 'HIT'
       }
 
       function isScoreMessage(msg) {
-        return String(msg?.type ?? '').toUpperCase() === 'SCORE';
+        return String(msg?.type ?? '').toUpperCase() === 'SCORE'
       }
 
       function isBeginMessage(msg) {
-        return String(msg?.type ?? '').toUpperCase() === 'BEGIN';
+        return String(msg?.type ?? '').toUpperCase() === 'BEGIN'
       }
 
       function isWatchAimMessage(msg) {
-        return String(msg?.type ?? '').toUpperCase() === 'WATCHAIM';
+        return String(msg?.type ?? '').toUpperCase() === 'WATCHAIM'
       }
 
       // p1/p2 from a SCORE message payload (always numbers).
       function scoreFromMsg(msg) {
-        return { p1: msg.data.p1, p2: msg.data.p2 };
+        return { p1: msg.data.p1, p2: msg.data.p2 }
       }
 
       // "Lukey 5 : 4 AnOniMouse2", with the names outside the scores. A name
       // that has not arrived (or is missing) is left out, so the line still
       // reads as a plain "5 : 4".
       function scoreTextFromScore(score) {
-        if (!score) return null;
-        const p1 = player1Name ? `${player1Name} ${score.p1}` : String(score.p1);
-        const p2 = player2Name ? `${score.p2} ${player2Name}` : String(score.p2);
-        return `${p1} : ${p2}`;
+        if (!score) return null
+        const p1 = player1Name ? `${player1Name} ${score.p1}` : String(score.p1)
+        const p2 = player2Name ? `${score.p2} ${player2Name}` : String(score.p2)
+        return `${p1} : ${p2}`
       }
 
       // Server timestamp of a message as epoch ms, or null when it has none.
       // Table-channel meta is decoded by the client, so `ts` is normally a
       // number; an ISO string is accepted too.
       function messageEpochMs(msg) {
-        const ts = msg?.meta?.ts;
-        if (typeof ts === 'number' && isFinite(ts)) return ts;
+        const ts = msg?.meta?.ts
+        if (typeof ts === 'number' && isFinite(ts)) return ts
         if (typeof ts === 'string') {
-          const parsed = Date.parse(ts);
-          if (isFinite(parsed)) return parsed;
+          const parsed = Date.parse(ts)
+          if (isFinite(parsed)) return parsed
         }
-        return null;
+        return null
       }
 
       function formatBytes(bytes) {
-        if (typeof bytes !== 'number' || !isFinite(bytes)) return '--';
-        if (bytes < 1024) return `${Math.round(bytes)} B`;
-        const kb = bytes / 1024;
-        return `${kb < 10 ? kb.toFixed(2) : kb.toFixed(1)} KB`;
+        if (typeof bytes !== 'number' || !isFinite(bytes)) return '--'
+        if (bytes < 1024) return `${Math.round(bytes)} B`
+        const kb = bytes / 1024
+        return `${kb < 10 ? kb.toFixed(2) : kb.toFixed(1)} KB`
       }
 
       // Rough throughput: bytes over the time the server saw them span. The
       // server stamp is used rather than arrival time so a replayed backlog
       // does not look like a burst. "--" until two distinct stamps exist.
       function bytesPerMinuteText(bytes, firstTs, lastTs) {
-        if (
-          typeof firstTs !== 'number' ||
-          typeof lastTs !== 'number' ||
-          !isFinite(firstTs) ||
-          !isFinite(lastTs)
-        ) {
-          return '--';
+        if (typeof firstTs !== 'number' || typeof lastTs !== 'number' || !isFinite(firstTs) || !isFinite(lastTs)) {
+          return '--'
         }
-        const minutes = (lastTs - firstTs) / 60000;
-        if (!(minutes > 0)) return '--';
-        return `~${formatBytes(bytes / minutes)}/min`;
+        const minutes = (lastTs - firstTs) / 60000
+        if (!(minutes > 0)) return '--'
+        return `~${formatBytes(bytes / minutes)}/min`
       }
 
       // "Count (KB)" summary for the received messages so far, plus how many
       // of them were HIT messages, the estimated byte rate, and the latest
       // score ("Lukey 5 : 4 AnOniMouse2") when a SCORE message has been seen.
       function messageStatsText(count, bytes, hits, firstTs, lastTs, score) {
-        const kb = bytes / 1024;
-        const kbText = kb < 10 ? kb.toFixed(2) : kb.toFixed(1);
-        const rateText = bytesPerMinuteText(bytes, firstTs, lastTs);
-        const base = `${count} message${count === 1 ? '' : 's'} (${kbText} KB) · ${hits} HIT · ${rateText}`;
-        return score ? `${base} · ${score}` : base;
+        const kb = bytes / 1024
+        const kbText = kb < 10 ? kb.toFixed(2) : kb.toFixed(1)
+        const rateText = bytesPerMinuteText(bytes, firstTs, lastTs)
+        const base = `${count} message${count === 1 ? '' : 's'} (${kbText} KB) · ${hits} HIT · ${rateText}`
+        return score ? `${base} · ${score}` : base
       }
 
       // Elapsed time as "12m 34s", dropping the seconds past an hour.
       function formatDuration(ms) {
-        if (typeof ms !== 'number' || !isFinite(ms) || ms < 0) return '--';
-        const totalSeconds = Math.round(ms / 1000);
-        const hours = Math.floor(totalSeconds / 3600);
-        const minutes = Math.floor((totalSeconds % 3600) / 60);
-        const seconds = totalSeconds % 60;
-        if (hours > 0) return `${hours}h ${String(minutes).padStart(2, '0')}m`;
-        if (minutes > 0) return `${minutes}m ${String(seconds).padStart(2, '0')}s`;
-        return `${seconds}s`;
+        if (typeof ms !== 'number' || !isFinite(ms) || ms < 0) return '--'
+        const totalSeconds = Math.round(ms / 1000)
+        const hours = Math.floor(totalSeconds / 3600)
+        const minutes = Math.floor((totalSeconds % 3600) / 60)
+        const seconds = totalSeconds % 60
+        if (hours > 0) return `${hours}h ${String(minutes).padStart(2, '0')}m`
+        if (minutes > 0) return `${minutes}m ${String(seconds).padStart(2, '0')}s`
+        return `${seconds}s`
       }
 
       // Key/value summary of the selected game. The rows are created once and
       // their values rewritten, so a chatty table does not rebuild the list.
-      const STAT_LABELS = ['Duration', 'Shots', 'Score', 'Messages', 'Size', 'Rate', 'Table'];
-      const statValues = new Map();
+      const STAT_LABELS = ['Duration', 'Shots', 'Score', 'Messages', 'Size', 'Rate', 'Table']
+      const statValues = new Map()
 
       function buildGameStats() {
-        gameStatsEl.innerHTML = '';
-        statValues.clear();
+        gameStatsEl.innerHTML = ''
+        statValues.clear()
         STAT_LABELS.forEach((label) => {
-          const dt = document.createElement('dt');
-          dt.textContent = label;
-          const dd = document.createElement('dd');
-          dd.textContent = '--';
-          gameStatsEl.append(dt, dd);
-          statValues.set(label, dd);
-        });
-        gameStatsEl.hidden = false;
+          const dt = document.createElement('dt')
+          dt.textContent = label
+          const dd = document.createElement('dd')
+          dd.textContent = '--'
+          gameStatsEl.append(dt, dd)
+          statValues.set(label, dd)
+        })
+        gameStatsEl.hidden = false
       }
 
       function renderGameStats() {
-        if (statValues.size === 0) buildGameStats();
+        if (statValues.size === 0) buildGameStats()
         // Duration spans the server timestamps of the retained history, so it
         // measures the game so far rather than the time spent watching.
-        const durationMs =
-          firstMessageTs === null || lastMessageTs === null
-            ? null
-            : lastMessageTs - firstMessageTs;
+        const durationMs = firstMessageTs === null || lastMessageTs === null ? null : lastMessageTs - firstMessageTs
         const tableText = beginRuletype
           ? [
               beginRuletype,
               // Table sizes are in feet (10, 12).
-              beginTableSize !== null && beginTableSize !== ''
-                ? `${beginTableSize}ft`
-                : null,
-              beginRaceTo !== null && beginRaceTo !== ''
-                ? `race to ${beginRaceTo}`
-                : null,
-              beginShotClock !== null && beginShotClock !== ''
-                ? `shot clock ${beginShotClock}s`
-                : null,
+              beginTableSize !== null && beginTableSize !== '' ? `${beginTableSize}ft` : null,
+              beginRaceTo !== null && beginRaceTo !== '' ? `race to ${beginRaceTo}` : null,
+              beginShotClock !== null && beginShotClock !== '' ? `shot clock ${beginShotClock}s` : null,
               // practice=false is the non-practice (traditional) ruleset.
-              beginPractice === false || beginPractice === 'false'
-                ? 'Traditional'
-                : null,
+              beginPractice === false || beginPractice === 'false' ? 'Traditional' : null,
             ]
               .filter(Boolean)
               .join(' \u00b7 ')
-          : '--';
+          : '--'
         const values = {
           Duration: formatDuration(durationMs),
           Shots: String(hitCount),
@@ -567,20 +542,20 @@
           Size: formatBytes(messageBytes),
           Rate: bytesPerMinuteText(messageBytes, firstMessageTs, lastMessageTs),
           Table: tableText,
-        };
+        }
         statValues.forEach((el, label) => {
-          el.textContent = values[label];
-        });
+          el.textContent = values[label]
+        })
       }
 
       // Format epoch ms as MM:SS:mmm (minutes:seconds:milliseconds of the time-of-day)
       function formatTimestamp(ts) {
-        if (typeof ts !== 'number' || !isFinite(ts)) return '--:--:---';
-        const d = new Date(ts);
-        const mm = String(d.getMinutes()).padStart(2, '0');
-        const ss = String(d.getSeconds()).padStart(2, '0');
-        const ms = String(d.getMilliseconds()).padStart(3, '0');
-        return `${mm}:${ss}:${ms}`;
+        if (typeof ts !== 'number' || !isFinite(ts)) return '--:--:---'
+        const d = new Date(ts)
+        const mm = String(d.getMinutes()).padStart(2, '0')
+        const ss = String(d.getSeconds()).padStart(2, '0')
+        const ms = String(d.getMilliseconds()).padStart(3, '0')
+        return `${mm}:${ss}:${ms}`
       }
 
       // Build a single event item row showing the latest payload. When the
@@ -588,86 +563,80 @@
       // previous row, only the latest payload is kept, with `count` recording
       // how many messages the row stands for.
       function createEventItem(msg, count = 1) {
-        const li = document.createElement('li');
-        li.className = 'event-item';
-        li.dataset.type = msg.type || '';
-        li.dataset.senderId = msg.senderId || '';
-        li.dataset.count = String(count);
+        const li = document.createElement('li')
+        li.className = 'event-item'
+        li.dataset.type = msg.type || ''
+        li.dataset.senderId = msg.senderId || ''
+        li.dataset.count = String(count)
 
-        const dataObj = msg.data || {};
-        const senderName =
-          dataObj.userName || dataObj.name || dataObj.playername || '';
-        const senderDisplay = senderName
-          ? `${senderName} (${msg.senderId})`
-          : msg.senderId;
-        const tsText = formatTimestamp(msg.meta?.ts);
+        const dataObj = msg.data || {}
+        const senderName = dataObj.userName || dataObj.name || dataObj.playername || ''
+        const senderDisplay = senderName ? `${senderName} (${msg.senderId})` : msg.senderId
+        const tsText = formatTimestamp(msg.meta?.ts)
 
-        const headerDiv = document.createElement('div');
-        headerDiv.className = 'event-header';
+        const headerDiv = document.createElement('div')
+        headerDiv.className = 'event-header'
 
-        const timeSpan = document.createElement('span');
-        timeSpan.className = 'event-time';
-        timeSpan.textContent = `[${tsText}]`;
-        headerDiv.appendChild(timeSpan);
+        const timeSpan = document.createElement('span')
+        timeSpan.className = 'event-time'
+        timeSpan.textContent = `[${tsText}]`
+        headerDiv.appendChild(timeSpan)
 
-        const countBadge = count > 1 ? ` x ${count}` : '';
-        headerDiv.append(`[${msg.type}]${countBadge} from ${senderDisplay}`);
-        li.appendChild(headerDiv);
+        const countBadge = count > 1 ? ` x ${count}` : ''
+        headerDiv.append(`[${msg.type}]${countBadge} from ${senderDisplay}`)
+        li.appendChild(headerDiv)
 
         // Privacy: redact chat payloads before serializing into the JSON
         // view. The collapse key (msg.type, msg.senderId) was already
         // computed above from the untouched message, so collapse behaviour
         // is unaffected by the redaction.
-        const view =
-          msg.type === 'CHAT' && msg.data && 'message' in msg.data
-            ? { ...msg, data: { ...msg.data } }
-            : msg;
-        if (view !== msg) delete view.data.message;
+        const view = msg.type === 'CHAT' && msg.data && 'message' in msg.data ? { ...msg, data: { ...msg.data } } : msg
+        if (view !== msg) delete view.data.message
 
-        const pre = document.createElement('pre');
-        pre.className = 'raw-data';
-        pre.textContent = JSON.stringify(view, null, 2);
-        li.appendChild(pre);
+        const pre = document.createElement('pre')
+        pre.className = 'raw-data'
+        pre.textContent = JSON.stringify(view, null, 2)
+        li.appendChild(pre)
 
-        return li;
+        return li
       }
 
       // Single delegated listener: clicking the header toggles only that row's
       // JSON. Selection inside the JSON never reaches this handler.
       eventList.addEventListener('click', (e) => {
-        const header = e.target.closest('.event-header');
-        if (!header || !eventList.contains(header)) return;
-        const li = header.parentElement;
-        const pre = li.querySelector('.raw-data');
-        if (pre) pre.classList.toggle('expanded');
-      });
+        const header = e.target.closest('.event-header')
+        if (!header || !eventList.contains(header)) return
+        const li = header.parentElement
+        const pre = li.querySelector('.raw-data')
+        if (pre) pre.classList.toggle('expanded')
+      })
 
       async function cleanup() {
         if (idleTimer) {
-          clearTimeout(idleTimer);
-          idleTimer = null;
+          clearTimeout(idleTimer)
+          idleTimer = null
         }
         if (currentTable) {
           try {
-            await currentTable.leave();
+            await currentTable.leave()
           } catch (e) {
-            console.error('Error leaving table:', e);
+            console.error('Error leaving table:', e)
           }
-          currentTable = null;
+          currentTable = null
         }
         if (currentClient) {
           try {
-            await currentClient.stop();
+            await currentClient.stop()
           } catch (e) {
-            console.error('Error stopping client:', e);
+            console.error('Error stopping client:', e)
           }
-          currentClient = null;
+          currentClient = null
         }
       }
 
       function resetIdleTimer() {
         if (idleTimer) {
-          clearTimeout(idleTimer);
+          clearTimeout(idleTimer)
         }
         idleTimer = setTimeout(async () => {
           spectatorStatus.textContent =
@@ -678,134 +647,124 @@
                   hitCount,
                   firstMessageTs,
                   lastMessageTs,
-                  scoreTextFromScore(lastScore)
+                  scoreTextFromScore(lastScore),
                 )}`
-              : 'No events received';
-          await cleanup();
-        }, 1000);
+              : 'No events received'
+          await cleanup()
+        }, 1000)
       }
 
       async function selectTable(tableId) {
         // Clean up previous subscription
-        await cleanup();
+        await cleanup()
 
         // Setup UI
-        spectatorTitle.textContent = `Table: ${displayText(tableId)}`;
-        spectatorStatus.textContent = 'Connecting...';
-        spectateUrl = null;
-        spectateButton.disabled = true;
-        spectateButton.title = 'Waiting for the table\u2019s BEGIN message';
-        spectateFrame.hidden = true;
-        spectateFrame.src = 'about:blank';
-        eventList.innerHTML = '';
+        spectatorTitle.textContent = `Table: ${displayText(tableId)}`
+        spectatorStatus.textContent = 'Connecting...'
+        spectateUrl = null
+        spectateButton.disabled = true
+        spectateButton.title = 'Waiting for the table\u2019s BEGIN message'
+        spectateFrame.hidden = true
+        spectateFrame.src = 'about:blank'
+        eventList.innerHTML = ''
         for (const row of tableListEl.querySelectorAll('li.selected')) {
-          row.classList.remove('selected');
+          row.classList.remove('selected')
         }
-        const selectedRow = Array.from(tableListEl.children).find(
-          (li) => li.dataset.tableId === tableId
-        );
-        if (selectedRow) selectedRow.classList.add('selected');
-        messageCount = 0;
-        hitCount = 0;
-        lastScore = null;
-        player1Name = '';
-        player2Name = '';
-        messageBytes = 0;
-        firstMessageTs = null;
-        lastMessageTs = null;
-        beginRuletype = null;
-        beginTableSize = null;
-        beginRaceTo = null;
-        beginShotClock = null;
-        beginPractice = null;
-        buildGameStats();
-        renderGameStats();
+        const selectedRow = Array.from(tableListEl.children).find((li) => li.dataset.tableId === tableId)
+        if (selectedRow) selectedRow.classList.add('selected')
+        messageCount = 0
+        hitCount = 0
+        lastScore = null
+        player1Name = ''
+        player2Name = ''
+        messageBytes = 0
+        firstMessageTs = null
+        lastMessageTs = null
+        beginRuletype = null
+        beginTableSize = null
+        beginRaceTo = null
+        beginShotClock = null
+        beginPractice = null
+        buildGameStats()
+        renderGameStats()
 
         // Base URL logic
-        let baseUrl = 'https://billiards-network.onrender.com';
+        let baseUrl = 'https://billiards-network.onrender.com'
         if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
-          const protocol = location.protocol === 'https:' ? 'https:' : 'http:';
-          baseUrl = `${protocol}//${location.host}`;
+          const protocol = location.protocol === 'https:' ? 'https:' : 'http:'
+          baseUrl = `${protocol}//${location.host}`
         }
 
         try {
-          currentClient = new MessagingClient({ baseUrl });
-          currentClient.start();
+          currentClient = new MessagingClient({ baseUrl })
+          currentClient.start()
 
           // Connect as spectator with early onMessage listener (Solution A)
           currentTable = await currentClient.spectateTable(tableId, 'spectator', {
             onMessage: (msg) => {
               // Reset idle timer whenever a message is received
-              resetIdleTimer();
-              messageCount++;
-              if (isHitMessage(msg)) hitCount++;
-              if (isScoreMessage(msg)) lastScore = scoreFromMsg(msg);
+              resetIdleTimer()
+              messageCount++
+              if (isHitMessage(msg)) hitCount++
+              if (isScoreMessage(msg)) lastScore = scoreFromMsg(msg)
               // Player 2 is named in BEGIN, player 1 in the first WATCHAIM.
               if (isBeginMessage(msg) && msg.data?.playername) {
-                player2Name = msg.data.playername;
+                player2Name = msg.data.playername
               }
               if (isWatchAimMessage(msg) && !player1Name && msg.data?.playername) {
-                player1Name = msg.data.playername;
+                player1Name = msg.data.playername
               }
               if (isBeginMessage(msg) && msg.data?.ruletype) {
-                beginRuletype = msg.data.ruletype;
-                beginTableSize = msg.data.tableSize ?? null;
-                beginRaceTo = msg.data.raceTo ?? null;
-                beginShotClock = msg.data.shotClock ?? null;
-                beginPractice = msg.data.practice ?? null;
-                spectateUrl = buildSpectateUrl(
-                  tableId,
-                  msg.data.ruletype,
-                  msg.data.tableSize
-                );
-                spectateButton.disabled = false;
-                spectateButton.title = `Spectate ${msg.data.ruletype} table ${displayText(tableId)}`;
+                beginRuletype = msg.data.ruletype
+                beginTableSize = msg.data.tableSize ?? null
+                beginRaceTo = msg.data.raceTo ?? null
+                beginShotClock = msg.data.shotClock ?? null
+                beginPractice = msg.data.practice ?? null
+                spectateUrl = buildSpectateUrl(tableId, msg.data.ruletype, msg.data.tableSize)
+                spectateButton.disabled = false
+                spectateButton.title = `Spectate ${msg.data.ruletype} table ${displayText(tableId)}`
               }
-              messageBytes += encoder.encode(JSON.stringify(msg)).length;
-              const msgTs = messageEpochMs(msg);
+              messageBytes += encoder.encode(JSON.stringify(msg)).length
+              const msgTs = messageEpochMs(msg)
               if (msgTs !== null) {
-                if (firstMessageTs === null) firstMessageTs = msgTs;
-                lastMessageTs = msgTs;
+                if (firstMessageTs === null) firstMessageTs = msgTs
+                lastMessageTs = msgTs
               }
-              renderGameStats();
-              spectatorStatus.textContent = 'Receiving events...';
+              renderGameStats()
+              spectatorStatus.textContent = 'Receiving events...'
 
               // Only collapse consecutive AIM bursts from the same sender.
               // Every other message type is shown individually.
-              const lastLi = eventList.lastElementChild;
+              const lastLi = eventList.lastElementChild
               const sameAimAsLast =
                 msg.type === 'AIM' &&
                 msg.senderId &&
                 lastLi &&
                 lastLi.classList.contains('event-item') &&
                 lastLi.dataset.type === msg.type &&
-                lastLi.dataset.senderId === msg.senderId;
+                lastLi.dataset.senderId === msg.senderId
 
               if (sameAimAsLast) {
                 // Keep one row per burst, holding only the latest payload but
                 // showing how many messages it collapsed.
-                const count = Number(lastLi.dataset.count || '1') + 1;
-                const replacement = createEventItem(msg, count);
-                if (
-                  lastLi.querySelector('.raw-data').classList.contains('expanded')
-                ) {
-                  replacement
-                    .querySelector('.raw-data')
-                    .classList.add('expanded');
+                const count = Number(lastLi.dataset.count || '1') + 1
+                const replacement = createEventItem(msg, count)
+                if (lastLi.querySelector('.raw-data').classList.contains('expanded')) {
+                  replacement.querySelector('.raw-data').classList.add('expanded')
                 }
-                eventList.replaceChild(replacement, lastLi);
+                eventList.replaceChild(replacement, lastLi)
               } else {
-                eventList.appendChild(createEventItem(msg));
+                eventList.appendChild(createEventItem(msg))
               }
-            }
-          });
-          spectatorStatus.textContent = 'Connected. Waiting for events...';
+            },
+          })
+          spectatorStatus.textContent = 'Connected. Waiting for events...'
 
           // Start initial 1 second idle timer immediately on connection
-          resetIdleTimer();
+          resetIdleTimer()
         } catch (err) {
-          spectatorStatus.textContent = `Error: ${err.message}`;
-          console.error(err);
+          spectatorStatus.textContent = `Error: ${err.message}`
+          console.error(err)
         }
       }
     </script>

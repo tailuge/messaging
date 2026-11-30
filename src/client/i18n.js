@@ -24,7 +24,7 @@
  * unification to chance.
  */
 
-import { StoreElement } from './user-store.js';
+import { StoreElement } from './user-store.js'
 
 export const LOCALES = [
   { code: 'en', label: 'English' },
@@ -37,7 +37,7 @@ export const LOCALES = [
   // zh-TW / zh-HK / zh-CN visitors to English. `zh-Hant` is advertised to the
   // document so the browser does not fall back to Simplified glyphs.
   { code: 'zh', label: '繁體中文', htmlLang: 'zh-Hant' },
-];
+]
 
 const TRANSLATIONS = {
   es: {
@@ -490,93 +490,95 @@ const TRANSLATIONS = {
     'Traditional (10)': '標準規則 (10)',
     Handicap: '讓分制',
   },
-};
+}
 
-const URL_PARAM = 'locale';
+const URL_PARAM = 'locale'
 // Earlier versions persisted the choice under these keys. They are removed on
 // load so no locale lingers in localStorage; the choice is in-memory only.
-const STALE_STORAGE_KEYS = ['locale', 'selector_lang'];
+const STALE_STORAGE_KEYS = ['locale', 'selector_lang']
 try {
-  for (const key of STALE_STORAGE_KEYS) localStorage.removeItem(key);
-} catch { /* localStorage unavailable — nothing to clean up */ }
+  for (const key of STALE_STORAGE_KEYS) localStorage.removeItem(key)
+} catch {
+  /* localStorage unavailable — nothing to clean up */
+}
 
-const isKnown = (code) => LOCALES.some(l => l.code === code);
+const isKnown = (code) => LOCALES.some((l) => l.code === code)
 
 /** Raw `?locale=` value, if present. Not validated — caller decides the fallback. */
 function fromUrl() {
-  if (typeof location === 'undefined') return undefined;
-  return new URLSearchParams(location.search).get(URL_PARAM)?.trim().toLowerCase() || undefined;
+  if (typeof location === 'undefined') return undefined
+  return new URLSearchParams(location.search).get(URL_PARAM)?.trim().toLowerCase() || undefined
 }
 
 /** First shipped locale in the browser's preference list ("ko-KR" -> "ko"). */
 function fromBrowser() {
-  if (typeof navigator === 'undefined') return undefined;
-  const tags = navigator.languages?.length ? navigator.languages : [navigator.language];
+  if (typeof navigator === 'undefined') return undefined
+  const tags = navigator.languages?.length ? navigator.languages : [navigator.language]
   for (const tag of tags) {
-    const base = String(tag).toLowerCase().split('-')[0];
-    if (isKnown(base)) return base;
+    const base = String(tag).toLowerCase().split('-')[0]
+    if (isKnown(base)) return base
   }
-  return undefined;
+  return undefined
 }
 
 /** Resolve the starting locale (see the order documented at the top). */
 function detectLanguage() {
-  const requested = fromUrl();
-  if (requested) return isKnown(requested) ? requested : 'en';
-  return fromBrowser() ?? 'en';
+  const requested = fromUrl()
+  if (requested) return isKnown(requested) ? requested : 'en'
+  return fromBrowser() ?? 'en'
 }
 
 export class I18n {
-  #lang = detectLanguage();
-  #listeners = new Set();
+  #lang = detectLanguage()
+  #listeners = new Set()
 
   constructor() {
-    this.#applyDocumentLang();
+    this.#applyDocumentLang()
   }
 
   /** Current locale code, e.g. `'en'` or `'ko'`. */
   get lang() {
-    return this.#lang;
+    return this.#lang
   }
 
   /** Shipped locales, for rendering a language picker. */
   get languages() {
-    return LOCALES;
+    return LOCALES
   }
 
   /** Translate an English key. Fallback = the key itself (English). */
   t(key, params) {
-    let text = TRANSLATIONS[this.#lang]?.[key] ?? key;
+    let text = TRANSLATIONS[this.#lang]?.[key] ?? key
     if (params) {
       for (const [name, value] of Object.entries(params)) {
-        text = text.replaceAll(`{${name}}`, String(value));
+        text = text.replaceAll(`{${name}}`, String(value))
       }
     }
-    return text;
+    return text
   }
 
   /** Switch language for this page load only; broadcast to every subscriber. */
   set(lang) {
-    if (!isKnown(lang) || lang === this.#lang) return;
-    this.#lang = lang;
-    this.#applyDocumentLang();
-    for (const listener of this.#listeners) listener(lang);
+    if (!isKnown(lang) || lang === this.#lang) return
+    this.#lang = lang
+    this.#applyDocumentLang()
+    for (const listener of this.#listeners) listener(lang)
   }
 
   /** Subscribe to language changes; returns an unsubscribe function. */
   onChange(listener) {
-    this.#listeners.add(listener);
-    return () => this.#listeners.delete(listener);
+    this.#listeners.add(listener)
+    return () => this.#listeners.delete(listener)
   }
 
   #applyDocumentLang() {
-    if (typeof document === 'undefined') return;
-    const { htmlLang } = LOCALES.find(l => l.code === this.#lang) ?? {};
-    document.documentElement.lang = htmlLang ?? this.#lang;
+    if (typeof document === 'undefined') return
+    const { htmlLang } = LOCALES.find((l) => l.code === this.#lang) ?? {}
+    document.documentElement.lang = htmlLang ?? this.#lang
   }
 }
 
-export const i18n = new I18n();
+export const i18n = new I18n()
 
 /**
  * Lit base class for components whose render() goes through `i18n.t`, so they
@@ -587,12 +589,12 @@ export const i18n = new I18n();
  */
 export class I18nElement extends StoreElement {
   connectedCallback() {
-    super.connectedCallback();
-    this._i18nUnsub = i18n.onChange(() => this.requestUpdate());
+    super.connectedCallback()
+    this._i18nUnsub = i18n.onChange(() => this.requestUpdate())
   }
 
   disconnectedCallback() {
-    super.disconnectedCallback();
-    this._i18nUnsub?.();
+    super.disconnectedCallback()
+    this._i18nUnsub?.()
   }
 }

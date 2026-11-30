@@ -9,35 +9,35 @@
     <link href="https://fonts.googleapis.com/css2?family=Exo:wght@200;600&display=swap" rel="stylesheet" />
     <style>
       :root {
-        --bg:           #f5f5f5;
-        --surface:      #ffffff;
-        --border:       #dddddd;
-        --text:         #212121;
-        --text-muted:   #757575;
-        --text-dim:     #555555;
-        --btn-bg:       #ffffff;
-        --btn-border:   #cccccc;
-        --btn-hover:    #f0f0f0;
-        --btn-active:   #e0e0e0;
-        --modal-bg:     #ffffff;
+        --bg: #f5f5f5;
+        --surface: #ffffff;
+        --border: #dddddd;
+        --text: #212121;
+        --text-muted: #757575;
+        --text-dim: #555555;
+        --btn-bg: #ffffff;
+        --btn-border: #cccccc;
+        --btn-hover: #f0f0f0;
+        --btn-active: #e0e0e0;
+        --modal-bg: #ffffff;
         --modal-cancel: #f8f9fa;
-        --accent:       #0d6efd;
+        --accent: #0d6efd;
         --accent-hover: #0b5ed7;
       }
-      html[data-theme="dark"] {
-        --bg:           #1a1a1a;
-        --surface:      #2a2a2a;
-        --border:       #444444;
-        --text:         #e0e0e0;
-        --text-muted:   #aaaaaa;
-        --text-dim:     #aaaaaa;
-        --btn-bg:       #3a3a3a;
-        --btn-border:   #555555;
-        --btn-hover:    #444444;
-        --btn-active:   #505050;
-        --modal-bg:     #2a2a2a;
+      html[data-theme='dark'] {
+        --bg: #1a1a1a;
+        --surface: #2a2a2a;
+        --border: #444444;
+        --text: #e0e0e0;
+        --text-muted: #aaaaaa;
+        --text-dim: #aaaaaa;
+        --btn-bg: #3a3a3a;
+        --btn-border: #555555;
+        --btn-hover: #444444;
+        --btn-active: #505050;
+        --modal-bg: #2a2a2a;
         --modal-cancel: #3a3a3a;
-        --accent:       #6ba3f5;
+        --accent: #6ba3f5;
         --accent-hover: #4c8bef;
       }
       body {
@@ -90,10 +90,18 @@
         color: #fff;
         border: none;
       }
-      .openers .solo-btn { background: #198754; }
-      .openers .solo-btn:hover { background: #157347; }
-      .openers .chal-btn { background: var(--accent); }
-      .openers .chal-btn:hover { background: var(--accent-hover); }
+      .openers .solo-btn {
+        background: #198754;
+      }
+      .openers .solo-btn:hover {
+        background: #157347;
+      }
+      .openers .chal-btn {
+        background: var(--accent);
+      }
+      .openers .chal-btn:hover {
+        background: var(--accent-hover);
+      }
       .launch-log {
         max-width: 720px;
         margin: 0.8rem auto 0;
@@ -118,12 +126,12 @@
   <body>
     <div class="page-head">
       <h1>Selector · Variant Selection Modal</h1>
-      <button class="toggle" id="themeToggle">🌙 Dark</button>
+      <button type="button" class="toggle" id="themeToggle">🌙 Dark</button>
     </div>
 
     <div class="openers">
-      <button class="solo-btn" id="openSolo">▶ Solo play</button>
-      <button class="chal-btn" id="openChal">⚔ Challenge Alice</button>
+      <button type="button" class="solo-btn" id="openSolo">▶ Solo play</button>
+      <button type="button" class="chal-btn" id="openChal">⚔ Challenge Alice</button>
     </div>
 
     <div class="launch-log" id="log">Last confirm will appear here…</div>
@@ -132,26 +140,27 @@
     <selector-modal id="modalChal" mode="challenge" opponent="Alice"></selector-modal>
 
     <script type="module">
-      import './selector-modal.js';
+      import './selector-modal.js'
 
       document.addEventListener('confirm', (e) => {
-        const { mode, ruleType, options, opponent } = e.detail;
-        const params = new URLSearchParams({ ruletype: ruleType, ...options }).toString();
+        const { mode, ruleType, options, opponent } = e.detail
+        const params = new URLSearchParams({ ruletype: ruleType, ...options }).toString()
         log.textContent =
-          `[${mode}] ${location.origin}/game/?${params}` +
-          (opponent ? `  → offer sent to ${opponent}` : '');
-      });
-      document.addEventListener('cancel', () => { log.textContent = 'Cancelled.'; });
+          `[${mode}] ${location.origin}/game/?${params}` + (opponent ? `  → offer sent to ${opponent}` : '')
+      })
+      document.addEventListener('cancel', () => {
+        log.textContent = 'Cancelled.'
+      })
 
-      document.getElementById('openSolo').onclick = () => document.getElementById('modalSolo').show();
-      document.getElementById('openChal').onclick = () => document.getElementById('modalChal').show();
+      document.getElementById('openSolo').onclick = () => document.getElementById('modalSolo').show()
+      document.getElementById('openChal').onclick = () => document.getElementById('modalChal').show()
 
       document.getElementById('themeToggle')?.addEventListener('click', (e) => {
-        const root = document.documentElement;
-        const dark = root.dataset.theme !== 'dark';
-        root.dataset.theme = dark ? 'dark' : 'light';
-        e.target.textContent = dark ? '☀️ Light' : '🌙 Dark';
-      });
+        const root = document.documentElement
+        const dark = root.dataset.theme !== 'dark'
+        root.dataset.theme = dark ? 'dark' : 'light'
+        e.target.textContent = dark ? '☀️ Light' : '🌙 Dark'
+      })
     </script>
   </body>
 </html>

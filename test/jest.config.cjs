@@ -1,13 +1,13 @@
 /** @type {import('jest').Config} */
 module.exports = {
-  preset: "ts-jest",
-  testEnvironment: "node",
-  rootDir: "..",
-  testMatch: ["<rootDir>/test/**/*.test.ts", "<rootDir>/test/**/*.spec.ts"],
-  moduleFileExtensions: ["ts", "js", "json"],
+  preset: 'ts-jest',
+  testEnvironment: 'node',
+  rootDir: '..',
+  testMatch: ['<rootDir>/test/**/*.test.ts', '<rootDir>/test/**/*.spec.ts'],
+  moduleFileExtensions: ['ts', 'js', 'json'],
   transform: {
-    "^.+\\.[t|j]sx?$": [
-      "ts-jest",
+    '^.+\\.[t|j]sx?$': [
+      'ts-jest',
       {
         tsconfig: {
           esModuleInterop: true,
@@ -16,7 +16,7 @@ module.exports = {
       },
     ],
   },
-  collectCoverageFrom: ["<rootDir>/src/**/*.ts"],
-  coverageReporters: ["text", "text-summary"],
-  globalTeardown: "<rootDir>/test/globalTeardown.cjs",
-};
+  collectCoverageFrom: ['<rootDir>/src/**/*.ts'],
+  coverageReporters: ['text', 'text-summary'],
+  globalTeardown: '<rootDir>/test/globalTeardown.cjs',
+}
