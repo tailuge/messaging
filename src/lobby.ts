@@ -483,10 +483,21 @@ export class Lobby {
     const existing = this.users.get(msg.userId);
 
     if (msg.type === "leave") {
-      if (this.shouldIgnoreAutoLeave(msg, existing)) return;
+      if (this.shouldIgnoreAutoLeave(msg, existing)) {
+        // Diagnostic: an auto-leave inside the join grace window was dropped.
+        console.info(`[Lobby] ignoring auto-leave for ${msg.userId}`);
+        return;
+      }
       if (existing) {
         this.users.delete(msg.userId);
+        // Diagnostic: the leave reached this client and removed the user. If a
+        // killed browser's row stays online, this line is the missing half.
+        console.info(
+          `[Lobby] applied leave for ${msg.userId} (origin=${msg.meta?.origin ?? "client"})`,
+        );
         this.notifyListeners();
+      } else {
+        console.info(`[Lobby] leave for unknown user ${msg.userId} (already removed)`);
       }
     } else if (msg.type === "join") {
       // A user can publish a fresh join from another page or session while

@@ -789,7 +789,13 @@ async function publish(r) {
   }
   if (isPresence) {
     incrementStat("presence_publish_total");
-    if (reqText.includes('"t":"l"') || reqText.includes('"type":"leave"')) incrementStat("presence_leave_total");
+    if (reqText.includes('"t":"l"') || reqText.includes('"type":"leave"')) {
+      incrementStat("presence_leave_total");
+      // Diagnostic for ghost users: a leave published by a client (page unload or
+      // an explicit leave). Read it from /api/stats -> njs_logs, or docker:logs.
+      const leaveUser = incoming && (incoming.u || incoming.userId);
+      r.log(`[presence] client leave uid=${leaveUser || "?"} ts=${Date.now()}`);
+    }
   }
   // Counted only where the frame is actually forwarded: a suppressed legacy
   // heartbeat above returns before this, so it adds no channel egress (see
@@ -920,6 +926,12 @@ async function presence_unsub(r) {
       // shown again.
       ngx.shared.presence_live.delete(PRESENCE_KEY_PREFIX + userId);
       await publish_leave(r, userId);
+      // Diagnostic: the disconnect-driven auto-leave actually reached the
+      // channel. If this line is missing for a killed browser, nginx never saw
+      // the socket close (or the subrequest was cancelled before publishing).
+      r.log(`[presence] disconnect leave uid=${userId} ts=${Date.now()}`);
+    } else {
+      r.log("[presence] disconnect leave skipped: no uid in unsubscribe request");
     }
     r.return(204);
   } catch (e) {
