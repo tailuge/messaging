@@ -532,7 +532,6 @@ async function tidyFinishedArenas() {
         // interrupted, a later tidy can safely retry the same final snapshot.
         if (archiveArgs.length > 0) {
             await redis.apply(null, ["ZADD", K_ARCHIVED, "NX"].concat(archiveArgs));
-            logApi("tidy archived " + (archiveArgs.length / 2) + " arenas");
             // Mirror the archive with a bounded winner list for the
             // front-end top-winners view: newest first, no-winner arenas
             // skipped, trimmed to the same 20-entry window. LPUSH+LTRIM, so
@@ -553,7 +552,6 @@ async function tidyFinishedArenas() {
         }
         if (staleIds.length > 0) {
             await redis.apply(null, ["HDEL", K_ACTIVE].concat(staleIds));
-            logApi("tidy removed " + staleIds.length + " from active");
         }
 
         // Keep the newest 20 snapshots — a rolling history of finished arenas.
@@ -566,7 +564,6 @@ async function tidyFinishedArenas() {
         // quiet path keeps its call budget.
         if (archiveArgs.length > 0) {
             const count = Number(await redis("ZCARD", K_ARCHIVED)) || 0;
-            logApi("tidy archive size after run=" + count);
             if (count > RESULT_HISTORY_LIMIT) {
                 const evictCount = count - RESULT_HISTORY_LIMIT;
                 // ZPOPMIN returns [member, score, ...] — the flat pair shape
@@ -594,7 +591,6 @@ async function tidyFinishedArenas() {
                 }
                 if (delKeys.length > 0) {
                     await redis.apply(null, ["DEL"].concat(delKeys));
-                    logApi("tidy evicted " + (delKeys.length / 3) + " arenas and deleted their keys");
                 }
             }
         }

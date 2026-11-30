@@ -863,7 +863,6 @@ function table_sub(r) {
   try {
     const userId = r.headersIn['X-User-Id'] || 'unknown';
     const tableId = r.headersIn['X-Nchan-Channel-Id'];
-    ngx.log(ngx.WARN, `table_sub ${userId} to table ${tableId}`);
     noteSubscriber(tableId, 1);
     // Remember the table for /api/tables/recent. A failed set (zone full) must
     // not fail the subscribe, so it is caught and ignored.
