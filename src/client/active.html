@@ -417,6 +417,7 @@
       let lastMessageTs = null
       // Layout details from the table's BEGIN message, for the summary table.
       let beginRuletype = null
+      let beginReds = null
       let beginTableSize = null
       let beginRaceTo = null
       let beginShotClock = null
@@ -556,6 +557,10 @@
         const tableText = beginRuletype
           ? [
               beginRuletype,
+              // Snooker tables come in 3/6/10/15-red variants.
+              beginReds !== null && beginReds !== ""
+                ? `${beginReds} reds`
+                : null,
               // Table sizes are in feet (10, 12).
               beginTableSize !== null && beginTableSize !== ""
                 ? `${beginTableSize}ft`
@@ -729,6 +734,7 @@
         firstMessageTs = null
         lastMessageTs = null
         beginRuletype = null
+        beginReds = null
         beginTableSize = null
         beginRaceTo = null
         beginShotClock = null
@@ -774,6 +780,7 @@
                 }
                 if (isBeginMessage(msg) && msg.data?.ruletype) {
                   beginRuletype = msg.data.ruletype
+                  beginReds = msg.data.reds ?? null
                   beginTableSize = msg.data.tableSize ?? null
                   beginRaceTo = msg.data.raceTo ?? null
                   beginShotClock = msg.data.shotClock ?? null
