@@ -432,7 +432,10 @@
 
       <div class="card collapsed" id="ip-cache-card">
         <div class="toggle-header" onclick="toggleCard('ip-cache-card')">
-          <h2>IP Cache (shared dict)</h2>
+          <h2>
+            IP Cache (shared dict)
+            <span id="ip-cache-count" class="muted"></span>
+          </h2>
           <span class="toggle-indicator">&#9656;</span>
         </div>
         <div id="ip-cache-meta" class="refresh-tag"></div>
@@ -890,7 +893,12 @@
           data.ip_cache && typeof data.ip_cache === "object"
             ? data.ip_cache
             : null
+        const ipCacheCount = ipCacheEntries
+          ? Object.keys(ipCacheEntries).length
+          : 0
         ipCacheMeta.textContent = ""
+        document.getElementById("ip-cache-count").textContent =
+          `(${ipCacheCount})`
 
         if (ipCacheEntries && Object.keys(ipCacheEntries).length > 0) {
           ipCacheTableBody.innerHTML = Object.entries(ipCacheEntries)

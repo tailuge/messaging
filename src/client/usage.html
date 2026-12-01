@@ -145,6 +145,23 @@
         text-overflow: ellipsis;
         white-space: nowrap;
       }
+      /* The Nchan panel's closing counters are tabulated under the byte rows
+       rather than run together in one line: a group heading, then a label in
+       the name column and its value in the same right-aligned numeric column. */
+      .routes-table td.net-summary-group {
+        padding-top: 10px;
+        color: #777;
+        font-size: 0.62rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+      }
+      .net-routes-table .net-summary-label {
+        color: #999;
+      }
+      .net-summary-value {
+        color: #e6edf3;
+      }
       /* The referrer list spans the page instead of the 640px cap the API table
        uses for its four numeric columns. */
       .routes-table-wide {
@@ -255,6 +272,12 @@
         role="group"
         aria-label="Users online and network bytes since uptime"
       ></div>
+      <div
+        id="nchan-chart"
+        class="chart-container"
+        role="group"
+        aria-label="Nchan WebSocket bytes by message type"
+      ></div>
       <div id="games-completed" class="chart-container"></div>
       <div
         id="lang-chart"
@@ -285,6 +308,27 @@
               </tr>
             </thead>
             <tbody id="net-routes"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section
+        class="routes-section net-routes-section"
+        aria-label="Nchan WebSocket breakdown"
+      >
+        <h2 class="chart-panel-title">NCHAN WEBSOCKETS</h2>
+        <div class="table-scroll">
+          <table class="routes-table net-routes-table">
+            <thead>
+              <tr>
+                <th scope="col">Type</th>
+                <th scope="col">Total</th>
+                <th scope="col">Msgs</th>
+                <th scope="col">Bytes/msg</th>
+              </tr>
+            </thead>
+            <tbody id="nchan-breakdown"></tbody>
+            <tbody id="nchan-summary"></tbody>
           </table>
         </div>
       </section>
@@ -954,6 +998,21 @@
       const NET_BUCKET_MS = 60 * 60 * 1000
 
       // `data.start` is the first minute of the window, one slot per minute.
+      // Values arrive one per minute; they are plotted as hourly sums in MB, the
+      // unit the byte panels' axes are in.
+      function hourlyBuckets(data, values) {
+        const buckets = new Map()
+        values.forEach((value, index) => {
+          const minute = data.start + index * 60000
+          const x = Math.floor(minute / NET_BUCKET_MS) * NET_BUCKET_MS
+          buckets.set(x, (buckets.get(x) || 0) + value)
+        })
+
+        return [...buckets.entries()]
+          .sort((a, b) => a[0] - b[0])
+          .map(([x, bytes]) => ({ x, y: bytes / (1024 * 1024) }))
+      }
+
       function netSeries(data, key) {
         const series = data.series || {}
         const blank = () => new Array(data.minutes).fill(0)
@@ -965,16 +1024,79 @@
         } else {
           values = series[key] || blank()
         }
-        const buckets = new Map()
-        values.forEach((value, index) => {
-          const minute = data.start + index * 60000
-          const x = Math.floor(minute / NET_BUCKET_MS) * NET_BUCKET_MS
-          buckets.set(x, (buckets.get(x) || 0) + value)
-        })
+        return hourlyBuckets(data, values)
+      }
 
-        return [...buckets.entries()]
-          .sort((a, b) => a[0] - b[0])
-          .map(([x, bytes]) => ({ x, y: bytes / (1024 * 1024) }))
+      // The Nchan panel's rows, one band each, in the order they stack. Presence
+      // frames are already split by type on the server, so they add up to
+      // presence.out exactly; table frames are only split for auto_leave, so the
+      // rest of table.out is drawn as its remainder rather than as a second copy
+      // of the total.
+      const NCHAN_SERIES = [
+        { key: "presence.out.join", label: "p:join", color: "#0055ff" },
+        { key: "presence.out.change", label: "p:change", color: "#4d8dff" },
+        { key: "presence.out.leave", label: "p:leave", color: "#80b0ff" },
+        { key: "presence.out.auto_leave", label: "p:auto_leave", color: "#b3ccff" },
+        { key: "presence.out.challenge", label: "p:challenge", color: "#ff3e00" },
+        { key: "presence.out.other", label: "p:other", color: "#ff9800" },
+        { key: "table.auto_leave", label: "t:auto_leave", color: "#9c27b0" },
+        { key: "table.rest", label: "t:other", color: "#ce93d8" },
+      ]
+
+      function nchanValues(data, key) {
+        const series = data.series || {}
+        const blank = () => new Array(data.minutes).fill(0)
+        if (key === "table.rest") {
+          const total = series["table.out"] || blank()
+          const autoLeave = series["table.out.auto_leave"] || blank()
+          return total.map((value, index) =>
+            Math.max(0, value - (autoLeave[index] || 0))
+          )
+        }
+        if (key === "table.auto_leave") {
+          return series["table.out.auto_leave"] || blank()
+        }
+        return series[key] || blank()
+      }
+
+      // Same hourly stack as the bytes panel above, but split by the message type
+      // the NCHAN WEBSOCKETS table lists, so a spike can be traced to the frame
+      // kind that caused it. Series with nothing in the window are dropped
+      // instead of padding the legend with flat lines.
+      function renderNchanChart(net) {
+        const container = document.getElementById("nchan-chart")
+        if (!container || !net) return
+        const traces = []
+        NCHAN_SERIES.forEach((series) => {
+          const points = hourlyBuckets(net, nchanValues(net, series.key))
+          if (!points.some((point) => point.y > 0)) return
+          traces.push(
+            barTrace({ label: series.label, color: series.color, points })
+          )
+        })
+        const spanMs = (net.minutes || 0) * 60000
+        Plotly.newPlot(
+          "nchan-chart",
+          traces,
+          chartLayout("NCHAN OUT BY TYPE (MB / HR)", {
+            xaxis: {
+              nticks: 8,
+              tickformat: spanMs > DAY_MS ? "%b %d %H:%M" : "%H:%M",
+            },
+            yaxis: {
+              tickformat: ",.2f",
+              hoverformat: ",.2f",
+              ticksuffix: "MB",
+              tickfont: { family: SANS_FONT, size: 8, color: "#999" },
+            },
+            extra: {
+              hovermode: "x unified",
+              barmode: "stack",
+              bargap: 0.05,
+            },
+          }),
+          PLOT_CONFIG
+        )
       }
 
       // The busiest API routes over the same window as the chart, as four
@@ -1032,6 +1154,89 @@
         }
       }
 
+      function formatSignedBytes(value) {
+        if (value < 0) return `-${formatBytes(-value)}`
+        return formatBytes(value)
+      }
+
+      function renderNchanBreakdown(net) {
+        const body = document.getElementById("nchan-breakdown")
+        const summary = document.getElementById("nchan-summary")
+        if (!body || !net) return
+        body.textContent = ""
+        const totals = net.totals || {}
+        const rows = [
+          ["p:join", totals["presence.out.join"] || 0, totals["presence.msg.join"] || 0],
+          ["p:change", totals["presence.out.change"] || 0, totals["presence.msg.change"] || 0],
+          ["p:leave", totals["presence.out.leave"] || 0, totals["presence.msg.leave"] || 0],
+          ["p:auto_leave", totals["presence.out.auto_leave"] || 0, totals["presence.msg.auto_leave"] || 0],
+          ["p:challenge", totals["presence.out.challenge"] || 0, totals["presence.msg.challenge"] || 0],
+          ["p:other", totals["presence.out.other"] || 0, totals["presence.msg.other"] || 0],
+          ["p:legacy_hb", 0, totals["presence.msg.legacy_hb"] || 0],
+          ["t:auto_leave", totals["table.out.auto_leave"] || 0, totals["table.msg.auto_leave"] || 0],
+          ["t:total", totals["table.out"] || 0, 0],
+        ].filter((entry) => entry[1] > 0 || entry[2] > 0)
+
+        if (rows.length === 0) {
+          const empty = body.insertRow().insertCell()
+          empty.colSpan = 4
+          empty.textContent = "nothing recorded yet"
+        } else {
+          rows.forEach(([label, bytes, msgs]) => {
+            const row = body.insertRow()
+            const name = document.createElement("span")
+            name.className = "net-route-name"
+            name.textContent = label
+            row.insertCell().appendChild(name)
+            row.insertCell().textContent = bytes > 0 ? formatBytes(bytes) : "0 B"
+            row.insertCell().textContent = msgs > 0 ? String(msgs) : "–"
+            row.insertCell().textContent =
+              bytes > 0 && msgs > 0 ? formatBytes(bytes / msgs) : "–"
+          })
+        }
+
+        if (summary) {
+          summary.textContent = ""
+          const summaryRows = [
+            [
+              "presence sub/unsub",
+              `${totals["presence.subs"] || 0}/${totals["presence.unsubs"] || 0}`,
+            ],
+            [
+              "table sub/unsub",
+              `${totals["table.subs"] || 0}/${totals["table.unsubs"] || 0}`,
+            ],
+            ["table spectator subs", String(totals["table.spectator_subs"] || 0)],
+          ]
+          if (typeof net.tx_bytes === "number") {
+            summaryRows.push(
+              ["wire bytes", formatBytes(net.tx_bytes)],
+              ["accounted", formatBytes(net.accounted_bytes || 0)],
+              ["unaccounted", formatSignedBytes(net.unaccounted_bytes || 0)]
+            )
+          }
+          const group = summary.insertRow()
+          const groupLabel = group.insertCell()
+          groupLabel.colSpan = 4
+          groupLabel.className = "net-summary-group"
+          groupLabel.textContent = "Subscriptions and wire"
+          summaryRows.forEach(([label, value]) => {
+            const row = summary.insertRow()
+            const name = document.createElement("span")
+            name.className = "net-summary-label"
+            name.textContent = label
+            const labelCell = row.insertCell()
+            // The label spans the byte and count columns; the value sits in the
+            // same right-aligned column as the bytes/msg figures above.
+            labelCell.colSpan = 3
+            labelCell.appendChild(name)
+            const valueCell = row.insertCell()
+            valueCell.className = "net-summary-value"
+            valueCell.textContent = value
+          })
+        }
+      }
+
       // Both endpoints report since the server process started, so the two lines
       // always cover the same window. Loaded once per visit: this page does not
       // poll or refresh on its own.
@@ -1050,8 +1255,11 @@
           users.status === "fulfilled" ? users.value : null,
           net.status === "fulfilled" ? net.value : null
         )
-        if (net.status === "fulfilled")
+        if (net.status === "fulfilled") {
           renderRoutes(net.value.routes, net.value.series)
+          renderNchanBreakdown(net.value)
+          renderNchanChart(net.value)
+        }
       }
 
       // Canonical page label for the referrers-by-page table. The same page is

@@ -44,7 +44,7 @@ function loadNchanMeta(fsImpl: any = null, redisImpl: any = null): any {
     'require',
     'upstash',
     `${source}
-     return { parseUA, reduceUA, cacheSafeUA, classifyForCache, formatCacheValue, geoForRequest, summariseCpuThrottling, publish, getOnlineUsers, recordPresenceCount, isPresenceHeartbeat, readLogTail, aggregateReferrers, LOG_TAIL_LINES, LOG_TAIL_BYTES, LOG_TAIL_NOISE, ngx };`,
+     return { parseUA, reduceUA, cacheSafeUA, classifyForCache, formatCacheValue, geoForRequest, summariseCpuThrottling, publish, presence_sub, presence_unsub, table_sub, table_unsub, presence_heartbeat, net_history_api, getOnlineUsers, recordPresenceCount, isPresenceHeartbeat, readLogTail, aggregateReferrers, LOG_TAIL_LINES, LOG_TAIL_BYTES, LOG_TAIL_NOISE, ngx };`,
   )(ngx, requireStub, upstash)
 }
 
@@ -878,5 +878,155 @@ describe('referrer aggregation for the usage page', () => {
     })
 
     expect(rows).toEqual([])
+  })
+})
+
+describe('nchan net_stats breakdown and reconciliation', () => {
+  function makeSharedDict(initial: Record<string, string> = {}) {
+    const store = new Map<string, string>(Object.entries(initial))
+    return {
+      get: (k: string) => store.get(k),
+      set: (k: string, v: string) => store.set(k, String(v)),
+      delete: (k: string) => store.delete(k),
+      incr: (k: string, delta: number) => {
+        const next = (parseInt(store.get(k) || '0', 10) || 0) + delta
+        store.set(k, String(next))
+        return next
+      },
+      keys: () => Array.from(store.keys()),
+    }
+  }
+
+  function setupNetMeta(fsImpl: any = null) {
+    const meta = loadNchanMeta(fsImpl)
+    meta.ngx.shared.net_stats = makeSharedDict()
+    meta.ngx.shared.presence_live = makeSharedDict()
+    meta.ngx.shared.presence_history = makeSharedDict()
+    meta.ngx.shared.challenge_live = makeSharedDict()
+    meta.ngx.shared.tables_seen = makeSharedDict()
+    meta.ngx.shared.system_stats = makeSharedDict({ start_time: String(Date.now()) })
+    meta.ngx.shared.ip_cache = makeSharedDict({
+      '192.0.2.0': 'US|New York|Win|Chr|1',
+    })
+    return meta
+  }
+
+  function makeReq(uri: string, body = '', headers: Record<string, string> = {}, args: Record<string, string> = {}) {
+    const req: any = {
+      uri,
+      method: body ? 'POST' : 'GET',
+      remoteAddress: '192.0.2.1',
+      requestText: body,
+      headersIn: { 'x-forwarded-for': '192.0.2.1', 'user-agent': 'test', ...headers },
+      headersOut: {},
+      args,
+      status: 0,
+      responseBody: '',
+      subrequest: async () => ({ status: 200, responseText: '' }),
+      return: (status: number, text = '') => {
+        req.status = status
+        req.responseBody = text
+      },
+      log: () => {},
+      error: () => {},
+    }
+    return req
+  }
+
+  test('splits presence.out by join, leave, challenge, change, auto_leave, and suppresses legacy heartbeats', async () => {
+    const meta = setupNetMeta()
+
+    // 2 subscribers on presence/lobby
+    meta.presence_sub(makeReq('/sub/presence'))
+    meta.presence_sub(makeReq('/sub/presence'))
+
+    // join
+    await meta.publish(makeReq('/publish/presence/lobby', JSON.stringify({ m: 'p', t: 'j', u: 'u1', n: 'Alice' })))
+    // challenge
+    await meta.publish(makeReq('/publish/presence/lobby', JSON.stringify({ m: 'c', t: 'o', u: 'u1', target: 'u2' })))
+    // legacy heartbeat (suppressed)
+    const hbReq = makeReq('/publish/presence/lobby', JSON.stringify({ m: 'p', t: 'h', u: 'u1' }))
+    await meta.publish(hbReq)
+    expect(hbReq.status).toBe(204)
+    // explicit leave
+    await meta.publish(makeReq('/publish/presence/lobby', JSON.stringify({ m: 'p', t: 'l', u: 'u1' })))
+
+    // /api/presence/heartbeat: first seeds u2 ("change"), second identical is silent, third with tableId fans out ("change")
+    await meta.presence_heartbeat(makeReq('/api/presence/heartbeat', JSON.stringify({ m: 'p', t: 'h', u: 'u2', n: 'Bob' })))
+    await meta.presence_heartbeat(makeReq('/api/presence/heartbeat', JSON.stringify({ m: 'p', t: 'h', u: 'u2', n: 'Bob' })))
+    await meta.presence_heartbeat(
+      makeReq('/api/presence/heartbeat', JSON.stringify({ m: 'p', t: 'h', u: 'u2', n: 'Bob', T: 'tbl-1' })),
+    )
+
+    // auto_leave on presence unsubscribe
+    await meta.presence_unsub(makeReq('/unsub/presence', '', { 'X-User-Id': 'u2' }))
+
+    const historyReq = makeReq('/api/net/history')
+    meta.net_history_api(historyReq)
+    const history = JSON.parse(historyReq.responseBody)
+
+    expect(history.totals['presence.subs']).toBe(2)
+    expect(history.totals['presence.unsubs']).toBe(1)
+    expect(history.totals['presence.msg.join']).toBe(1)
+    expect(history.totals['presence.msg.challenge']).toBe(1)
+    expect(history.totals['presence.msg.legacy_hb']).toBe(1)
+    expect(history.totals['presence.msg.leave']).toBe(1)
+    expect(history.totals['presence.msg.change']).toBe(2)
+    expect(history.totals['presence.msg.auto_leave']).toBe(1)
+
+    const sumSubtypes =
+      (history.totals['presence.out.join'] || 0) +
+      (history.totals['presence.out.challenge'] || 0) +
+      (history.totals['presence.out.leave'] || 0) +
+      (history.totals['presence.out.change'] || 0) +
+      (history.totals['presence.out.auto_leave'] || 0)
+    expect(sumSubtypes).toBe(history.totals['presence.out'])
+    expect(history.totals['presence.out.join']).toBeGreaterThan(0)
+    expect(history.totals['presence.out.change']).toBeGreaterThan(0)
+    expect(history.totals['presence.out.leave']).toBeGreaterThan(0)
+    expect(history.totals['presence.out.auto_leave']).toBeGreaterThan(0)
+  })
+
+  test('tracks table subscribe/spectator/unsubscribe churn and auto_leave', async () => {
+    const meta = setupNetMeta()
+
+    meta.table_sub(makeReq('/sub/table/t1', '', { 'X-User-Id': 'p1', 'X-Nchan-Channel-Id': 't1' }))
+    meta.table_sub(makeReq('/sub/table/t1', '', { 'X-User-Id': 's1', 'X-Nchan-Channel-Id': 't1' }, { spectator: '1' }))
+    await meta.table_unsub(makeReq('/unsub/table/t1', '', { 'X-User-Id': 'p1', 'X-Nchan-Channel-Id': 't1' }))
+
+    const historyReq = makeReq('/api/net/history')
+    meta.net_history_api(historyReq)
+    const history = JSON.parse(historyReq.responseBody)
+
+    expect(history.totals['table.subs']).toBe(2)
+    expect(history.totals['table.spectator_subs']).toBe(1)
+    expect(history.totals['table.unsubs']).toBe(1)
+    expect(history.totals['table.msg.auto_leave']).toBe(1)
+    expect(history.totals['table.out.auto_leave']).toBe(history.totals['table.out'])
+  })
+
+  test('reconciles accounted_bytes against tx_bytes in net_history_api', async () => {
+    const procNetDev = [
+      'Inter-|   Receive                                                |  Transmit',
+      ' face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets',
+      '    lo:    1000      10    0    0    0     0          0         0     1000      10',
+      '  eth0:   50000     100    0    0    0     0          0         0    10000     100',
+    ].join('\n')
+    const fsStub = {
+      readFileSync: (p: string) => {
+        if (p === '/proc/net/dev') return procNetDev
+        throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
+      },
+    }
+    const meta = setupNetMeta(fsStub)
+    await meta.publish(makeReq('/publish/presence/lobby', JSON.stringify({ m: 'p', t: 'j', u: 'u1' })))
+
+    const historyReq = makeReq('/api/net/history')
+    meta.net_history_api(historyReq)
+    const history = JSON.parse(historyReq.responseBody)
+
+    expect(history.tx_bytes).toBe(10000)
+    expect(history.accounted_bytes).toBe(history.totals['presence.out'])
+    expect(history.unaccounted_bytes).toBe(10000 - history.accounted_bytes)
   })
 })

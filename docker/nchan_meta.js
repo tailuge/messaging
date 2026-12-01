@@ -555,15 +555,38 @@ function netBucket(dict, minute, metric, delta) {
   dict.set(key, JSON.stringify(bucket), NET_TTL_MS);
 }
 
-// `outBytes` is one copy of the message; fanout multiplies it because Nchan
-// writes a separate frame to every subscriber.
-function notePublishBytes(family, inBytes, outBytes, fanout, metaBytes) {
+function noteNetMetric(metric, delta) {
   const dict = ngx.shared.net_stats;
   if (!dict) return;
   const minute = Math.floor(Date.now() / 60000);
+  netBucket(dict, minute, metric, delta);
+}
+
+// `outBytes` is one copy of the message; fanout multiplies it because Nchan
+// writes a separate frame to every subscriber.
+function notePublishBytes(family, inBytes, outBytes, fanout, metaBytes, subtype) {
+  const dict = ngx.shared.net_stats;
+  if (!dict) return;
+  const minute = Math.floor(Date.now() / 60000);
+  const fanoutBytes = outBytes * (fanout > 0 ? fanout : 1);
   netBucket(dict, minute, family + ".in", inBytes);
-  netBucket(dict, minute, family + ".out", outBytes * (fanout > 0 ? fanout : 1));
+  netBucket(dict, minute, family + ".out", fanoutBytes);
+  if (subtype) {
+    netBucket(dict, minute, family + ".out." + subtype, fanoutBytes);
+    netBucket(dict, minute, family + ".msg." + subtype, 1);
+  }
   netBucket(dict, minute, "meta", metaBytes);
+}
+
+function presenceSubtype(incoming, isPresence) {
+  if (isPresence) {
+    if (incoming && (incoming.t === "j" || incoming.type === "join")) return "join";
+    if (incoming && (incoming.t === "l" || incoming.type === "leave")) return "leave";
+    if (incoming && (incoming.t === "h" || incoming.type === "heartbeat")) return "heartbeat";
+    return "other";
+  }
+  if (incoming && (incoming.m === "c" || incoming.messageType === "challenge")) return "challenge";
+  return "other";
 }
 
 // Fanout source. Nchan exposes $nchan_channel_subscriber_count only on publisher
@@ -695,6 +718,7 @@ function readNet(firstMinute, nowMinute) {
         if (!route) route = routes[slug] = { bytes: 0, calls: 0 };
         if (metric.charAt(0) === "e") {
           route.bytes += value;
+          totals["api.out"] = (totals["api.out"] || 0) + value;
           addPoint(series, "api.out", slot, value, minutes);
         } else route.calls += value;
         continue;
@@ -784,6 +808,8 @@ async function publish(r) {
   if (isLegacyHeartbeat) {
     // Keep old clients' liveness in the registry without fanning every heartbeat
     // out to subscribers. New clients use /api/presence/heartbeat directly.
+    noteNetMetric("presence.in", inBytes);
+    noteNetMetric("presence.msg.legacy_hb", 1);
     r.return(204, "");
     return;
   }
@@ -796,7 +822,8 @@ async function publish(r) {
   // Counted only where the frame is actually forwarded: a suppressed legacy
   // heartbeat above returns before this, so it adds no channel egress (see
   // simplified.md). Counting before that check inflated presence.out.
-  notePublishBytes(family, inBytes, body.length, channelSubscribers(channel), body.length - inBytes);
+  const subtype = family === "presence" ? presenceSubtype(incoming, isPresence) : null;
+  notePublishBytes(family, inBytes, body.length, channelSubscribers(channel), body.length - inBytes, subtype);
   const res = await r.subrequest("/internal" + r.uri, { method: r.method, body: body });
   // Publishers never read the body (NchanClient.publish checks response.ok
   // only), so return the status alone instead of echoing the enriched message
@@ -830,6 +857,7 @@ function subscriberUserId(r) {
 function presence_sub(r) {
   try {
     noteSubscriber("presence/lobby", 1);
+    noteNetMetric("presence.subs", 1);
     const referrer = r.headersIn['X-Referrer'];
     if (referrer && referrer.length > 0) {
       const sanitized = referrer.replace(/\|/g, '');
@@ -874,7 +902,7 @@ async function publish_auto_leave(r, publishPath, payload, meta) {
   // publisher), so they are counted here.
   const family = publishPath.indexOf("/publish/presence/") !== -1 ? "presence" : "table";
   const channel = family === "presence" ? "presence/lobby" : publishPath.substring(publishPath.lastIndexOf("/") + 1);
-  notePublishBytes(family, 0, body.length, channelSubscribers(channel), 0);
+  notePublishBytes(family, 0, body.length, channelSubscribers(channel), 0, "auto_leave");
   await r.subrequest(publishPath, { method: "POST", body: body });
 }
 
@@ -883,6 +911,8 @@ function table_sub(r) {
     const userId = subscriberUserId(r);
     const tableId = r.headersIn['X-Nchan-Channel-Id'];
     noteSubscriber(tableId, 1);
+    noteNetMetric("table.subs", 1);
+    if (r.args && r.args.spectator === '1') noteNetMetric("table.spectator_subs", 1);
     // Remember the table for /api/tables/recent. A failed set (zone full) must
     // not fail the subscribe, so it is caught and ignored.
     // Spectators (active.html) are not players, so they are not listed.
@@ -911,6 +941,7 @@ async function table_unsub(r) {
     const userId = subscriberUserId(r);
     const tableId = r.headersIn['X-Nchan-Channel-Id'];
     noteSubscriber(tableId, -1);
+    noteNetMetric("table.unsubs", 1);
     if (userId !== 'unknown' && tableId) {
       const isSpectator = r.args.spectator === "1";
       await publish_auto_leave(r, `/internal/publish/table/${tableId}`, { type: "table:leave", senderId: userId, data: isSpectator ? { isSpectator: true } : {} }, { ts: Date.now(), ua: "nchan-auto-table-leave", origin: "internal", msgId: createMessageId() });
@@ -930,6 +961,7 @@ async function presence_unsub(r) {
   try {
     const userId = subscriberUserId(r);
     noteSubscriber("presence/lobby", -1);
+    noteNetMetric("presence.unsubs", 1);
     incrementStat("presence_unsubscribe_total");
     incrementStat("presence_unsubscribe_websocket_total");
     if (userId !== 'unknown') {
@@ -1575,12 +1607,22 @@ function net_history_api(r) {
   // produce a negative window.
   if (!(firstMinute <= nowMinute)) firstMinute = nowMinute;
   const net = readNet(firstMinute, nowMinute);
+  const netTotals = getNetworkTotals();
+  const txBytes = netTotals && typeof netTotals.tx_bytes === "number" ? netTotals.tx_bytes : null;
+  const accountedBytes =
+    (net.totals["api.out"] || 0) +
+    (net.totals["presence.out"] || 0) +
+    (net.totals["table.out"] || 0) +
+    (net.totals["other.out"] || 0);
   const payload = JSON.stringify({
     ts: Date.now(),
     resolution: 60,
     minutes: nowMinute - firstMinute + 1,
     start: firstMinute * 60000,
     uptime_start: startTime,
+    tx_bytes: txBytes,
+    accounted_bytes: accountedBytes,
+    unaccounted_bytes: txBytes !== null ? txBytes - accountedBytes : null,
     series: net.series,
     totals: net.totals,
     routes: routeSummary(net.routes),
@@ -1718,7 +1760,7 @@ async function presence_heartbeat(r) {
     await updatePresenceRegistry({ uri: "/publish/presence/lobby" }, r.requestText, body);
     const next = JSON.parse(body);
     if (!previous || presenceMeaningfullyChanged(previous, next)) {
-      notePublishBytes("presence", r.requestText.length, body.length, channelSubscribers("presence/lobby"), body.length - r.requestText.length);
+      notePublishBytes("presence", r.requestText.length, body.length, channelSubscribers("presence/lobby"), body.length - r.requestText.length, "change");
       await r.subrequest("/internal/publish/presence/lobby", { method: "POST", body: body });
     }
   } catch (e) {
