@@ -330,12 +330,10 @@ const PRESENCE_KEY_PREFIX = "u:";
 const LEAVE_SEEN_PREFIX = "l:";
 const LEAVE_DEDUPE_MS = 5 * 1000;
 
-// Build-time switch for the elided presence fanout (tune.md). 0 publishes the
-// full enriched frame exactly as before; 1 publishes only the fields that differ
-// from the frame stored for that user. docker/Dockerfile rewrites this line from
-// ARG PRESENCE_ELIDE and fails the build if the substitution did not take, so the
-// image always ships one of the two modes above.
-const PRESENCE_ELIDE = 0;
+// Presence fanout elision (tune.md). 1 sends only the fields that differ from
+// the frame stored for this user; 0 sends the full enriched frame. Flip this one
+// line to roll back — there is no build arg and no environment variable.
+const PRESENCE_ELIDE = 1;
 
 // Required fields, per key spelling: always forwarded, never diffed. `n` is here
 // because the lobby sorts on userName, so a record can never go without one.
@@ -566,36 +564,60 @@ function challengeSince(body) {
   return ts ? parseInt(ts[1], 10) : NaN;
 }
 
-// The busiest count of the current UTC day, kept next to the minute samples.
-// Once the day is all but over (23:50 UTC), the first presence activity after
-// that writes it to Upstash in the same shape as the usage counters: sorted set
-// `onlinePeakUsage`, member {"date":"YYYY-MM-DD"}, score = the peak. A done flag
-// keyed by the date keeps it to one write per day; a failed write clears the
-// flag, so the next presence activity retries instead of losing the day. The key
-// is listed in USAGE_KEYS (api.njs), so GET /api/usage serves it with the rest.
-const DAILY_PEAK_MAX_PREFIX = "p:";
-const DAILY_PEAK_DONE_PREFIX = "x:";
+// The busiest count of the current UTC day, written to Upstash as it rises, in
+// the same shape as the usage counters: sorted set `onlinePeakUsage`, member
+// {"date":"YYYY-MM-DD"}, score = the peak. It is listed in USAGE_KEYS
+// (api.njs), so GET /api/usage serves it with the rest of the dashboard.
+//
+// The maximum lives in memory. The first presence frame of a day (startup, or
+// the UTC midnight roll) reads the stored value, so a restart continues from the
+// persisted peak instead of writing its way back up to it. The write is
+// ZADD ... GT, so a stale, lower peak cannot replace the stored one.
 const DAILY_PEAK_METRIC = "onlinePeakUsage";
-const DAILY_PEAK_WRITE_AFTER_MS = (23 * 60 + 50) * 60 * 1000;
-const DAY_MS = 24 * 60 * 60 * 1000;
 
-function trackDailyPeak(count) {
-  const history = ngx.shared.presence_history;
-  const now = Date.now();
-  const day = new Date(now).toISOString().split("T")[0];
-  const maxKey = DAILY_PEAK_MAX_PREFIX + day;
-  const stored = parseInt(history.get(maxKey), 10) || 0;
-  if (count > stored) history.set(maxKey, String(count));
-  // Before 23:50 the day is still running, so there is no final figure to write.
-  if (now % DAY_MS < DAILY_PEAK_WRITE_AFTER_MS) return;
-  const doneKey = DAILY_PEAK_DONE_PREFIX + day;
-  if (history.get(doneKey)) return;
-  history.set(doneKey, "1");
-  return redis("ZADD", DAILY_PEAK_METRIC, String(Math.max(stored, count)), JSON.stringify({ date: day }))
+let peakDay = "";
+let peakMax = 0;
+let peakSeed = null; // in-flight ZSCORE for peakDay
+
+function savePeak(day, count) {
+  return redis("ZADD", DAILY_PEAK_METRIC, "GT", String(count), JSON.stringify({ date: day }))
     .catch(function (e) {
       ngx.log(ngx.WARN, "online peak write failed: " + (e && e.message ? e.message : e));
-      history.delete(doneKey);
     });
+}
+
+// A failed read is not fatal: the write still goes out and GT keeps a higher
+// stored peak intact.
+function seedPeak(day) {
+  return redis("ZSCORE", DAILY_PEAK_METRIC, JSON.stringify({ date: day }))
+    .catch(function (e) {
+      ngx.log(ngx.WARN, "online peak read failed: " + (e && e.message ? e.message : e));
+    })
+    .then(function (stored) {
+      if (peakDay !== day) return;
+      peakSeed = null;
+      const saved = parseInt(stored, 10) || 0;
+      if (peakMax <= saved) {
+        peakMax = saved;
+        return;
+      }
+      return savePeak(day, peakMax);
+    });
+}
+
+function trackDailyPeak(count) {
+  const day = new Date().toISOString().split("T")[0];
+  if (day !== peakDay) {
+    peakDay = day;
+    peakMax = count;
+    peakSeed = seedPeak(day);
+    return peakSeed;
+  }
+  if (count <= peakMax) return peakSeed;
+  peakMax = count;
+  // While the seed is in flight it owns the write: it re-checks peakMax when it
+  // resolves, so a count that arrives during it costs no extra request.
+  return peakSeed || savePeak(day, count);
 }
 
 // The online count is the number of registered users, so the leave markers
@@ -622,8 +644,8 @@ function presenceCount() {
 // value the minute happens to end on.
 function recordPresenceCount() {
   const count = String(presenceCount());
-  // Before the unchanged-count return: the daily write is due at a time, not on
-  // a change, so a steady lobby still records its peak.
+  // Before the unchanged-count return: a new peak is worth persisting even when
+  // this minute's sample is already up to date.
   const peakWrite = trackDailyPeak(parseInt(count, 10));
   const history = ngx.shared.presence_history;
   if (history.get(HISTORY_LAST_KEY) === count) return peakWrite;

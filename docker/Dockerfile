@@ -40,10 +40,7 @@ FROM nginx:${NGINX_VERSION}-alpine-slim
 
 ARG NGINX_VERSION
 
-# Presence fanout elision (tune.md): 0 publishes the full enriched frame as
-# before, 1 publishes only the fields that changed since the frame stored for
-# that user. Overridden with --build-arg PRESENCE_ELIDE=1.
-ARG PRESENCE_ELIDE=0"https://github.com/tailuge/scoreboard" \
+LABEL org.opencontainers.image.source="https://github.com/tailuge/scoreboard" \
       org.opencontainers.image.description="Billiards Network Nchan Server"
 
 RUN apk add --no-cache ca-certificates && \
@@ -61,10 +58,6 @@ COPY cors.conf /etc/nginx/cors.conf
 COPY arena-cors.conf /etc/nginx/arena-cors.conf
 COPY metadata_headers.conf /etc/nginx/metadata_headers.conf
 COPY nchan_meta.js /etc/nginx/nchan_meta.js
-# Apply the build-time switch to the NJS module. The grep makes an invalid ARG
-# fail the build instead of silently shipping the default.
-RUN sed -i "s/^const PRESENCE_ELIDE = [01];/const PRESENCE_ELIDE = ${PRESENCE_ELIDE};/" /etc/nginx/nchan_meta.js \
-    && grep -qx "const PRESENCE_ELIDE = ${PRESENCE_ELIDE};" /etc/nginx/nchan_meta.js
 COPY api.njs /etc/nginx/api.njs
 COPY upstash.njs /etc/nginx/upstash.njs
 COPY matchresult.njs /etc/nginx/matchresult.njs

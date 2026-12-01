@@ -1,9 +1,8 @@
 # Trimming presence fanout
 
-Status: the server side is implemented behind a build-time switch, `PRESENCE_ELIDE` in
-`docker/Dockerfile` (default `0`, current behaviour; `--build-arg PRESENCE_ELIDE=1` or
-`PRESENCE_ELIDE=1 npm run docker:start` for the elided fanout). The client merge is **not**
-implemented, so mode `1` must not serve a lobby page yet. Numbers come from the 58 second lobby
+Status: implemented and **on**. `const PRESENCE_ELIDE = 1` in `docker/nchan_meta.js` is the whole
+switch — set it to `0` for full frames. The client merge in `src/lobby.ts` is in place, so the elided
+shape is what the shipped lobby applies. Numbers come from the 58 second lobby
 snapshot (7 joins, 6 leave lines), `Buffer.byteLength` on representative frames, and frames
 captured out of a container in both modes.
 
@@ -201,16 +200,14 @@ caught by the unit test for this change.
 
 ### The switch
 
-```bash
-npm run docker:start                     # ARG default 0: full frames, exactly as today
-docker build --build-arg PRESENCE_ELIDE=1 -t tailuge/billiards-network:latest docker/
-PRESENCE_ELIDE=1 npm run docker:start     # same, through the script
+```js
+// docker/nchan_meta.js
+const PRESENCE_ELIDE = 1; // 0 publishes the full enriched frame, as before
 ```
 
-The Dockerfile rewrites the `const PRESENCE_ELIDE = 0;` line and greps the result, so an invalid
-ARG fails the build instead of silently shipping the default. Nothing else differs between the two
-images, and mode 0 takes no extra work on the request path (`previous` is only read when the switch
-is on). Building `0` again is a complete rollback.
+One constant, no build arg and no environment variable: flipping it needs a rebuild because the
+file is baked into the image, and mode 0 takes no extra work on the request path (`previous` is only
+read when the switch is on). Setting `0` is a complete rollback.
 
 The `Meta` fields this depends on (`ua`, `ip`, `origin`, `method`, `country`) are optional in
 `src/types.ts`; the type was already wrong for table frames, which carry only `ts` and `msgId`.

@@ -10,8 +10,8 @@ NCHAN_DIR="$(dirname "$0")/../docker"
 PROJECT_ROOT="$(dirname "$0")/.."
 
 start() {
-    echo "Building nchan image (PRESENCE_ELIDE=${PRESENCE_ELIDE:-0})..."
-    docker build --build-arg PRESENCE_ELIDE="${PRESENCE_ELIDE:-0}" -t "$DOCKER_IMAGE:latest" -t "$DOCKER_IMAGE:3.0.0" "$NCHAN_DIR"
+    echo "Building nchan image..."
+    docker build -t "$DOCKER_IMAGE:latest" -t "$DOCKER_IMAGE:3.0.0" "$NCHAN_DIR"
 
     echo "Starting nchan container..."
     docker rm -f "$CONTAINER_NAME" >/dev/null 2>&1 || true
@@ -60,8 +60,8 @@ status() {
 }
 
 build() {
-    echo "Building nchan image (PRESENCE_ELIDE=${PRESENCE_ELIDE:-0})..."
-    docker build --build-arg PRESENCE_ELIDE="${PRESENCE_ELIDE:-0}" -t "$DOCKER_IMAGE:latest" -t "$DOCKER_IMAGE:3.0.0" "$NCHAN_DIR"
+    echo "Building nchan image..."
+    docker build -t "$DOCKER_IMAGE:latest" -t "$DOCKER_IMAGE:3.0.0" "$NCHAN_DIR"
     echo "Build complete."
 }
 

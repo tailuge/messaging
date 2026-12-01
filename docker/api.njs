@@ -57,7 +57,7 @@ async function hello(r) {
 // Every metric the usage dashboard charts: the language pages, the game/blog
 // pages (map, reveal), and the activity counters (lobby traffic, game activity,
 // challenges, accepts). `onlinePeakUsage` rides along: it is the daily peak of
-// online users, written once a day by nchan_meta.js in exactly this shape, and
+// online users, written by nchan_meta.js as it rises in exactly this shape, and
 // listed here so one GET /api/usage answers it too. GET /api/usage returns them
 // all in one response, which is cached for ten minutes as a single
 // summary_cache entry below, so a dashboard load costs one cached read instead
@@ -662,7 +662,6 @@ async function arenaResultsGet(r) {
     await tidyFinishedArenas();
     const snapshots = (await redis("ZREVRANGE", K_ARCHIVED, "0", String(RESULT_HISTORY_LIMIT - 1))) || [];
     if (!Array.isArray(snapshots) || snapshots.length === 0) {
-        logApi("results archiveSnapshots=0 results=0");
         return json(r, 200, { status: "success", results: [] });
     }
 
@@ -677,7 +676,6 @@ async function arenaResultsGet(r) {
             // Ignore legacy ID-only members left by the previous archive format.
         }
     }
-    logApi("results archiveSnapshots=" + snapshots.length + " results=" + results.length);
     return json(r, 200, { status: "success", results });
 }
 
@@ -730,7 +728,6 @@ async function arenaCreate(r) {
         createdAt: start,
     };
     const keys = arenaKeys(id);
-    logApi("creating arena " + id + " creator=" + arena.creatorName + " ruleType=" + arena.ruleType);
     await redis("SET", keys.arena, JSON.stringify(arena), "NX");
     await redis("HSET", K_ACTIVE, id, JSON.stringify(arena));
     return json(r, 201, { status: "success", arena });
@@ -787,7 +784,6 @@ async function arenaResult(r, arenaId) {
         return json(r, status, { error });
     };
     if (!body) return reject(400, "invalid-json", "Invalid JSON");
-    logApi("arena result upload arenaId=" + arenaId + " payload=" + JSON.stringify(body));
     if (!body.challengeId || !body.winnerId || !body.loserId) {
         const missing = !body.challengeId ? "challengeId" : !body.winnerId ? "winnerId" : "loserId";
         return reject(400, "missing-" + missing, "challengeId, winnerId and loserId are required");
@@ -833,7 +829,6 @@ async function arenaResult(r, arenaId) {
         ["HGETALL", keys.scores],
     ]))[4];
     const leaderboard = buildLeaderboard(arena, scoresFromHgetall(rawScores));
-    logApi("arena result accepted arenaId=" + arenaId + " challengeId=" + String(body.challengeId) + " winnerId=" + winnerId + " loserId=" + loserId + " leaderboard=" + JSON.stringify(leaderboard));
     return json(r, 200, { status: "success", duplicate: false, leaderboard: leaderboard });
 }
 

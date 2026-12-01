@@ -13,7 +13,8 @@ function loadNchanMeta(fsImpl: any = null, redisImpl: any = null, elide = false)
     .readFileSync(file, 'utf-8')
     .replace(/^import .*;$/gm, '')
     .replace(/export default \{[\s\S]*?\};/, '')
-    // The ARG PRESENCE_ELIDE switch the Dockerfile rewrites at image build time.
+    // The PRESENCE_ELIDE constant in docker/nchan_meta.js, pinned per load so
+    // the suite exercises both modes whatever the shipped default is.
     .replace(/^const PRESENCE_ELIDE = \d+;$/m, `const PRESENCE_ELIDE = ${elide ? 1 : 0};`)
   expect(source).not.toContain('export default')
   // The msg_ids zone from docker/nginx.conf: a number-typed shared dict holding a
@@ -571,19 +572,14 @@ describe('nchan_meta presence history sampling', () => {
 
     meta.recordPresenceCount()
 
-    expect(writes).toHaveLength(3)
-    // The day's peak is seeded alongside the minute sample.
-    expect(writes[0][0]).toMatch(/^p:\d{4}-\d{2}-\d{2}$/)
+    expect(writes).toHaveLength(2)
+    expect(writes[0][0]).toMatch(/^s:\d+$/)
     expect(writes[0][1]).toBe('3')
-    expect(writes[1][0]).toMatch(/^s:\d+$/)
-    expect(writes[1][1]).toBe('3')
-    expect(writes[2]).toEqual(['last', '3'])
+    expect(writes[1]).toEqual(['last', '3'])
   })
 
   test('writes nothing while heartbeats leave the count unchanged', () => {
-    const { meta, writes, store } = load(3, '3')
-    // The steady state: today's peak is already known.
-    store.set(`p:${new Date().toISOString().split('T')[0]}`, '3')
+    const { meta, writes } = load(3, '3')
 
     meta.recordPresenceCount()
 
@@ -610,9 +606,7 @@ describe('nchan_meta presence history sampling', () => {
 
     // Same key three times: 2, then the higher 5, then the lower 3 is skipped.
     expect(writes.filter(([key]) => key !== 'last')).toEqual([
-      ['p:2026-10-21', '2'],
       ['s:1792576800000', '2'],
-      ['p:2026-10-21', '5'],
       ['s:1792576800000', '5'],
     ])
     expect(store.get('s:1792576800000')).toBe('5')
@@ -628,82 +622,107 @@ describe('nchan_meta presence history sampling', () => {
     setCount(1)
     meta.recordPresenceCount()
 
-    expect(writes.map(([key]) => key)).toEqual(['p:2026-10-21', 's:1792576800000', 'last', 's:1792576860000', 'last'])
+    expect(writes.map(([key]) => key)).toEqual(['s:1792576800000', 'last', 's:1792576860000', 'last'])
   })
 })
 
-// The day's peak online count goes to Upstash once, after 23:50 UTC, in the
-// shape the usage counters use.
+// The day's peak online count goes to Upstash as it rises, in the shape the
+// usage counters use. The first frame of a day reads the stored value, so a
+// restart does not rewrite every count up to the persisted peak.
 describe('nchan_meta daily online peak', () => {
+  const DAY = '{"date":"2026-10-21"}'
+
   function load(count: number, redisImpl: any) {
     const meta = loadNchanMeta(null, redisImpl)
-    const store = new Map<string, string>()
+    let online = count
     meta.ngx.shared.presence_live = {
-      keys: () => Array.from({ length: count }, (_, i) => `u:user-${i}`),
+      keys: () => Array.from({ length: online }, (_, i) => `u:user-${i}`),
     }
     meta.ngx.shared.presence_history = {
-      get: (key: string) => store.get(key),
-      set: (key: string, value: string) => {
-        store.set(key, value)
-      },
-      delete: (key: string) => {
-        store.delete(key)
+      get: () => undefined,
+      set: () => {},
+      delete: () => {},
+    }
+    return {
+      meta,
+      setCount: (n: number) => {
+        online = n
       },
     }
-    return { meta, store }
   }
 
   afterEach(() => jest.useRealTimers())
 
-  test("writes the day's peak once, after 23:50 UTC", async () => {
-    jest.useFakeTimers().setSystemTime(new Date('2026-10-21T23:55:00Z'))
+  test("seeds the in-memory maximum from Upstash, then writes a new peak", async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-10-21T10:00:00Z'))
     const calls: any[][] = []
     const { meta } = load(7, (...args: any[]) => {
       calls.push(args)
-      return Promise.resolve(1)
+      return Promise.resolve(null)
     })
 
     await meta.recordPresenceCount()
 
-    expect(calls).toEqual([['ZADD', 'onlinePeakUsage', '7', '{"date":"2026-10-21"}']])
-
-    // The day is marked done, so later presence activity writes nothing.
-    await meta.recordPresenceCount()
-    expect(calls).toHaveLength(1)
+    expect(calls).toEqual([
+      ['ZSCORE', 'onlinePeakUsage', DAY],
+      ['ZADD', 'onlinePeakUsage', 'GT', '7', DAY],
+    ])
   })
 
-  test('keeps the peak without writing before 23:50', async () => {
-    jest.useFakeTimers().setSystemTime(new Date('2026-10-21T23:49:00Z'))
+  test('writes only when the count is a new maximum', async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-10-21T10:00:00Z'))
     const calls: any[][] = []
-    const { meta, store } = load(7, (...args: any[]) => {
+    const { meta, setCount } = load(7, (...args: any[]) => {
       calls.push(args)
-      return Promise.resolve(1)
+      return Promise.resolve(null)
     })
 
     await meta.recordPresenceCount()
+    setCount(5)
+    await meta.recordPresenceCount()
+    setCount(9)
+    await meta.recordPresenceCount()
+    await meta.recordPresenceCount()
 
-    expect(calls).toEqual([])
-    expect(store.get('p:2026-10-21')).toBe('7')
-    expect(store.get('x:2026-10-21')).toBeUndefined()
+    expect(calls.filter(([cmd]) => cmd === 'ZADD')).toEqual([
+      ['ZADD', 'onlinePeakUsage', 'GT', '7', DAY],
+      ['ZADD', 'onlinePeakUsage', 'GT', '9', DAY],
+    ])
   })
 
-  test('a failed write clears the flag so the next change retries', async () => {
-    jest.useFakeTimers().setSystemTime(new Date('2026-10-21T23:55:00Z'))
+  test('keeps the stored peak, so a restart does not write up to it again', async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-10-21T10:00:00Z'))
     const calls: any[][] = []
-    let fail = true
-    const { meta, store } = load(4, (...args: any[]) => {
+    const { meta, setCount } = load(7, (...args: any[]) => {
       calls.push(args)
-      return fail ? Promise.reject(new Error('upstash down')) : Promise.resolve(1)
+      return Promise.resolve(args[0] === 'ZSCORE' ? '12' : 1)
     })
 
     await meta.recordPresenceCount()
-    expect(calls).toHaveLength(1)
-    expect(store.get('x:2026-10-21')).toBeUndefined()
+    expect(calls).toEqual([['ZSCORE', 'onlinePeakUsage', DAY]])
 
-    fail = false
+    // A new maximum still goes out.
+    setCount(13)
     await meta.recordPresenceCount()
-    expect(calls).toHaveLength(2)
-    expect(store.get('x:2026-10-21')).toBe('1')
+    expect(calls[1]).toEqual(['ZADD', 'onlinePeakUsage', 'GT', '13', DAY])
+  })
+
+  test('a failed read still writes the peak', async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-10-21T10:00:00Z'))
+    const calls: any[][] = []
+    const { meta } = load(4, (...args: any[]) => {
+      calls.push(args)
+      return args[0] === 'ZSCORE'
+        ? Promise.reject(new Error('upstash down'))
+        : Promise.resolve(1)
+    })
+
+    await meta.recordPresenceCount()
+
+    expect(calls).toEqual([
+      ['ZSCORE', 'onlinePeakUsage', DAY],
+      ['ZADD', 'onlinePeakUsage', 'GT', '4', DAY],
+    ])
   })
 })
 
@@ -1033,9 +1052,9 @@ describe('nchan net_stats breakdown and reconciliation', () => {
   })
 })
 
-// The build-time switch in docker/Dockerfile (ARG PRESENCE_ELIDE) is exercised
-// through the real publish handlers: off must behave exactly as before, on must
-// publish only what changed since the frame stored for that user (tune.md).
+// The PRESENCE_ELIDE switch in docker/nchan_meta.js is exercised through the
+// real publish handlers: off must behave exactly as before, on must publish only
+// what changed since the frame stored for that user (tune.md).
 describe('nchan_meta presence fanout elision', () => {
   function makeDict(initial: Record<string, string> = {}) {
     const store = new Map<string, string>(Object.entries(initial))
