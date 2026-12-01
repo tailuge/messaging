@@ -22,6 +22,22 @@ export interface LobbyOptions {
 }
 
 /**
+ * Merges a presence frame over the record we already hold for that user. Presence
+ * frames are diffed against the state the server holds (tune.md): absent fields mean
+ * unchanged, and an explicit `null` means the field was cleared. Merging keeps the
+ * records listeners see complete, whatever the publisher chose to send.
+ */
+function mergePresence(previous: PresenceMessage, frame: PresenceMessage): PresenceMessage {
+  const merged: Record<string, unknown> = { ...previous, ...frame }
+  for (const [key, value] of Object.entries(frame)) {
+    if (value === null) delete merged[key]
+  }
+  // meta is diffed too, so a frame may carry only `ts`: keep the rest (ua, country, ...).
+  if (previous.meta || frame.meta) merged.meta = { ...previous.meta, ...frame.meta }
+  return merged as unknown as PresenceMessage
+}
+
+/**
  * Manages the global lobby state, including real-time presence tracking and challenge flows.
  */
 export class Lobby {
@@ -448,7 +464,7 @@ export class Lobby {
   /**
    * Handles incoming presence updates.
    * Note: Nchan guarantees ordered delivery, so we don't need to check meta.ts for ordering.
-   * The last message received for each userId will be the current state.
+   * The last message received for each userId is merged over the state we hold.
    *
    * We deduplicate notifications here because the Lobby has domain knowledge of which
    * fields are "meaningful" (e.g. userName, tableId, arenaId) vs "noise" (e.g. meta.ts heartbeats).
@@ -478,22 +494,16 @@ export class Lobby {
         this.users.delete(msg.userId)
         this.notifyListeners()
       }
-    } else if (msg.type === 'join') {
-      // A user can publish a fresh join from another page or session while
-      // peers still hold their previous presence. Treat that join as the new
-      // state, while suppressing notifications when its meaningful fields are
-      // unchanged (for example, a duplicate/reconnect join).
-      const changed = !existing || this.hasMeaningfulChange(existing, msg)
-      this.users.set(msg.userId, msg)
-      if (changed) this.notifyListeners()
-    } else {
-      // Heartbeat or other update
-      const changed = !existing || this.hasMeaningfulChange(existing, msg)
-      this.users.set(msg.userId, msg)
-      if (changed) {
-        this.notifyListeners()
-      }
+      return
     }
+
+    // Join, heartbeat and other updates. A join from another page or session
+    // replaces the fields it carries; the rest stay as they were until the
+    // publisher clears them (null) or the user is seen again from scratch.
+    const next = existing ? mergePresence(existing, msg) : msg
+    const changed = !existing || this.hasMeaningfulChange(existing, next)
+    this.users.set(msg.userId, next)
+    if (changed) this.notifyListeners()
   }
 
   private handleChallenge(msg: ChallengeMessage): void {
@@ -573,6 +583,7 @@ export class Lobby {
       oldMsg.arenaId !== nextMsg.arenaId ||
       oldMsg.ruleType !== nextMsg.ruleType ||
       oldMsg.opponentId !== nextMsg.opponentId ||
+      oldMsg.isSpectator !== nextMsg.isSpectator ||
       JSON.stringify(oldMsg.seek) !== JSON.stringify(nextMsg.seek) ||
       JSON.stringify(oldMsg.options) !== JSON.stringify(nextMsg.options)
     )
