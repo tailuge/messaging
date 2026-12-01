@@ -1,14 +1,19 @@
 /**
  * Server-enriched metadata added to all messages by Nchan.
  * This is the absolute source of truth for timing.
+ *
+ * Only `ts` is guaranteed: table frames carry nothing but `ts` and `msgId`
+ * (`createIdMeta`), and presence frames omit the identity fields from the fanout
+ * when they match the frame the server already holds for that user (tune.md). The
+ * full set is always available from `/api/online/presence`.
  */
 export interface Meta {
   ts: number // Epoch milliseconds (Source of Truth for time)
-  ua: string // User-Agent header
-  ip: string // Client remote address
-  origin: string // Origin header value
-  method: string // HTTP method (always POST for publish)
-  country: string // Country code from IP (e.g., "US", "GB", "XX")
+  ua?: string // User-Agent header
+  ip?: string // Client remote address
+  origin?: string // Origin header value
+  method?: string // HTTP method (always POST for publish)
+  country?: string // Country code from IP (e.g., "US", "GB", "XX")
   version?: string // Optional client-side software version
   msgId?: string // Server-generated message identity used for reconnect replay suppression
 }

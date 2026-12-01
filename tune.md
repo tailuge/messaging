@@ -1,150 +1,252 @@
 # Trimming presence fanout
 
-Status: analysis only, no code changed. Numbers below come from a 58 second snapshot of the
-lobby log (7 joins, 6 leave lines) plus the accounting code in `docker/nchan_meta.js`; the
-absolute daily totals still need `/api/net/history`.
+Status: design, no code changed except making the server-only `Meta` fields optional. Numbers come
+from the 58 second lobby snapshot (7 joins, 6 leave lines) plus `Buffer.byteLength` on
+representative compact frames.
+
+One change, one deploy: the server keeps sending the same frame shape but **omits the fields whose
+values already match the frame it holds**, and the client **updates the record it already has**
+instead of replacing it. No new message type, no revision number, no second channel, no protocol
+version to negotiate.
 
 ## Goal
 
-Presence frames are small but they are the only channel where the cost is multiplied by every
-subscriber. Trim what each frame carries, and skip the frames that carry nothing a peer can act
-on, without breaking clients that are already deployed.
+Presence frames are the only channel where the cost is multiplied by every subscriber. After a peer
+has seen a user once, most of each frame is the same bytes again: the whole `meta` block, the name,
+the rule, the `options` blob. Send those once and patch the rest.
 
-## Where the bytes are
+## Why this works
 
-Measured with `Buffer.byteLength` on the pasted frames:
+Three properties of the current system make an elided frame resolvable without any versioning:
 
-|                                                 | bytes  |
-| ----------------------------------------------- | ------ |
-| average join frame                              | 164    |
-| average `meta` object (with comma)              | 91     |
-| payload half of a join                          | ~73    |
-| `meta` reduced to `{"t":...}`                   | 20     |
-| join frame with minimal meta                    | **97** |
-| identity part of meta (`i`,`u`,`o`,`c`,`y`,`v`) | 79     |
+1. **The server already holds the base.** `presence_live` stores the last enriched frame per user as
+   `{f: firstSeen, b: body}`. Elision is a diff against `b`.
+2. **Presence never replays.** `nchan_message_buffer_length 0`, so no subscriber can receive a
+   frame without the ones before it. A peer that was not there for the first frame gets the record
+   from `/api/online/presence`, which serves the stored full body.
+3. **Every client re-seeds from the snapshot.** `join()` fetches it before draining buffered
+   frames, and `MessagingClient.resumeSession()` calls `refreshSnapshot()` on reconnect and on tab
+   visibility. A continuously-subscribed client applies every frame in order, so after any frame its
+   record equals the registry body — which is exactly the base the next diff uses.
 
-Per-field: `t` 20, `v` 15–16, `i` 12, `u` 16, `o` 10, `c` 11, `y` 9–24. The `sagu-eat` frame
-from the snapshot is 174 bytes and would become 97.
+That is why a revision or a base field is not needed. It is also why the snapshot must keep storing
+and returning the **full** body: elision happens only on the fanout.
 
-Every byte saved in a publish is saved once per subscriber. Moving a field from the frame to the
-snapshot moves it from `frames × N` to `1 × joiners`.
+## The rule
 
-## Why meta is the safe half
+**Required fields are always sent:** `messageType`, `type`, `userId`, `userName`, and `meta.ts`.
 
-Nothing in the live path reads the identity fields:
+**Every other field is elided when it matches the stored frame**, and sent when it does not. That
+covers the payload optionals (`ruleType`, `opponentId`, `seek`, `tableId`, `arenaId`, `isSpectator`,
+`isLeaving`, `options`, `custom`) and the `meta` fields.
 
-- `meta.u`, `meta.o`, `meta.v` — no reader in this repo at all.
-- `meta.c`, `meta.y`, `firstSeen` — only `src/client/dashboard.html`, and only from
-  `/api/online/presence`, which is served from the `presence_live` registry, not from frames.
-- `meta.i` — only `src/table.ts` replay dedup. Presence has `nchan_message_buffer_length 0`, so
-  nothing is ever replayed there.
-- `meta.t` — keep it. `Lobby.shouldIgnoreAutoLeave` compares a leave's `ts` against the join
-  it would drop, so both joins and leaves need `t` for the rejoin grace window. `firstSeen` is
-  not in the frame at all: it lives in the registry wrapper (`{f,b}`) and is attached by
-  `/api/online/presence` as `meta.f`.
+**A field that was present and is now absent is sent as `null`**, and the receiver deletes it. This
+is the one addition to plain match-elision, and it is unavoidable: `updatePresence({ tableId:
+undefined })` drops the key, and "absent" in a frame must mean "unchanged", so leaving a table can
+only be spelled `{"T":null}`.
 
-So the fanout frame can carry `{"t": ...}` and store the full body, with no stitching needed at
-snapshot time. This is also the version-safe half: old clients decode meta and only look at
-`ts`.
+**`meta.i`/`msgId` is excluded rather than elided.** It is freshly generated for every publish, so
+it would never match, and nothing on the presence path reads it (`src/table.ts` uses it for table
+replay dedup only; presence has no replay). 12 bytes per frame for nothing.
 
-## Why a payload delta is not safe yet
+**A leave is never diffed.** The registry entry is deleted on leave, and the client's
+`shouldIgnoreAutoLeave` needs both `meta.ts` and `meta.origin` on the leave frame. Leaves are
+already the smallest frames (75 B, 33 B without `meta`).
 
-The server can see the record on hand and send only the changed items, but the receivers cannot
-merge them:
+**Nothing changed means nothing published.** An empty diff is the existing heartbeat suppression,
+so the same routine replaces `presenceMeaningfullyChanged()` — which currently has to enumerate both
+the canonical and compact spelling of every field, while a diff over the enriched body does not.
 
-- `Lobby.applyPresence` does `this.users.set(msg.userId, msg)`. It replaces, it does not merge.
-  A missing `n` leaves `userName` undefined and `getUsersList()` throws on
-  `a.userName.localeCompare`.
-- Absence already means "cleared". `updatePresence({ tableId: undefined })` is how a client
-  leaves a table, and `JSON.stringify` drops the key. A delta where absent means "unchanged"
-  cannot express "left the table" without a new explicit null marker.
-- Missing payload fields are state, not decoration. Omitting `T` renders the user as
-  **available** while they are mid-game, and `online-panel.js` then defaults the challenge to
-  `u.ruleType`. Only an unknown `r` degrades gracefully, to the `🎮 external` / `👤 vercel`
-  fallback in `getEmoji`.
-- Presence is a broadcast channel at `/subscribe/presence/lobby`; there is no per-subscriber
-  targeting. A sparse frame goes to every client, and one in the snapshot is still reporting
-  `v15.72` next to the game's `1130.14`.
+Because only optional fields can be elided, a received frame is still structurally a
+`PresenceMessage`: the required fields are present and the stored record stays complete. No patch
+type, no sparse public type.
 
-A payload delta would need all of: merge semantics in `applyPresence`, a clear/null convention,
-`hasMeaningfulChange` treating missing as unchanged, and the old fleet drained. That is a
-protocol change, not a tuning change.
+## The one type change
 
-## Skipping the frame entirely
+`src/types.ts`, `Meta`:
 
-The alternative to a smaller frame is no frame. The condition has to be "the registry already
-holds a live entry for this user and nothing meaningful changed", never a rule-name special
-case:
+```diff
+ export interface Meta {
+   ts: number
+-  ua: string
+-  ip: string
+-  origin: string
+-  method: string
+-  country: string
++  ua?: string
++  ip?: string
++  origin?: string
++  method?: string
++  country?: string
+   version?: string
+   msgId?: string
+ }
+```
 
-- If the key is present, peers already know the user, and skipping costs them nothing.
-- If the key is absent — first join, or a leave just deleted it — the frame must go out. That
-  also makes the gate self-correcting after the handoff ghost described below.
+The type was already over-promising: `createIdMeta()` returns `{t, i}` only, so table frames never
+carried `ua`/`ip`/`origin`/`method`/`country` at all. Nothing in TypeScript reads them off a
+received message (the readers are the plain-JS client: `user-list.js` renders `meta?.ua`,
+`meta?.version`, `meta?.origin`, `meta?.country`, `online-panel.js` filters on `meta?.country`,
+`arena-view.js` and `dashboard.html` read the flag). `user-list.js` keeps working because the merge
+keeps the values the record received on its first frame or from the snapshot.
 
-One interaction to keep in mind: `shouldIgnoreAutoLeave` needs the _peer's copy_ of the join
-frame to be fresh, because the grace window is only 250 ms
-(`AUTO_LEAVE_REJOIN_GRACE_MS`). Suppressing a reconnect's join leaves peers holding an older
-`meta.ts`, so a stale auto-leave arriving just after the reconnect no longer falls inside the
-window and the user flickers out. Fixing the stale-leave race at the source (check the registry
-entry before publishing a leave) is the better answer than relying on that window.
+## Bytes
 
-Two prerequisites before `sagu` and `sagu-eat` count as the same thing:
+Measured on the same `user-50b8` / `Gemma` / `tbl-9f2a` / `nineball` / 5-field `options` frame.
+"Same frame today" is the full frame for that same state, which is what the server would publish
+now.
 
-1. `presenceMeaningfullyChanged` and the client's `hasMeaningfulChange` both `JSON.stringify`
-   options, and the two publishers disagree (`"o":{}` versus absent), so a naive gate sees a
-   change on every handoff. Treat `{}` and absent as equal.
-2. `ruleType` is the default challenge rule at click time (`u.ruleType || 'nineball'`).
-   Suppressing `sagu-eat` means a peer challenging that user gets plain `sagu`. That may be the
-   better default, but it is a product decision, not just an icon difference.
+| frame | today | elided |
+| ------------------------------------------ | ----- | ------ |
+| first frame for a user (nothing to elide)  | 260   | 260    |
+| later: table joined (`T` only)             | ~260  | **87** |
+| later: table cleared (`T:null`)            | ~245  | **81** |
+| later: arena change                        | ~273  | **86** |
+| later: name changed                        | ~260  | **73** |
+| later: `options` replaced                  | 260   | **144** |
+| later: nothing changed (never published)   | ~245  | —      |
+| leave (never diffed)                       | 75    | 75     |
 
-`challenge.js` already pauses the host page's presence while the sagu iframe is open, so the
-handoff is intentional and the iframe's join is the frame worth keeping. That argues for the
-generic "suppress unchanged" gate rather than a suppress-the-second-join rule.
+Two honest consequences:
 
-The client already makes this same decision locally: `applyPresence` stores every join in the
-users map but only calls `notifyListeners()` when `hasMeaningfulChange` says so. Suppressing at
-the server therefore does not change what a peer's map holds or when it re-renders — it only
-removes the bytes, and the peer keeps the previous badge and `meta.ts` until the next frame that
-does change something.
+- **The frame that creates a record is unchanged.** A new user's first frame has no previous frame
+  to diff against, and that full frame is what peers need anyway (their record is the base for every
+  later diff). Since joins are the bulk of the snapshot's traffic, the win is on the *change* frames,
+  not on joins: read `presence.out.join` against `presence.out.change` before quoting a total.
+- **The win scales with the constant part.** A table join costs 87 bytes instead of ~260 because it
+  stops resending the name, the rule, the `options` blob and the whole `meta` block; a user whose
+  state is mostly a long `options`/`custom` blob saves the most, and a change that touches `options`
+  itself saves nothing.
 
-## Two event-level wins in the same minute
+`userName` being required costs ~15 bytes on every frame. That is deliberate: it is the field
+`getUsersList()` sorts on, so keeping it present means a stored record can never be unrenderable and
+there is no sparse type for callers to deal with.
 
-- Every departure emits two leaves. `presence_unsub` deletes the registry key and then calls
-  `publish_leave` unconditionally. In the snapshot `5fq1130`, `user-50b8` and `2x21130` each
-  appear twice at ~60 and ~64–75 bytes; `user-50b8` logs four lines for one departure. The
-  client already ignores a leave for an unknown user, so one of each pair is pure egress. A
-  short leave tombstone, or skipping the publish when the key is already gone, removes it.
-- The handoff deletes the new entry. The sequence is auto-leave, `eat` join, `sagu-eat` join,
-  1.6–1.8 seconds apart for the same userId, so peers watch the user vanish and return.
-  Suppressing the redundant join only helps if the stale-leave race is fixed first.
+## What the client must change
 
-## Implementation shape
+`src/lobby.ts`:
 
-Keep the current registry as the source of truth and diverge only at fanout:
+```ts
+private applyPresence(msg: PresenceMessage): void {
+  const existing = this.users.get(msg.userId)
 
-1. In `publish()`, read the previous body from `presence_live` **before**
-   `updatePresenceRegistry` overwrites it (the heartbeat path already reads it; the join path
-   does not).
-2. Store the enriched full body as today.
-3. Forward a rewrite of it: full payload, `meta` reduced to `{"t": ...}`, or nothing at all when
-   nothing meaningful changed.
-4. Leave `/api/online/presence` untouched, since it reads the registry, not the frame.
+  if (msg.type === 'leave') {
+    /* unchanged */
+  } else if (!existing) {
+    // No base: impossible to trust an elided frame. The snapshot already covered
+    // this user, so drop it rather than insert a partial record.
+    if (!this.isJoining) this.scheduleRepair()
+  } else {
+    const merged = this.mergePresence(existing, msg)
+    if (this.hasMeaningfulChange(existing, merged)) this.notifyListeners()
+    this.users.set(msg.userId, merged)
+  }
+}
 
-Do not move identity out of the frame piecemeal; either the frame keeps full payload with lean
-meta (safe today), or the frame becomes sparse and the client learns to merge (later, once the
-fleet is known).
+/** absent = unchanged, null = cleared; meta merges key by key. */
+private mergePresence(prev: PresenceMessage, msg: PresenceMessage): PresenceMessage {
+  const merged: any = { ...prev }
+  for (const [key, value] of Object.entries(msg)) {
+    if (key === 'messageType' || key === 'userId' || key === 'type') continue
+    if (key === 'meta') { merged.meta = { ...prev.meta, ...value }; continue }
+    if (value === null) delete merged[key]
+    else merged[key] = value
+  }
+  return merged
+}
+```
+
+Details that matter:
+
+- **Joins merge too.** A second `join` from another page/session is a normal frame and the server
+  would have elided its unchanged fields against the same record, so replacing on join is no longer
+  safe.
+- **`setUsers()` keeps replacing.** The snapshot is full, and it is the re-seed after any gap.
+- **A dropped frame needs no revision check**, because the only way to miss one is a disconnect, and
+  every disconnect path (`onReconnect` → `resumeSession`) refetches the snapshot. `scheduleRepair()`
+  is just a coalesced `refreshSnapshot()` for the case where a frame arrives for an unknown user
+  while settled.
+- **`hasMeaningfulChange` runs on the merged record**, so an elided frame that changes something
+  still notifies and a frame that changes nothing does not.
+- **`shouldIgnoreAutoLeave` now measures from the last frame, not the join.** Merging meta keeps
+  `meta.ts` fresh, so `existing.meta.ts` advances on every frame instead of staying at the join
+  time. The grace window (250 ms) then compares the leave against the most recent frame. Frames are
+  rare and every one that is published carries a real change, so this is acceptable — but if it
+  ever bites, keep a `joinedTs` on the client and compare against that.
+- **`hasMeaningfulChange` must treat `{}` and absent as equal** for `options`/`custom`: the lobby
+  publisher sends `"o":{}` and the game publisher omits it, so a naive diff manufactures a change on
+  every handoff. Normalise on both sides.
+
+## Server shape
+
+In `docker/nchan_meta.js`, `publish()` and `presence_heartbeat()`:
+
+1. Read `presence_live` for this user **before** `updatePresenceRegistry` overwrites it (the
+   heartbeat path already does; the join path does not).
+2. Build the enriched full body as today.
+3. Diff it against the stored body: drop equal keys, add `null` for now-absent keys, drop `i`.
+4. Empty diff → store the new body for the TTL and return without publishing.
+5. Otherwise store the full body and forward the elided one.
+
+The registry keeps the full enriched body; only the frame is thinned. `getPresenceFrames()` and the
+dashboard APIs need no change.
+
+```js
+function elidePresence(previous, next) {
+  const out = {};
+  for (const key in next) {
+    const value = next[key];
+    if (key === "meta") {
+      const meta = {};
+      for (const mk in value) if (mk !== "i" && !sameValue(previous.meta && previous.meta[mk], value[mk])) meta[mk] = value[mk];
+      if (!isEmptyObject(meta)) out.meta = meta;
+    } else if (!sameValue(previous[key], value)) out[key] = value;
+  }
+  for (const key in previous) {
+    if (key === "meta" || key === "i") continue;
+    if (!(key in next)) out[key] = null;
+  }
+  return Object.keys(out).length ? out : null;
+}
+```
+
+`messageType`, `type`, `userId` and `userName` stay in `out` unconditionally (the client overwrites
+them with the same values, and `userName` may legitimately change). Keys are whatever the publisher
+used, so the diff is spelling-agnostic; guard the one case where the stored body and the new one use
+different spellings (`messageType` vs `m`) by sending that frame full.
+
+The same routine is generic over flat JSON and belongs outside the presence handler. It must be
+wired up for presence only: table channels retain 3000 messages for 24 h and replay from the oldest,
+so a late joiner would receive an elided frame with no base. A table delta needs the table bootstrap
+to move off the channel buffer first.
+
+## Deployment
+
+One deploy of the server and the client together: after this, the wire is elided, and a client that
+still replaces records renders missing flags, badges and names until the next full frame. An open tab
+on a cached bundle shows the same thing until it reloads, so ship the bundle and the container in the
+same release.
 
 ## Verifying on the usage page
 
-- `p:join` bytes per message in the NCHAN WEBSOCKETS table should drop from ~164–174 to ~97.
-- `p:change` message count against the `/api/presence/heartbeat` call count shows how often a
-  heartbeat really fans out; a two-client ping-pong on one userId shows up here.
-- `p:leave` versus `p:auto_leave` prices the duplicate-leave fix.
-- `presence_sub` / `presence_unsub` are the fanout multiplier. `totals.meta` already exists in
-  `/api/net/history` but is not rendered as a row, and it is one copy, not `× N`, so compare it
-  against `presence.out / subscribers`.
+- `presence.out` per subscriber, before and after, is the only honest end-to-end figure.
+- `presence.out.change` bytes per message should drop from ~245–275 to ~75–90; `presence.out.join`
+  stays full-sized, because a join is the frame that creates a record.
+- `p:change` count against `/api/presence/heartbeat` calls shows how many heartbeats still fan out.
+- `p:leave` versus `p:auto_leave` again prices the duplicate-leave fix below.
+
+## Duplicate leaves
+
+Independent and still worth fixing: every departure emits two leaves. `presence_unsub` deletes the
+registry key and then calls `publish_leave` unconditionally. In the snapshot `user-50b8` and
+`2x21130` each appear twice at ~60 and ~64–75 bytes, and `user-50b8` logs four lines for one
+departure. The client already ignores a leave for an unknown user, so one of each pair is pure
+egress: skip the publish when the key was already gone.
 
 ## Out of scope
 
-- Shortening `meta.t` (base36 or seconds). Saves a few bytes for a spec change.
-- Binary or positional presence encoding.
-- Payload deltas before the client merge and a null-clear convention exist.
+- Eliding frames on table channels (blocked on moving the table bootstrap off the channel buffer).
+- Deep diffs inside `options`, `custom` and `seek`; they are sent whole when they change.
+- Positional or binary encoding.
+- A revision number or base field: unnecessary while presence has no replay and every reconnect
+  re-seeds from the snapshot.
