@@ -70,6 +70,27 @@ export class Lobby {
   }
 
   /**
+   * Builds the outgoing presence frame from the current user state.
+   *
+   * `tableId` and `arenaId` are always carried, with `''` meaning "in no table /
+   * no arena". The server diffs frames against the last one it stored for this
+   * user and drops anything that compares equal, and its `presenceEmpty()`
+   * treats `null`, `undefined` and `false` as the same nothing — so a `null`
+   * clear is silently lost whenever the stored base has no such key (a frame
+   * published by another page of the same user, or one elided against a base
+   * that never had the field). `''` is not empty to that test, so an explicit
+   * clear always differs from both a real id and an absent key and is always
+   * re-emitted, including in the whole-frame fallbacks. Every reader tests
+   * these fields for truthiness, so `''` reads as "available".
+   */
+  private presenceFrame(update: Partial<PresenceMessage> = {}): PresenceMessage {
+    const frame: PresenceMessage = { ...this.currentUser, ...update }
+    if (!frame.tableId) frame.tableId = ''
+    if (!frame.arenaId) frame.arenaId = ''
+    return frame
+  }
+
+  /**
    * Subscribe to incoming chat messages directed at the current user.
    */
   onChat(callback: (message: ChatMessage) => void): void {
@@ -107,7 +128,7 @@ export class Lobby {
       } else {
         // Fallback: Re-broadcast presence state if no external orchestrator is handling it
         this.nchan
-          .publishPresence({ ...this.currentUser })
+          .publishPresence(this.presenceFrame())
           .then(() => this.refreshSnapshot())
           .catch((_e) => {
             console.error('Failed to re-broadcast presence on reconnect:', _e)
@@ -120,7 +141,7 @@ export class Lobby {
     // Broadcast our own presence with retry on failure (e.g. slow cold start)
     for (let attempt = 1; ; attempt++) {
       try {
-        await this.nchan.publishPresence({ ...this.currentUser })
+        await this.nchan.publishPresence(this.presenceFrame())
         break
       } catch (e) {
         const delay = Math.min(Math.pow(2, attempt) * 4000, 30000)
@@ -291,10 +312,7 @@ export class Lobby {
       await this.leave()
       return
     }
-    const presence = {
-      ...this.currentUser,
-      ...update,
-    }
+    const presence = this.presenceFrame(update)
     if (presence.type === 'heartbeat') {
       await this.nchan.publishPresenceHeartbeat(presence)
     } else {
