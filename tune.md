@@ -1,8 +1,11 @@
 # Trimming presence fanout
 
-Status: design, no code changed except making the server-only `Meta` fields optional. Numbers come
-from the 58 second lobby snapshot (7 joins, 6 leave lines) plus `Buffer.byteLength` on
-representative compact frames.
+Status: the server side is implemented behind a build-time switch, `PRESENCE_ELIDE` in
+`docker/Dockerfile` (default `0`, current behaviour; `--build-arg PRESENCE_ELIDE=1` or
+`PRESENCE_ELIDE=1 npm run docker:start` for the elided fanout). The client merge is **not**
+implemented, so mode `1` must not serve a lobby page yet. Numbers come from the 58 second lobby
+snapshot (7 joins, 6 leave lines), `Buffer.byteLength` on representative frames, and frames
+captured out of a container in both modes.
 
 One change, one deploy: the server keeps sending the same frame shape but **omits the fields whose
 values already match the frame it holds**, and the client **updates the record it already has**
@@ -191,6 +194,38 @@ In `docker/nchan_meta.js`, `publish()` and `presence_heartbeat()`:
 The registry keeps the full enriched body; only the frame is thinned. `getPresenceFrames()` and the
 dashboard APIs need no change.
 
+`meta.ts` is never diffed, only the fields after it: it is required on every frame, and the
+client's join-buffer filter compares buffered frames against the snapshot with it. Two publishes
+can land in the same millisecond, so "the timestamp changed" is not a safe test — that bug was
+caught by the unit test for this change.
+
+### The switch
+
+```bash
+npm run docker:start                     # ARG default 0: full frames, exactly as today
+docker build --build-arg PRESENCE_ELIDE=1 -t tailuge/billiards-network:latest docker/
+PRESENCE_ELIDE=1 npm run docker:start     # same, through the script
+```
+
+The Dockerfile rewrites the `const PRESENCE_ELIDE = 0;` line and greps the result, so an invalid
+ARG fails the build instead of silently shipping the default. Nothing else differs between the two
+images, and mode 0 takes no extra work on the request path (`previous` is only read when the switch
+is on). Building `0` again is a complete rollback.
+
+The `Meta` fields this depends on (`ua`, `ip`, `origin`, `method`, `country`) are optional in
+`src/types.ts`; the type was already wrong for table frames, which carry only `ts` and `msgId`.
+
+Verified in a container, same four publishes, one per state:
+
+| mode | frames | sizes |
+| ---- | ------ | ----- |
+| `1` | 3 of 4 (repeat suppressed, `204`) | 121 B full, then 81 B with only `A`, then 76 B with `"A":null` |
+| `0` | 4 of 4 | 122–136 B, every frame full with `meta.i` and no `null` |
+
+In both modes `/api/online/presence` kept serving the complete record (`T`, `meta.c`, `meta.i`,
+`meta.f`), which is the invariant the elision depends on.
+
+
 ```js
 function elidePresence(previous, next) {
   const out = {};
@@ -241,7 +276,14 @@ Independent and still worth fixing: every departure emits two leaves. `presence_
 registry key and then calls `publish_leave` unconditionally. In the snapshot `user-50b8` and
 `2x21130` each appear twice at ~60 and ~64–75 bytes, and `user-50b8` logs four lines for one
 departure. The client already ignores a leave for an unknown user, so one of each pair is pure
-egress: skip the publish when the key was already gone.
+egress.
+
+Implemented in `docker/nchan_meta.js`: both leave paths (`publish()` for the page's own leave and
+`publish_leave()` for the auto-leave) call `leaveAlreadyPublished()`, which remembers the last leave
+per user (an `l:` key with a 5 s TTL) instead of inferring it from the registry. The second frame is
+dropped whichever side sends it first, and a leave whose registry entry expired is still published.
+A join clears the marker, so a real second departure is never mistaken for a duplicate.
+`presenceCount()` counts only `u:` keys, so the markers do not inflate the online count.
 
 ## Out of scope
 

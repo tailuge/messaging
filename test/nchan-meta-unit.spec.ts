@@ -7,12 +7,14 @@ import path from 'path'
 // None of the classification helpers touch either, so the module body can be
 // evaluated over stubs and its pure functions exercised directly. The fs-backed
 // log reader gets Node's `fs` when a test supplies it.
-function loadNchanMeta(fsImpl: any = null, redisImpl: any = null): any {
+function loadNchanMeta(fsImpl: any = null, redisImpl: any = null, elide = false): any {
   const file = path.resolve(process.cwd(), 'docker/nchan_meta.js')
   const source = fs
     .readFileSync(file, 'utf-8')
     .replace(/^import .*;$/gm, '')
     .replace(/export default \{[\s\S]*?\};/, '')
+    // The ARG PRESENCE_ELIDE switch the Dockerfile rewrites at image build time.
+    .replace(/^const PRESENCE_ELIDE = \d+;$/m, `const PRESENCE_ELIDE = ${elide ? 1 : 0};`)
   expect(source).not.toContain('export default')
   // The msg_ids zone from docker/nginx.conf: a number-typed shared dict holding a
   // single counter that starts at 0. njs returns init + delta for an absent key,
@@ -44,7 +46,7 @@ function loadNchanMeta(fsImpl: any = null, redisImpl: any = null): any {
     'require',
     'upstash',
     `${source}
-     return { parseUA, reduceUA, cacheSafeUA, classifyForCache, formatCacheValue, geoForRequest, summariseCpuThrottling, publish, presence_sub, presence_unsub, table_sub, table_unsub, presence_heartbeat, net_history_api, getOnlineUsers, recordPresenceCount, isPresenceHeartbeat, readLogTail, aggregateReferrers, LOG_TAIL_LINES, LOG_TAIL_BYTES, LOG_TAIL_NOISE, ngx };`,
+     return { parseUA, reduceUA, cacheSafeUA, classifyForCache, formatCacheValue, geoForRequest, summariseCpuThrottling, publish, presence_sub, presence_unsub, table_sub, table_unsub, presence_heartbeat, presence_history_api, net_history_api, getOnlineUsers, recordPresenceCount, isPresenceHeartbeat, readLogTail, aggregateReferrers, elidePresence, presencePreviousBody, LOG_TAIL_LINES, LOG_TAIL_BYTES, LOG_TAIL_NOISE, ngx };`,
   )(ngx, requireStub, upstash)
 }
 
@@ -1028,5 +1030,297 @@ describe('nchan net_stats breakdown and reconciliation', () => {
     expect(history.tx_bytes).toBe(10000)
     expect(history.accounted_bytes).toBe(history.totals['presence.out'])
     expect(history.unaccounted_bytes).toBe(10000 - history.accounted_bytes)
+  })
+})
+
+// The build-time switch in docker/Dockerfile (ARG PRESENCE_ELIDE) is exercised
+// through the real publish handlers: off must behave exactly as before, on must
+// publish only what changed since the frame stored for that user (tune.md).
+describe('nchan_meta presence fanout elision', () => {
+  function makeDict(initial: Record<string, string> = {}) {
+    const store = new Map<string, string>(Object.entries(initial))
+    return {
+      get: (k: string) => store.get(k),
+      set: (k: string, v: string) => store.set(k, v),
+      delete: (k: string) => store.delete(k),
+      keys: () => Array.from(store.keys()),
+    }
+  }
+
+  function setup(elide: boolean) {
+    const meta = loadNchanMeta(null, null, elide)
+    // Separate dicts: presence_live.keys() is the online count and must not see
+    // the history buckets sharing a zone in production.
+    meta.ngx.shared.presence_live = makeDict()
+    meta.ngx.shared.presence_history = makeDict()
+    meta.ngx.shared.challenges_live = makeDict()
+    meta.ngx.shared.net_stats = makeDict()
+    meta.ngx.shared.system_stats = { get: () => '0', set: () => {} }
+    meta.ngx.shared.ip_cache = { get: () => undefined, set: () => {} }
+    meta.ngx.fetch = async () => ({ text: async () => JSON.stringify({ country: 'GB', city: 'Blackwood' }) })
+
+    const published: string[] = []
+    const request = async (payload: unknown) => {
+      const r: any = {
+        uri: '/publish/presence/lobby',
+        method: 'POST',
+        remoteAddress: '203.0.113.5',
+        requestText: JSON.stringify(payload),
+        headersIn: {
+          origin: 'https://example.com',
+          'user-agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36',
+        },
+        status: 0,
+        subrequest: async (_path: string, opts: { body: string }) => {
+          published.push(opts.body)
+          return { status: 200, responseText: '' }
+        },
+        return: (status: number) => {
+          r.status = status
+        },
+      }
+      await meta.publish(r)
+      return { status: r.status, frame: published.length ? JSON.parse(published[published.length - 1]) : null }
+    }
+    return { meta, request, published }
+  }
+
+  const alice = { m: 'p', t: 'j', u: 'user-1', n: 'Alice' }
+
+  test('off: every frame is the full enriched message, as before', async () => {
+    const { request } = setup(false)
+    const first = await request(alice)
+    const second = await request({ ...alice, T: 'tbl-1' })
+
+    expect(first.frame).toMatchObject({ m: 'p', t: 'j', u: 'user-1', n: 'Alice' })
+    expect(second.frame.meta).toMatchObject({ u: 'Win Chr', c: 'GB', y: 'Blackwood' })
+    expect(typeof second.frame.meta.i).toBe('string')
+    expect(second.frame.T).toBe('tbl-1')
+  })
+
+  test('on: the first frame for a user is still full', async () => {
+    const { request } = setup(true)
+    const { frame } = await request(alice)
+
+    expect(frame.meta).toMatchObject({ c: 'GB', y: 'Blackwood' })
+    expect(typeof frame.meta.i).toBe('string')
+  })
+
+  test('on: a later frame carries the required fields and only what changed', async () => {
+    const { request } = setup(true)
+    await request(alice)
+    // A heartbeat on this channel is the legacy suppression path, so a repeat
+    // join is the realistic frame that carries a change here.
+    const { frame } = await request({ ...alice, T: 'tbl-1' })
+
+    expect(frame).toEqual({ m: 'p', t: 'j', u: 'user-1', n: 'Alice', T: 'tbl-1', meta: { t: expect.any(Number) } })
+  })
+
+  test('on: a cleared field is sent as null so the record drops it', async () => {
+    const { request } = setup(true)
+    await request({ ...alice, T: 'tbl-1' })
+    const { frame } = await request(alice)
+
+    expect(frame.T).toBeNull()
+    expect(frame.meta).toEqual({ t: expect.any(Number) })
+  })
+
+  test('on: an unchanged frame is not published at all', async () => {
+    const { request, published } = setup(true)
+    await request(alice)
+    const before = published.length
+    const { status } = await request(alice)
+
+    expect(status).toBe(204)
+    expect(published).toHaveLength(before)
+  })
+
+  test('on: an empty options object and an absent one are the same state', async () => {
+    const { request } = setup(true)
+    await request({ ...alice, o: {} })
+    const { status } = await request(alice)
+
+    expect(status).toBe(204)
+  })
+
+  test('on: a canonical publisher is never diffed against a compact frame', async () => {
+    const { request } = setup(true)
+    await request(alice)
+    const { frame } = await request({
+      messageType: 'presence',
+      type: 'join',
+      userId: 'user-1',
+      userName: 'Alice',
+      tableId: 'tbl-2',
+    })
+
+    expect(frame.tableId).toBe('tbl-2')
+    expect(frame.messageType).toBe('presence')
+    // No compact key is nulled out by the spelling change.
+    expect(frame.T).toBeUndefined()
+  })
+
+  test('on: the HTTP heartbeat publishes the same elided shape', async () => {
+    const { meta, request } = setup(true)
+    await request(alice)
+    const published: string[] = []
+    const beat = async (payload: unknown) => {
+      const r: any = {
+        uri: '/api/presence/heartbeat',
+        method: 'POST',
+        remoteAddress: '203.0.113.5',
+        requestText: JSON.stringify(payload),
+        headersIn: {
+          origin: 'https://example.com',
+          'user-agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36',
+        },
+        headersOut: {},
+        subrequest: async (_path: string, opts: { body: string }) => {
+          published.push(opts.body)
+          return { status: 200, responseText: '' }
+        },
+        return: () => {},
+      }
+      await meta.presence_heartbeat(r)
+    }
+
+    await beat({ m: 'p', t: 'h', u: 'user-1', n: 'Alice', A: 'arena-1' })
+    await beat({ m: 'p', t: 'h', u: 'user-1', n: 'Alice', A: 'arena-1' })
+
+    expect(published).toHaveLength(1)
+    expect(JSON.parse(published[0])).toMatchObject({ u: 'user-1', A: 'arena-1' })
+    expect(JSON.parse(published[0]).meta).toEqual({ t: expect.any(Number) })
+  })
+})
+
+// A departure is published by both the page (its own leave) and the server (the
+// auto-leave on socket close). Only the first of the two is forwarded, and a
+// leave is never dropped because the registry entry happened to be gone.
+describe('nchan_meta duplicate leave suppression', () => {
+  function makeDict(initial: Record<string, string> = {}) {
+    const store = new Map<string, string>(Object.entries(initial))
+    return {
+      store,
+      get: (k: string) => store.get(k),
+      set: (k: string, v: string) => {
+        store.set(k, String(v))
+      },
+      delete: (k: string) => store.delete(k),
+      keys: () => Array.from(store.keys()),
+    }
+  }
+
+  function setup() {
+    const meta = loadNchanMeta()
+    meta.ngx.shared.presence_live = makeDict()
+    meta.ngx.shared.presence_history = makeDict()
+    meta.ngx.shared.challenges_live = makeDict()
+    meta.ngx.shared.net_stats = makeDict()
+    meta.ngx.shared.system_stats = makeDict()
+    meta.ngx.shared.ip_cache = makeDict()
+    meta.ngx.fetch = async () => ({ text: async () => JSON.stringify({ country: 'GB', city: 'Blackwood' }) })
+
+    const published: string[] = []
+    const handler = async (run: (r: any) => unknown, uri: string, body = '', headers = {}) => {
+      const r: any = {
+        uri,
+        method: body ? 'POST' : 'GET',
+        remoteAddress: '203.0.113.5',
+        requestText: body,
+        headersIn: { origin: 'https://example.com', 'user-agent': 'test', ...headers },
+        headersOut: {},
+        args: {},
+        status: 0,
+        responseBody: '',
+        subrequest: async (_path: string, opts: { body: string }) => {
+          published.push(opts.body)
+          return { status: 200, responseText: '' }
+        },
+        return: (status: number, text = '') => {
+          r.status = status
+          r.responseBody = text
+        },
+        log: () => {},
+        error: () => {},
+      }
+      await run(r)
+      return r.status
+    }
+
+    return {
+      meta,
+      published,
+      request: (payload: unknown) => handler(meta.publish, '/publish/presence/lobby', JSON.stringify(payload)),
+      unsubscribe: (userId: string) =>
+        handler(meta.presence_unsub, '/unsub/presence', '', { 'X-User-Id': userId }),
+    }
+  }
+
+  const alice = { m: 'p', t: 'j', u: 'user-1', n: 'Alice' }
+  const aliceLeave = { m: 'p', t: 'l', u: 'user-1' }
+
+  test('the auto-leave is dropped when the page leave went first', async () => {
+    const { request, unsubscribe, published } = setup()
+    await request(alice)
+    await request(aliceLeave)
+    const after = published.length
+
+    await unsubscribe('user-1')
+
+    expect(published).toHaveLength(after)
+  })
+
+  test('the page leave is dropped when the socket closed first', async () => {
+    const { request, unsubscribe, published } = setup()
+    await request(alice)
+    await unsubscribe('user-1')
+    const after = published.length
+
+    const status = await request(aliceLeave)
+
+    expect(status).toBe(204)
+    expect(published).toHaveLength(after)
+  })
+
+  test('a leave is published when the registry never held the user', async () => {
+    // A socket that subscribed without (or before) its join, like the autoleave
+    // probe in docker/testnchan.sh.
+    const { unsubscribe, published } = setup()
+
+    await unsubscribe('autoprobe')
+
+    expect(published).toHaveLength(1)
+    expect(JSON.parse(published[0])).toMatchObject({ m: 'p', t: 'l', u: 'autoprobe' })
+  })
+
+  test('a rejoin clears the marker so the next departure is published', async () => {
+    const { request, published } = setup()
+    await request(alice)
+    await request(aliceLeave)
+    await request(alice)
+    const after = published.length
+
+    await request(aliceLeave)
+
+    expect(published).toHaveLength(after + 1)
+  })
+
+  test('leave markers do not inflate the online count', async () => {
+    const { meta } = setup()
+    const live = meta.ngx.shared.presence_live
+    live.set('u:user-1', JSON.stringify({ f: Date.now(), b: '{}' }))
+    live.set('l:gone', String(Date.now()))
+
+    meta.recordPresenceCount()
+    expect(meta.ngx.shared.presence_history.get('last')).toBe('1')
+
+    const r: any = { uri: '/api/presence/history', headersIn: {}, headersOut: {} }
+    r.return = (_status: number, text = '') => {
+      r.responseBody = text
+    }
+    meta.presence_history_api(r)
+    expect(JSON.parse(r.responseBody).current).toBe(1)
   })
 })

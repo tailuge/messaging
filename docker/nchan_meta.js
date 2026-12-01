@@ -321,6 +321,28 @@ function injectMetaString(rawText, meta) {
 // delivery latency: a frame older than this is dropped from snapshots.
 const PRESENCE_TTL_MS = 130 * 1000;
 const PRESENCE_KEY_PREFIX = "u:";
+// A departure reaches the server twice: the page's own leave through publish()
+// and the auto-leave when its socket closes (presence_unsub). The second one is
+// dropped by remembering the leave rather than inferring it from the registry —
+// a hidden tab's entry expires 130 s after its last heartbeat, and that leave
+// must still go out. Joining again clears the marker, so a later departure is
+// published. Same dict as the registry; the 5 s TTL bounds the extra keys.
+const LEAVE_SEEN_PREFIX = "l:";
+const LEAVE_DEDUPE_MS = 5 * 1000;
+
+// Build-time switch for the elided presence fanout (tune.md). 0 publishes the
+// full enriched frame exactly as before; 1 publishes only the fields that differ
+// from the frame stored for that user. docker/Dockerfile rewrites this line from
+// ARG PRESENCE_ELIDE and fails the build if the substitution did not take, so the
+// image always ships one of the two modes above.
+const PRESENCE_ELIDE = 0;
+
+// Required fields, per key spelling: always forwarded, never diffed. `n` is here
+// because the lobby sorts on userName, so a record can never go without one.
+const PRESENCE_REQUIRED = {
+  compact: ["m", "t", "u", "n"],
+  canonical: ["messageType", "type", "userId", "userName"],
+};
 const HISTORY_KEY_PREFIX = "s:";
 const HISTORY_LAST_KEY = "last";
 const HISTORY_BUCKET_MS = 60 * 1000;
@@ -337,6 +359,19 @@ function presenceUserId(payload) {
 function isPresenceHeartbeat(payload) {
   const type = payload && (payload.type || payload.t);
   return type === "heartbeat" || type === "h";
+}
+
+// True when a leave for this user was already published inside the window;
+// otherwise records this one and returns false. Every leave path calls it, so
+// the pair collapses whichever of the two arrives first.
+function leaveAlreadyPublished(userId) {
+  if (!userId) return false;
+  const dict = ngx.shared.presence_live;
+  const key = LEAVE_SEEN_PREFIX + userId;
+  const last = parseInt(dict.get(key), 10) || 0;
+  if (last && Date.now() - last < LEAVE_DEDUPE_MS) return true;
+  dict.set(key, String(Date.now()), LEAVE_DEDUPE_MS);
+  return false;
 }
 
 // Dashboard-only first-join tracking. The dict value is a wrapper
@@ -363,6 +398,94 @@ function presenceStoredFirstSeen(raw) {
   } catch (e) { return null; }
 }
 
+// The full frame stored for a user, or null. Entries are {f:firstSeen,b:body},
+// with legacy plain bodies still decodable. Read before updatePresenceRegistry
+// overwrites the entry: it is the base for the elided fanout.
+function presencePreviousBody(userId) {
+  if (!userId) return null;
+  const raw = ngx.shared.presence_live.get(PRESENCE_KEY_PREFIX + userId);
+  if (!raw) return null;
+  try {
+    const stored = JSON.parse(raw);
+    const body = stored && typeof stored.b === "string" ? stored.b : raw;
+    const parsed = JSON.parse(body);
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch (e) { return null; }
+}
+
+// Compact (P1) and canonical publishers both exist, and a frame elided against
+// one spelling while using the other would null every key it "dropped". A
+// mismatch is sent whole instead, which is always correct and only costs bytes.
+function presenceSpelling(frame) {
+  if (!frame) return null;
+  if (frame.m !== undefined) return "compact";
+  if (frame.messageType !== undefined) return "canonical";
+  return null;
+}
+
+// Presence has no meaningful empty state: absent, null, {} and false all mean
+// "nothing set". The real case is {} versus absent: the lobby publisher sends
+// "o":{} where the game publisher omits it, so a naive diff sees a change on
+// every handoff.
+function presenceEmpty(value) {
+  if (value === undefined || value === null || value === false) return true;
+  if (typeof value !== "object") return false;
+  for (const key in value) return false;
+  return true;
+}
+
+function sameFrameValue(a, b) {
+  if (presenceEmpty(a) && presenceEmpty(b)) return true;
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+// Diff a full presence frame against the one stored for that user. Absent means
+// "unchanged"; a stored key missing from the new frame becomes null, which the
+// client applies as a delete. meta.i is dropped outright: it is new on every
+// publish so it never matches, and nothing on the presence path reads it.
+// Returns null when nothing but the timestamp changed, i.e. no frame is due.
+function elidePresence(previous, next) {
+  const spelling = presenceSpelling(next);
+  if (!spelling || presenceSpelling(previous) !== spelling) return next;
+  const required = PRESENCE_REQUIRED[spelling];
+  const out = {};
+  for (let i = 0; i < required.length; i++) {
+    const key = required[i];
+    if (next[key] !== undefined) out[key] = next[key];
+  }
+  for (const key in next) {
+    if (key === "meta" || required.indexOf(key) !== -1) continue;
+    if (!sameFrameValue(previous[key], next[key])) out[key] = next[key];
+  }
+  const previousMeta = previous.meta || {};
+  const nextMeta = next.meta || {};
+  // The timestamp is never diffed: it is required on every frame, and the client's
+  // join-buffer filter compares buffered frames against the snapshot with it. Two
+  // publishes can land in the same millisecond, so "changed" is not a safe test.
+  const tsKey = spelling === "compact" ? "t" : "ts";
+  const meta = {};
+  let changed = false;
+  for (const metaKey in nextMeta) {
+    if (metaKey === "i") continue;
+    if (metaKey === tsKey) {
+      meta[metaKey] = nextMeta[metaKey];
+    } else if (!sameFrameValue(previousMeta[metaKey], nextMeta[metaKey])) {
+      meta[metaKey] = nextMeta[metaKey];
+      changed = true;
+    }
+  }
+  if (Object.keys(meta).length > 0) out.meta = meta;
+  for (const key in previous) {
+    if (key === "meta" || required.indexOf(key) !== -1) continue;
+    if (next[key] === undefined && !presenceEmpty(previous[key])) out[key] = null;
+  }
+  if (changed) return out;
+  for (const key in out) {
+    if (required.indexOf(key) === -1 && key !== "meta") return out;
+  }
+  return null;
+}
+
 // Called after the enriched body is built and before it is forwarded. Must never
 // affect the publish: the caller wraps it in try/catch and the request continues
 // unchanged whichever way this goes.
@@ -386,6 +509,9 @@ function updatePresenceRegistry(r, reqText, body) {
       firstSeen = ts === null ? Date.now() : ts;
     }
     dict.set(key, JSON.stringify({ f: firstSeen, b: body }), PRESENCE_TTL_MS);
+    // Present again: a later departure is a new one, not the repeat of the
+    // leave that preceded this join.
+    dict.delete(LEAVE_SEEN_PREFIX + userId);
   }
   return recordPresenceCount();
 }
@@ -472,6 +598,17 @@ function trackDailyPeak(count) {
     });
 }
 
+// The online count is the number of registered users, so the leave markers
+// sharing this zone are skipped.
+function presenceCount() {
+  const keys = ngx.shared.presence_live.keys() || [];
+  let count = 0;
+  for (let i = 0; i < keys.length; i++) {
+    if (keys[i].indexOf(PRESENCE_KEY_PREFIX) === 0) count++;
+  }
+  return count;
+}
+
 // Users-online history for usage.html. The count is derived from the registry
 // on every presence publish (a running counter cannot stay accurate: a frame's
 // 130 s TTL expires without a hook), but a sample is stored only when the count
@@ -484,7 +621,7 @@ function trackDailyPeak(count) {
 // bucket the highest count wins, so a brief peak is not hidden by whatever
 // value the minute happens to end on.
 function recordPresenceCount() {
-  const count = String(ngx.shared.presence_live.keys().length);
+  const count = String(presenceCount());
   // Before the unchanged-count return: the daily write is due at a time, not on
   // a change, so a steady lobby still records its peak.
   const peakWrite = trackDailyPeak(parseInt(count, 10));
@@ -795,6 +932,16 @@ async function publish(r) {
     }
   }
   const body = injectMetaString(reqText, meta);
+  // Legacy (canonical) and compact (P1) key forms are both counted.
+  // Compact P2a values ("m":"p", "t":"l") and canonical words are both counted.
+  const isLegacyHeartbeat = isPresence && incoming && (incoming.t === "h" || incoming.type === "heartbeat");
+  // Base for the elided fanout: read the frame stored for this user before the
+  // registry below overwrites it (tune.md). Null on the first frame of a session,
+  // and never read when the switch is off.
+  const previous =
+    PRESENCE_ELIDE && isPresence && !isPresenceLeave && !isLegacyHeartbeat && incoming
+      ? presencePreviousBody(presenceUserId(incoming))
+      : null;
   try {
     await updatePresenceRegistry(r, reqText, body);
     updateChallengeRegistry(r, body);
@@ -802,9 +949,6 @@ async function publish(r) {
     ngx.log(ngx.WARN, `presence registry error: ${e && e.message ? e.message : e}`);
   }
   incrementStat("publish_requests_total");
-  // Legacy (canonical) and compact (P1) key forms are both counted.
-  // Compact P2a values ("m":"p", "t":"l") and canonical words are both counted.
-  const isLegacyHeartbeat = isPresence && incoming && (incoming.t === "h" || incoming.type === "heartbeat");
   if (isLegacyHeartbeat) {
     // Keep old clients' liveness in the registry without fanning every heartbeat
     // out to subscribers. New clients use /api/presence/heartbeat directly.
@@ -819,12 +963,39 @@ async function publish(r) {
       incrementStat("presence_leave_total");
     }
   }
+  // The departure's other half — the auto-leave on socket close, or this page
+  // leave — already published a frame inside the window. Peers ignore a leave
+  // for an unknown user, so forwarding this one is pure fanout egress.
+  if (isPresenceLeave && leaveAlreadyPublished(presenceUserId(incoming))) {
+    noteNetMetric("presence.in", inBytes);
+    noteNetMetric("presence.msg.dup_leave", 1);
+    r.return(204, "");
+    return;
+  }
+  // The frame that actually leaves: the full enriched body, or only the fields
+  // that changed for this user. A frame carrying nothing but the timestamp is
+  // dropped — the registry write above already refreshed liveness, and peers
+  // already hold every field.
+  let frameBody = body;
+  if (PRESENCE_ELIDE && isPresence && !isPresenceLeave) {
+    let next = null;
+    try { next = JSON.parse(body); } catch (e) { next = null; }
+    // An unparseable body is forwarded whole rather than risked as a patch.
+    const elided = next === null ? body : elidePresence(previous, next);
+    if (elided === null) {
+      noteNetMetric("presence.in", inBytes);
+      noteNetMetric("presence.msg.unchanged", 1);
+      r.return(204, "");
+      return;
+    }
+    frameBody = typeof elided === "string" ? elided : JSON.stringify(elided);
+  }
   // Counted only where the frame is actually forwarded: a suppressed legacy
   // heartbeat above returns before this, so it adds no channel egress (see
   // simplified.md). Counting before that check inflated presence.out.
   const subtype = family === "presence" ? presenceSubtype(incoming, isPresence) : null;
-  notePublishBytes(family, inBytes, body.length, channelSubscribers(channel), body.length - inBytes, subtype);
-  const res = await r.subrequest("/internal" + r.uri, { method: r.method, body: body });
+  notePublishBytes(family, inBytes, frameBody.length, channelSubscribers(channel), frameBody.length - inBytes, subtype);
+  const res = await r.subrequest("/internal" + r.uri, { method: r.method, body: frameBody });
   // Publishers never read the body (NchanClient.publish checks response.ok
   // only), so return the status alone instead of echoing the enriched message
   // back — that echo was ~4-5 MB/day of dead response body (payload.md §7.7).
@@ -954,6 +1125,8 @@ async function table_unsub(r) {
 }
 
 async function publish_leave(r, userId) {
+  // The page's own leave may already have gone out through publish().
+  if (leaveAlreadyPublished(userId)) return;
   await publish_auto_leave(r, "/internal/publish/presence/lobby", { m: "p", t: "l", u: userId }, { t: Date.now(), o: "internal" });
 }
 
@@ -1571,7 +1744,7 @@ function presence_history_api(r) {
     if (!isNaN(count) && !isNaN(ts)) samples.push([ts, count]);
   }
   samples.sort((a, b) => a[0] - b[0]);
-  const payload = JSON.stringify({ ts: Date.now(), current: ngx.shared.presence_live.keys().length, samples: samples });
+  const payload = JSON.stringify({ ts: Date.now(), current: presenceCount(), samples: samples });
   noteApiOut(r, payload);
   r.headersOut["Content-Type"] = "application/json";
   r.headersOut["Cache-Control"] = "no-store";
@@ -1759,9 +1932,20 @@ async function presence_heartbeat(r) {
     const body = injectMetaString(r.requestText, await buildMeta(r));
     await updatePresenceRegistry({ uri: "/publish/presence/lobby" }, r.requestText, body);
     const next = JSON.parse(body);
-    if (!previous || presenceMeaningfullyChanged(previous, next)) {
-      notePublishBytes("presence", r.requestText.length, body.length, channelSubscribers("presence/lobby"), body.length - r.requestText.length, "change");
-      await r.subrequest("/internal/publish/presence/lobby", { method: "POST", body: body });
+    // With the switch on, the same diff that suppresses unchanged heartbeats
+    // also trims the ones that do change. With it off, the full frame goes out
+    // whenever a meaningful field moved, exactly as before.
+    const outgoing = PRESENCE_ELIDE
+      ? elidePresence(previous, next)
+      : !previous || presenceMeaningfullyChanged(previous, next)
+        ? next
+        : null;
+    if (outgoing === null) {
+      noteNetMetric("presence.msg.unchanged", 1);
+    } else {
+      const frame = JSON.stringify(outgoing);
+      notePublishBytes("presence", r.requestText.length, frame.length, channelSubscribers("presence/lobby"), frame.length - r.requestText.length, "change");
+      await r.subrequest("/internal/publish/presence/lobby", { method: "POST", body: frame });
     }
   } catch (e) {
     ngx.log(ngx.WARN, `presence heartbeat registry error: ${e && e.message ? e.message : e}`);
