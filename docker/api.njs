@@ -630,9 +630,10 @@ async function arenaWinnersGet(r) {
 async function arenaList(r) {
     // Tidy before listing so an arena the client is about to see as ended is
     // archived and its winner written to arena:winners in the same round trip
-    // that triggers the seed of the next tournament. Client-driven, matching
-    // the poll cadence of active-arenas (30s) with no server timers.
-    // The tidy hands back the entries it read, so the hot 30s poll costs one
+    // that triggers the seed of the next tournament. Client-driven: it runs on
+    // each <active-arenas> load (page mount, or after an arena is created),
+    // with no server timers.
+    // The tidy hands back the entries it read, so a listing costs one
     // HGETALL instead of two; only a failed tidy falls back to reading again.
     let entries = await tidyFinishedArenas();
     if (!entries) entries = parseHashEntries(await kvArena.redis("HGETALL", K_ACTIVE));

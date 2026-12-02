@@ -226,8 +226,6 @@ async function geoForRequest(r) {
   const obfuscatedIp = obfuscateIp(ip);
   const cache = ngx.shared.ip_cache;
   const origin = reduceOrigin(r.headersIn.origin || "");
-  const ua = r.headersIn["user-agent"] || "";
-  const parsedUA = parseUA(ua);
   const cached = cache.get(obfuscatedIp);
 
   if (cached) {
@@ -242,9 +240,27 @@ async function geoForRequest(r) {
       originsArr.push(obfuscatedOrigin);
       origins = originsArr.join(",");
     }
-    cache.set(obfuscatedIp, formatCacheValue(country, city, count + 1, origins, parsedUA, ua), IP_CACHE_TTL_MS);
+    // The os|browser classification is stored per IP, not per request, so a hit
+    // reuses it instead of paying parseUA()'s ~15 regexes on every join and
+    // heartbeat. Only an entry written before those fields existed reclassifies.
+    let osField = parts[4];
+    let browserField = parts[5];
+    if (osField === undefined || browserField === undefined) {
+      const ua = r.headersIn["user-agent"] || "";
+      const classified = classifyForCache(parseUA(ua), ua);
+      osField = classified.os;
+      browserField = classified.browser;
+    }
+    cache.set(
+      obfuscatedIp,
+      `${country}|${city}|${count + 1}|${origins}|${osField}|${browserField}`,
+      IP_CACHE_TTL_MS,
+    );
     return { country: country, city: city };
   }
+
+  const ua = r.headersIn["user-agent"] || "";
+  const parsedUA = parseUA(ua);
 
   let country = "XX";
   let city = "";
@@ -343,6 +359,14 @@ const PRESENCE_ELIDE = 1;
 const PRESENCE_REQUIRED = {
   compact: ["m", "t", "u", "n"],
   canonical: ["messageType", "type", "userId", "userName"],
+};
+
+// Required keys that are envelope, not data: `m`/`u` never change within a
+// session and `t` flips between join and heartbeat, so they are forwarded on
+// every frame without counting as a change.
+const PRESENCE_ENVELOPE = {
+  compact: ["m", "t", "u"],
+  canonical: ["messageType", "type", "userId"],
 };
 const HISTORY_KEY_PREFIX = "s:";
 const HISTORY_LAST_KEY = "last";
@@ -470,10 +494,18 @@ function elidePresence(previous, next) {
   const spelling = presenceSpelling(next);
   if (!spelling || presenceSpelling(previous) !== spelling) return next;
   const required = PRESENCE_REQUIRED[spelling];
+  const envelope = PRESENCE_ENVELOPE[spelling];
   const out = {};
+  // A required key is forwarded even when unchanged, but a difference in one is
+  // still a real change. `n` (userName) is the case that matters: it rides on
+  // every frame so a merge can never lose it, so without this test a rename on
+  // its own leaves nothing due and the new name is never published.
+  let changed = false;
   for (let i = 0; i < required.length; i++) {
     const key = required[i];
-    if (next[key] !== undefined) out[key] = next[key];
+    if (next[key] === undefined) continue;
+    out[key] = next[key];
+    if (envelope.indexOf(key) === -1 && !sameFrameValue(previous[key], next[key])) changed = true;
   }
   for (const key in next) {
     if (key === "meta" || required.indexOf(key) !== -1) continue;
@@ -486,7 +518,6 @@ function elidePresence(previous, next) {
   // publishes can land in the same millisecond, so "changed" is not a safe test.
   const tsKey = spelling === "compact" ? "t" : "ts";
   const meta = {};
-  let changed = false;
   for (const metaKey in nextMeta) {
     if (metaKey === "i") continue;
     if (metaKey === tsKey) {

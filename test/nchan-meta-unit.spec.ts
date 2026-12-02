@@ -1401,6 +1401,13 @@ describe('nchan_meta presence fanout elision', () => {
     expect(published).toHaveLength(1)
     expect(JSON.parse(published[0])).toMatchObject({ u: 'user-1', A: 'arena-1' })
     expect(JSON.parse(published[0]).meta).toEqual({ t: expect.any(Number) })
+
+    // A rename is a real change even though `n` is a required field carried by
+    // every frame: the diff must not mistake "only a required field differs" for
+    // "nothing to send".
+    await beat({ m: 'p', t: 'h', u: 'user-1', n: 'Alice Updated', A: 'arena-1' })
+    expect(published).toHaveLength(2)
+    expect(JSON.parse(published[1]).n).toBe('Alice Updated')
   })
 })
 
