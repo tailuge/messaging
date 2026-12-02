@@ -4,7 +4,7 @@
 // Usage (all args optional, env vars as fallback, defaults in brackets):
 //   node scripts/screenshot.mjs [url] [out] [device] [selector]
 //   URL=https://example.com OUT=screenshots/example.png DEVICE='iPhone 15' SELECTOR=#app node scripts/screenshot.mjs
-import { webkit, devices } from 'playwright';
+import { webkit, devices } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

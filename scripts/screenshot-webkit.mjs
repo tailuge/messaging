@@ -1,7 +1,7 @@
 // Take an iPhone-style screenshot using Playwright's WebKit browser.
 // Requires WebKit:  npx playwright install --with-deps webkit
 // Assumes the lobby is already served (npm run build:all) at http://localhost/lobby.html
-import { webkit, devices } from 'playwright';
+import { webkit, devices } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

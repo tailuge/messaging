@@ -374,11 +374,33 @@ function leaveAlreadyPublished(userId) {
   return false;
 }
 
-// Dashboard-only first-join tracking. The dict value is a wrapper
-// {f:<firstSeen ms>,b:<enriched body>} so heartbeats refresh the frame and its
-// 130 s TTL without resetting the join time. Leaves delete the key, so the next
-// join starts a new clock; TTL expiry does the same implicitly. The published
-// channel body is untouched — only the snapshot reader unwraps this.
+// Dashboard-only first-join tracking. The dict value is "<firstSeen ms>|<body>"
+// (legacy "{f:<firstSeen ms>,b:<enriched body>}" and plain bodies still decode)
+// so heartbeats refresh the frame and its 130 s TTL without resetting the join
+// time or escaping/double-parsing the JSON body. Leaves delete the key, so the
+// next join starts a new clock; TTL expiry does the same implicitly. The
+// published channel body is untouched — only the snapshot reader unwraps this.
+function decodePresenceEntry(raw) {
+  if (!raw || typeof raw !== "string") return null;
+  const pipeIdx = raw.indexOf("|");
+  if (pipeIdx > 0 && raw.charCodeAt(0) >= 48 && raw.charCodeAt(0) <= 57) {
+    const firstSeen = parseInt(raw.substring(0, pipeIdx), 10);
+    const body = raw.substring(pipeIdx + 1);
+    if (!isNaN(firstSeen) && body.length > 0) {
+      return { firstSeen: firstSeen, body: body, parsed: null };
+    }
+  }
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed.f === "number" && typeof parsed.b === "string") {
+      return { firstSeen: parsed.f, body: parsed.b, parsed: null };
+    }
+    const meta = (parsed && parsed.meta) || {};
+    const ts = typeof meta.t === "number" ? meta.t : meta.ts;
+    return { firstSeen: typeof ts === "number" ? ts : null, body: raw, parsed: parsed };
+  } catch (e) { return null; }
+}
+
 function presenceBodyTs(body) {
   try {
     const frame = JSON.parse(body);
@@ -389,28 +411,25 @@ function presenceBodyTs(body) {
 }
 
 function presenceStoredFirstSeen(raw) {
+  const entry = decodePresenceEntry(raw);
+  return entry ? entry.firstSeen : null;
+}
+
+// The full frame stored for a user, or null. Read before updatePresenceRegistry
+// overwrites the entry: it is the base for the elided fanout.
+function parsePresenceEntryFrame(entry) {
+  if (!entry) return null;
+  if (entry.parsed && typeof entry.parsed === "object") return entry.parsed;
   try {
-    const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed.f === "number" && typeof parsed.b === "string") return parsed.f;
-    const meta = (parsed && parsed.meta) || {};
-    const ts = typeof meta.t === "number" ? meta.t : meta.ts;
-    return typeof ts === "number" ? ts : null;
+    const parsed = JSON.parse(entry.body);
+    return parsed && typeof parsed === "object" ? parsed : null;
   } catch (e) { return null; }
 }
 
-// The full frame stored for a user, or null. Entries are {f:firstSeen,b:body},
-// with legacy plain bodies still decodable. Read before updatePresenceRegistry
-// overwrites the entry: it is the base for the elided fanout.
 function presencePreviousBody(userId) {
   if (!userId) return null;
   const raw = ngx.shared.presence_live.get(PRESENCE_KEY_PREFIX + userId);
-  if (!raw) return null;
-  try {
-    const stored = JSON.parse(raw);
-    const body = stored && typeof stored.b === "string" ? stored.b : raw;
-    const parsed = JSON.parse(body);
-    return parsed && typeof parsed === "object" ? parsed : null;
-  } catch (e) { return null; }
+  return parsePresenceEntryFrame(decodePresenceEntry(raw));
 }
 
 // Compact (P1) and canonical publishers both exist, and a frame elided against
@@ -435,7 +454,9 @@ function presenceEmpty(value) {
 }
 
 function sameFrameValue(a, b) {
+  if (a === b) return true;
   if (presenceEmpty(a) && presenceEmpty(b)) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
@@ -489,9 +510,9 @@ function elidePresence(previous, next) {
 // Called after the enriched body is built and before it is forwarded. Must never
 // affect the publish: the caller wraps it in try/catch and the request continues
 // unchanged whichever way this goes.
-function updatePresenceRegistry(r, reqText, body) {
+function updatePresenceRegistry(r, reqText, body, parsedPayload, storedRaw, metaTs) {
   if (!isPresenceLobbyChannel(r)) return;
-  const payload = JSON.parse(reqText);
+  const payload = parsedPayload || JSON.parse(reqText);
   const userId = presenceUserId(payload);
   if (!userId) return;
   const type = payload.type || payload.t;
@@ -503,12 +524,13 @@ function updatePresenceRegistry(r, reqText, body) {
   } else if (type === "join" || type === "heartbeat" || type === "j" || type === "h") {
     // Preserve the first-join time across heartbeats; a missing/invalid entry
     // (fresh join, leave, TTL expiry) starts the clock at this frame's time.
-    var firstSeen = presenceStoredFirstSeen(dict.get(key));
+    const existingRaw = typeof storedRaw !== "undefined" ? storedRaw : dict.get(key);
+    var firstSeen = presenceStoredFirstSeen(existingRaw);
     if (firstSeen === null) {
-      var ts = presenceBodyTs(body);
+      var ts = typeof metaTs === "number" ? metaTs : presenceBodyTs(body);
       firstSeen = ts === null ? Date.now() : ts;
     }
-    dict.set(key, JSON.stringify({ f: firstSeen, b: body }), PRESENCE_TTL_MS);
+    dict.set(key, firstSeen + "|" + body, PRESENCE_TTL_MS);
     // Present again: a later departure is a new one, not the repeat of the
     // leave that preceded this join.
     dict.delete(LEAVE_SEEN_PREFIX + userId);
@@ -736,16 +758,27 @@ const SUBS_TTL_MS = 7500000;
 // it creates a TTL, and these buckets must expire. The two workers can lose a
 // delta when they write the same minute at once, which a diagnostic counter
 // can tolerate.
-function netBucket(dict, minute, metric, delta) {
-  if (!(delta > 0)) return;
+function netBucketBatch(dict, minute, updates) {
   const key = NET_PREFIX + minute;
   const raw = dict.get(key);
   let bucket = {};
   if (raw) {
     try { bucket = JSON.parse(raw) || {}; } catch (e) { bucket = {}; }
   }
-  bucket[metric] = (parseInt(bucket[metric], 10) || 0) + delta;
-  dict.set(key, JSON.stringify(bucket), NET_TTL_MS);
+  let dirty = false;
+  for (let i = 0; i < updates.length; i++) {
+    const metric = updates[i][0];
+    const delta = updates[i][1];
+    if (!(delta > 0)) continue;
+    bucket[metric] = (parseInt(bucket[metric], 10) || 0) + delta;
+    dirty = true;
+  }
+  if (dirty) dict.set(key, JSON.stringify(bucket), NET_TTL_MS);
+}
+
+function netBucket(dict, minute, metric, delta) {
+  if (!(delta > 0)) return;
+  netBucketBatch(dict, minute, [[metric, delta]]);
 }
 
 function noteNetMetric(metric, delta) {
@@ -762,13 +795,16 @@ function notePublishBytes(family, inBytes, outBytes, fanout, metaBytes, subtype)
   if (!dict) return;
   const minute = Math.floor(Date.now() / 60000);
   const fanoutBytes = outBytes * (fanout > 0 ? fanout : 1);
-  netBucket(dict, minute, family + ".in", inBytes);
-  netBucket(dict, minute, family + ".out", fanoutBytes);
+  const updates = [
+    [family + ".in", inBytes],
+    [family + ".out", fanoutBytes],
+    ["meta", metaBytes],
+  ];
   if (subtype) {
-    netBucket(dict, minute, family + ".out." + subtype, fanoutBytes);
-    netBucket(dict, minute, family + ".msg." + subtype, 1);
+    updates.push([family + ".out." + subtype, fanoutBytes]);
+    updates.push([family + ".msg." + subtype, 1]);
   }
-  netBucket(dict, minute, "meta", metaBytes);
+  netBucketBatch(dict, minute, updates);
 }
 
 function presenceSubtype(incoming, isPresence) {
@@ -858,10 +894,13 @@ function noteApiOut(r, payload) {
   if (!dict) return;
   const minute = Math.floor(Date.now() / 60000);
   const slug = apiSlug(r.uri);
-  netBucket(dict, minute, "e:" + slug, payload.length);
-  netBucket(dict, minute, "c:" + slug, 1);
+  const updates = [
+    ["e:" + slug, payload.length],
+    ["c:" + slug, 1],
+  ];
   const inBytes = parseInt(r.headersIn["content-length"], 10);
-  if (inBytes > 0) netBucket(dict, minute, "api.in", inBytes);
+  if (inBytes > 0) updates.push(["api.in", inBytes]);
+  netBucketBatch(dict, minute, updates);
 }
 
 // Cold-cache country lookup: the only external fetch on the publish path.
@@ -869,8 +908,10 @@ function noteGeoFetch(outBytes) {
   const dict = ngx.shared.net_stats;
   if (!dict) return;
   const minute = Math.floor(Date.now() / 60000);
-  netBucket(dict, minute, "geo.calls", 1);
-  netBucket(dict, minute, "geo.out", outBytes);
+  netBucketBatch(dict, minute, [
+    ["geo.calls", 1],
+    ["geo.out", outBytes],
+  ]);
 }
 
 function zeros(count) {
@@ -979,14 +1020,16 @@ async function publish(r) {
     r.return(res.status, res.responseText);
     return;
   }
+  const isTable = isTableChannel(r);
   // Legacy (canonical) and compact (P1) key forms are both accepted.
-  const isPresence = reqText.includes('"m":"p"') || reqText.includes('"messageType":"presence"');
-  let incoming;
-  try { incoming = JSON.parse(reqText); } catch (e) { incoming = null; }
+  const isPresence = !isTable && (reqText.includes('"m":"p"') || reqText.includes('"messageType":"presence"'));
+  let incoming = null;
+  if (!isTable) {
+    try { incoming = JSON.parse(reqText); } catch (e) { incoming = null; }
+  }
   // A leave means only "forget this user", so it needs nothing but a timestamp:
   // no geo lookup, UA/origin reduction, client version or message id (leave.md).
   const isPresenceLeave = isPresence && incoming && (incoming.t === "l" || incoming.type === "leave");
-  const isTable = isTableChannel(r);
   const meta = isTable ? createIdMeta() : isPresenceLeave ? { t: Date.now() } : await buildMeta(r);
   if (!isTable && !isPresenceLeave) {
     const clientVersion = extractClientVersion(reqText);
@@ -994,19 +1037,30 @@ async function publish(r) {
       meta.v = clientVersion;
     }
   }
-  const body = injectMetaString(reqText, meta);
+  let body;
+  if (isPresence && incoming && typeof incoming === "object") {
+    incoming.meta = meta;
+    body = JSON.stringify(incoming);
+  } else {
+    body = injectMetaString(reqText, meta);
+  }
   // Legacy (canonical) and compact (P1) key forms are both counted.
   // Compact P2a values ("m":"p", "t":"l") and canonical words are both counted.
   const isLegacyHeartbeat = isPresence && incoming && (incoming.t === "h" || incoming.type === "heartbeat");
+  const uid = isPresence && incoming ? presenceUserId(incoming) : null;
+  const existingRaw =
+    ngx.shared.presence_live && isPresence && !isPresenceLeave && !isLegacyHeartbeat && uid
+      ? ngx.shared.presence_live.get(PRESENCE_KEY_PREFIX + uid)
+      : undefined;
   // Base for the elided fanout: read the frame stored for this user before the
   // registry below overwrites it (tune.md). Null on the first frame of a session,
   // and never read when the switch is off.
   const previous =
-    PRESENCE_ELIDE && isPresence && !isPresenceLeave && !isLegacyHeartbeat && incoming
-      ? presencePreviousBody(presenceUserId(incoming))
+    PRESENCE_ELIDE && existingRaw
+      ? parsePresenceEntryFrame(decodePresenceEntry(existingRaw))
       : null;
   try {
-    await updatePresenceRegistry(r, reqText, body);
+    await updatePresenceRegistry(r, reqText, body, incoming, existingRaw, meta.t);
     updateChallengeRegistry(r, body);
   } catch (e) {
     ngx.log(ngx.WARN, `presence registry error: ${e && e.message ? e.message : e}`);
@@ -1029,7 +1083,7 @@ async function publish(r) {
   // The departure's other half — the auto-leave on socket close, or this page
   // leave — already published a frame inside the window. Peers ignore a leave
   // for an unknown user, so forwarding this one is pure fanout egress.
-  if (isPresenceLeave && leaveAlreadyPublished(presenceUserId(incoming))) {
+  if (isPresenceLeave && leaveAlreadyPublished(uid)) {
     noteNetMetric("presence.in", inBytes);
     noteNetMetric("presence.msg.dup_leave", 1);
     r.return(204, "");
@@ -1041,8 +1095,10 @@ async function publish(r) {
   // already hold every field.
   let frameBody = body;
   if (PRESENCE_ELIDE && isPresence && !isPresenceLeave) {
-    let next = null;
-    try { next = JSON.parse(body); } catch (e) { next = null; }
+    let next = incoming && typeof incoming === "object" ? incoming : null;
+    if (!next) {
+      try { next = JSON.parse(body); } catch (e) { next = null; }
+    }
     // An unparseable body is forwarded whole rather than risked as a patch.
     const elided = next === null ? body : elidePresence(previous, next);
     if (elided === null) {
@@ -1492,15 +1548,10 @@ function getPresenceFrames() {
     const raw = dict.get(key);
     if (!raw) continue;
     try {
-      var firstSeen = null;
-      var frame;
-      var parsed = JSON.parse(raw);
-      if (parsed && typeof parsed.f === "number" && typeof parsed.b === "string") {
-        firstSeen = parsed.f;
-        frame = JSON.parse(parsed.b);
-      } else {
-        frame = parsed;
-      }
+      const entry = decodePresenceEntry(raw);
+      if (!entry) continue;
+      var firstSeen = entry.firstSeen;
+      var frame = entry.parsed || JSON.parse(entry.body);
       const meta = frame && frame.meta ? frame.meta : {};
       const ts = typeof meta.t === "number" ? meta.t : (typeof meta.ts === "number" ? meta.ts : null);
       if (ts !== null && now - ts > PRESENCE_TTL_MS) continue;
@@ -1990,23 +2041,18 @@ async function presence_heartbeat(r) {
   try {
     const key = PRESENCE_KEY_PREFIX + userId;
     const previousRaw = ngx.shared.presence_live.get(key);
-    let previous = null;
-    if (previousRaw) {
-      try {
-        const stored = JSON.parse(previousRaw);
-        previous = JSON.parse(stored && typeof stored.b === "string" ? stored.b : previousRaw);
-      } catch (e) {}
-    }
-    const body = injectMetaString(r.requestText, await buildMeta(r));
-    await updatePresenceRegistry({ uri: "/publish/presence/lobby" }, r.requestText, body);
-    const next = JSON.parse(body);
+    const previous = parsePresenceEntryFrame(decodePresenceEntry(previousRaw));
+    const meta = await buildMeta(r);
+    presence.meta = meta;
+    const body = JSON.stringify(presence);
+    await updatePresenceRegistry({ uri: "/publish/presence/lobby" }, r.requestText, body, presence, previousRaw, meta.t);
     // With the switch on, the same diff that suppresses unchanged heartbeats
     // also trims the ones that do change. With it off, the full frame goes out
     // whenever a meaningful field moved, exactly as before.
     const outgoing = PRESENCE_ELIDE
-      ? elidePresence(previous, next)
-      : !previous || presenceMeaningfullyChanged(previous, next)
-        ? next
+      ? elidePresence(previous, presence)
+      : !previous || presenceMeaningfullyChanged(previous, presence)
+        ? presence
         : null;
     if (outgoing === null) {
       noteNetMetric("presence.msg.unchanged", 1);
