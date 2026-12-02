@@ -154,6 +154,20 @@ describe('nchan_meta geoForRequest', () => {
     expect(cacheWrites).toEqual([{ key: 'x.x.x.4', value: 'US|Boydton|5|https://example.com|Win|Chr', ttl: 259200000 }])
   })
 
+  test('a read-only hit returns the stored geo without rewriting the entry', async () => {
+    cacheStore['x.x.x.4'] = 'US|Boydton|4|https://example.com|Win|Chr'
+
+    const geo = await meta.geoForRequest(
+      {
+        headersIn: { 'x-real-ip': '1.2.3.4', origin: 'https://example.com', 'user-agent': CHROME_WINDOWS },
+      },
+      { touch: false },
+    )
+
+    expect(geo).toEqual({ country: 'US', city: 'Boydton' })
+    expect(cacheWrites).toEqual([])
+  })
+
   test('a cold IP runs the lookup once and seeds the cache', async () => {
     let fetches = 0
     meta.ngx.fetch = () => {
@@ -1408,6 +1422,63 @@ describe('nchan_meta presence fanout elision', () => {
     await beat({ m: 'p', t: 'h', u: 'user-1', n: 'Alice Updated', A: 'arena-1' })
     expect(published).toHaveLength(2)
     expect(JSON.parse(published[1]).n).toBe('Alice Updated')
+  })
+})
+
+// A heartbeat only reads the IP cache: the hit counter and the origin list are a
+// join's business, so a beat must not rewrite the entry, and must still serve the
+// geo fields from it (no country.is lookup when the cache already has them).
+describe('nchan_meta heartbeat IP cache', () => {
+  function makeDict(initial: Record<string, string> = {}) {
+    const store = new Map<string, string>(Object.entries(initial))
+    const writes: string[] = []
+    return {
+      writes,
+      get: (k: string) => store.get(k),
+      set: (k: string, v: string) => {
+        writes.push(k)
+        store.set(k, v)
+      },
+      delete: (k: string) => store.delete(k),
+      keys: () => Array.from(store.keys()),
+    }
+  }
+
+  test('reads the cached geo without rewriting the entry', async () => {
+    const meta = loadNchanMeta()
+    // obfuscateIp() masks only the digit in front of each dot.
+    const ipCache = makeDict({ '20x.x.11x.5': 'GB|London|3|https://example.com|Win|Chr' })
+    meta.ngx.shared.ip_cache = ipCache
+    meta.ngx.shared.presence_live = makeDict()
+    meta.ngx.shared.presence_history = makeDict()
+    meta.ngx.shared.challenges_live = makeDict()
+    meta.ngx.shared.net_stats = makeDict()
+    meta.ngx.shared.system_stats = makeDict()
+    // A lookup would be a cold-cache miss, which this test must not need.
+    meta.ngx.fetch = () => Promise.reject(new Error('the cache should be enough'))
+
+    const published: string[] = []
+    const r: any = {
+      uri: '/api/presence/heartbeat',
+      method: 'POST',
+      remoteAddress: '203.0.113.5',
+      requestText: JSON.stringify({ m: 'p', t: 'h', u: 'user-1', n: 'Alice' }),
+      headersIn: { origin: 'https://example.com', 'user-agent': CHROME_WINDOWS },
+      headersOut: {},
+      subrequest: async (_path: string, opts: { body: string }) => {
+        published.push(opts.body)
+        return { status: 200, responseText: '' }
+      },
+      return: () => {},
+    }
+
+    await meta.presence_heartbeat(r)
+
+    expect(ipCache.writes).toEqual([])
+    // Still enriched from the entry: this is the user's first frame, so it goes
+    // out whole.
+    expect(published).toHaveLength(1)
+    expect(JSON.parse(published[0]).meta).toMatchObject({ c: 'GB', y: 'London' })
   })
 })
 

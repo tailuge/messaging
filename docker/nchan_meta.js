@@ -221,7 +221,15 @@ function createMeta(r, country, city) {
 // Shared with the match-result upload, which stores the same two fields, so this
 // stays the only place that reads or writes the ip_cache geo fields — a cold
 // upload seeds the entry presence traffic will read.
-async function geoForRequest(r) {
+//
+// `opts.touch === false` makes a cache hit read-only: the caller wants the two
+// geo fields and nothing else, so the entry is not re-split, re-formatted and
+// re-set. The heartbeat uses it, because a beat can add neither a hit to the
+// counter nor an origin to the list (it carries the same origin as the join that
+// seeded the entry). The 3-day TTL then counts from that user's last join or
+// presence publish, so a tab that only ever heartbeats re-seeds the entry with
+// one country.is lookup every three days instead of writing it every 2 minutes.
+async function geoForRequest(r, opts) {
   const ip = getClientIp(r);
   const obfuscatedIp = obfuscateIp(ip);
   const cache = ngx.shared.ip_cache;
@@ -232,6 +240,7 @@ async function geoForRequest(r) {
     const parts = cached.split("|");
     const country = parts[0];
     const city = parts[1] || "";
+    if (opts && opts.touch === false) return { country: country, city: city };
     const count = parseInt(parts[2]) || 0;
     let origins = parts[3] || "";
     const originsArr = origins ? origins.split(",") : [];
@@ -283,8 +292,8 @@ async function geoForRequest(r) {
   return { country: country, city: city };
 }
 
-async function buildMeta(r) {
-  const geo = await geoForRequest(r);
+async function buildMeta(r, opts) {
+  const geo = await geoForRequest(r, opts);
   return createMeta(r, geo.country, geo.city);
 }
 
@@ -2082,7 +2091,9 @@ async function presence_heartbeat(r) {
     const key = PRESENCE_KEY_PREFIX + userId;
     const previousRaw = ngx.shared.presence_live.get(key);
     const previous = parsePresenceEntryFrame(decodePresenceEntry(previousRaw));
-    const meta = await buildMeta(r);
+    // Read the cached geo without rewriting the entry: a heartbeat changes
+    // neither the hit counter nor the origin list (see geoForRequest).
+    const meta = await buildMeta(r, { touch: false });
     presence.meta = meta;
     const body = JSON.stringify(presence);
     await updatePresenceRegistry({ uri: "/publish/presence/lobby" }, r.requestText, body, presence, previousRaw, meta.t);
