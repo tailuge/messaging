@@ -54,6 +54,33 @@ function noteUpstash(scope, calls, reqBytes, respBytes, ms, failed) {
     if (failed) netBucket(minute, prefix + 'err', 1);
 }
 
+// Approximate HTTP/1.1 response header block size in bytes for net_stats.
+// Nginx adds Server, Date, Connection, Content-Length, Vary (metadata_headers.conf),
+// and Access-Control-* (cors.conf) after NJS calls r.return(), so those are
+// accounted for alongside whatever the handler set on r.headersOut.
+function estimateResponseHeaderBytes(r, status) {
+    // Status line (~17-24 B) + Server (15) + Date (37) + Connection (24) + Vary: Origin (14)
+    let bytes = 108;
+    if (status !== 204) bytes += 22; // Content-Length: <n>\r\n
+    const origin = r && r.headersIn ? r.headersIn.origin : "";
+    if (origin) {
+        // Access-Control-Allow-Origin: <origin>\r\n + Access-Control-Allow-Credentials: true\r\n
+        bytes += 31 + String(origin).length + 40;
+    } else {
+        // Access-Control-Allow-Origin: *\r\n
+        bytes += 32;
+    }
+    if (r && r.headersOut) {
+        for (const k in r.headersOut) {
+            const v = r.headersOut[k];
+            if (v !== undefined && v !== null) {
+                bytes += k.length + String(v).length + 4; // ": " + "\r\n"
+            }
+        }
+    }
+    return bytes;
+}
+
 // ---- caller attribution ---------------------------------------------------
 // `scoped("usage")` returns the two call helpers bound to one feature name.
 // Scope is per helper rather than a module-level value on purpose: several
@@ -177,6 +204,7 @@ async function callPipeline(scope, commands) {
 }
 
 export default {
+    estimateResponseHeaderBytes: estimateResponseHeaderBytes,
     netBucket: netBucket,
     noteUpstash: noteUpstash,
     redis: redis,

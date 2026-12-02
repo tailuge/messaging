@@ -1,6 +1,7 @@
 // The only thing this module writes to Upstash: the daily online peak below.
 // Everything else it keeps is in-memory, shared-dict state.
 import upstash from './upstash.njs';
+const estimateResponseHeaderBytes = upstash.estimateResponseHeaderBytes;
 
 // The daily peak is the only KV traffic this module generates, so its calls are
 // scoped: the dashboard prices it separately from the API's reads.
@@ -889,7 +890,7 @@ function apiSlug(uri) {
 
 // `payload` is the JSON string the handler is about to return; counting it is
 // one length read. These are pre-gzip bytes.
-function noteApiOut(r, payload) {
+function noteApiOut(r, payload, status) {
   const dict = ngx.shared.net_stats;
   if (!dict) return;
   const minute = Math.floor(Date.now() / 60000);
@@ -897,6 +898,7 @@ function noteApiOut(r, payload) {
   const updates = [
     ["e:" + slug, payload.length],
     ["c:" + slug, 1],
+    ["api.hdr_out", estimateResponseHeaderBytes(r, status || 200)],
   ];
   const inBytes = parseInt(r.headersIn["content-length"], 10);
   if (inBytes > 0) updates.push(["api.in", inBytes]);
@@ -1017,6 +1019,7 @@ async function publish(r) {
     // Nothing is injected on this path, so the copy leaving is the inbound body.
     notePublishBytes(family, inBytes, inBytes, channelSubscribers(channel), 0);
     const res = await r.subrequest("/internal" + r.uri, { method: r.method, body: reqText });
+    noteNetMetric("publish.hdr_out", estimateResponseHeaderBytes(r, res.status));
     r.return(res.status, res.responseText);
     return;
   }
@@ -1071,6 +1074,7 @@ async function publish(r) {
     // out to subscribers. New clients use /api/presence/heartbeat directly.
     noteNetMetric("presence.in", inBytes);
     noteNetMetric("presence.msg.legacy_hb", 1);
+    noteNetMetric("publish.hdr_out", estimateResponseHeaderBytes(r, 204));
     r.return(204, "");
     return;
   }
@@ -1086,6 +1090,7 @@ async function publish(r) {
   if (isPresenceLeave && leaveAlreadyPublished(uid)) {
     noteNetMetric("presence.in", inBytes);
     noteNetMetric("presence.msg.dup_leave", 1);
+    noteNetMetric("publish.hdr_out", estimateResponseHeaderBytes(r, 204));
     r.return(204, "");
     return;
   }
@@ -1104,6 +1109,7 @@ async function publish(r) {
     if (elided === null) {
       noteNetMetric("presence.in", inBytes);
       noteNetMetric("presence.msg.unchanged", 1);
+      noteNetMetric("publish.hdr_out", estimateResponseHeaderBytes(r, 204));
       r.return(204, "");
       return;
     }
@@ -1118,6 +1124,7 @@ async function publish(r) {
   // Publishers never read the body (NchanClient.publish checks response.ok
   // only), so return the status alone instead of echoing the enriched message
   // back — that echo was ~4-5 MB/day of dead response body (payload.md §7.7).
+  noteNetMetric("publish.hdr_out", estimateResponseHeaderBytes(r, res.status));
   r.return(res.status, "");
 }
 
@@ -1454,8 +1461,8 @@ function readPageReferrers(dict, key) {
 function referrer_hit(r) {
   if (r.method !== "POST") {
     const payload = JSON.stringify({ error: "Method Not Allowed" });
-    noteApiOut(r, payload);
     r.headersOut["Content-Type"] = "application/json";
+    noteApiOut(r, payload, 405);
     r.return(405, payload);
     return;
   }
@@ -1479,7 +1486,7 @@ function referrer_hit(r) {
       ngx.log(ngx.WARN, `referrer hit failed: ${e && e.message ? e.message : e}`);
     }
   }
-  noteApiOut(r, "");
+  noteApiOut(r, "", 204);
   r.return(204, "");
 }
 
@@ -1902,6 +1909,8 @@ function net_history_api(r) {
   // not here and could never explain a tx_bytes residual.
   const accountedBytes =
     (net.totals["api.out"] || 0) +
+    (net.totals["api.hdr_out"] || 0) +
+    (net.totals["publish.hdr_out"] || 0) +
     (net.totals["presence.out"] || 0) +
     (net.totals["table.out"] || 0) +
     (net.totals["other.out"] || 0) +
@@ -2019,8 +2028,8 @@ function online_presence_api(r) {
 async function presence_heartbeat(r) {
   if (r.method !== "POST") {
     const denied = JSON.stringify({ error: "Method Not Allowed" });
-    noteApiOut(r, denied);
     r.headersOut["Content-Type"] = "application/json";
+    noteApiOut(r, denied, 405);
     r.return(405, denied);
     return;
   }
@@ -2033,8 +2042,8 @@ async function presence_heartbeat(r) {
   const userId = presenceUserId(presence);
   if (!userId || !isPresenceHeartbeat(presence)) {
     const payload = JSON.stringify({ error: "Invalid presence heartbeat" });
-    noteApiOut(r, payload);
     r.headersOut["Content-Type"] = "application/json";
+    noteApiOut(r, payload, 400);
     r.return(400, payload);
     return;
   }
@@ -2064,13 +2073,13 @@ async function presence_heartbeat(r) {
   } catch (e) {
     ngx.log(ngx.WARN, `presence heartbeat registry error: ${e && e.message ? e.message : e}`);
     const payload = JSON.stringify({ error: "Presence refresh failed" });
-    noteApiOut(r, payload);
     r.headersOut["Content-Type"] = "application/json";
+    noteApiOut(r, payload, 500);
     r.return(500, payload);
     return;
   }
-  noteApiOut(r, "");
   r.headersOut["Cache-Control"] = "no-store";
+  noteApiOut(r, "", 204);
   r.return(204, "");
 }
 

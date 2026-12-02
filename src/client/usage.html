@@ -1006,6 +1006,7 @@
         { key: "presence.out", label: "PRESENCE OUT", color: "#0055ff" },
         { key: "table.out", label: "TABLE OUT", color: "#9c27b0" },
         { key: "api.out", label: "API OUT", color: "#00bcd4" },
+        { key: "hdr.out", label: "HEADERS OUT", color: "#ff9800" },
         { key: "in", label: "PUBLISH IN", color: "#888" },
       ]
 
@@ -1042,6 +1043,10 @@
           const presence = series["presence.in"] || blank()
           const table = series["table.in"] || blank()
           values = presence.map((value, index) => value + (table[index] || 0))
+        } else if (key === "hdr.out") {
+          const apiHdr = series["api.hdr_out"] || blank()
+          const pubHdr = series["publish.hdr_out"] || blank()
+          values = apiHdr.map((value, index) => value + (pubHdr[index] || 0))
         } else {
           values = series[key] || blank()
         }
@@ -1337,6 +1342,13 @@
         if (typeof net.tx_bytes === "number") {
           summaryRows.push(
             ["wire bytes", formatBytes(net.tx_bytes)],
+            [
+              "response headers (api + pub)",
+              formatBytes(
+                (totals["api.hdr_out"] || 0) +
+                  (totals["publish.hdr_out"] || 0)
+              ),
+            ],
             ["accounted (incl. KV)", formatBytes(net.accounted_bytes || 0)],
             ["unaccounted", formatSignedBytes(net.unaccounted_bytes || 0)]
           )

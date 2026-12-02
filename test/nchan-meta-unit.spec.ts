@@ -42,6 +42,7 @@ function loadNchanMeta(fsImpl: any = null, redisImpl: any = null, elide = false)
     }
   const upstash = {
     redis: redisStub,
+    estimateResponseHeaderBytes: loadHeaderEstimator(),
     // nchan_meta.js reaches KV only through scoped("peak"), so the stub has to
     // expose the scoped helpers and forward to the same recorder.
     scoped: function () {
@@ -60,6 +61,17 @@ function loadNchanMeta(fsImpl: any = null, redisImpl: any = null, elide = false)
     `${source}
      return { parseUA, reduceUA, cacheSafeUA, classifyForCache, formatCacheValue, geoForRequest, summariseCpuThrottling, publish, presence_sub, presence_unsub, table_sub, table_unsub, presence_heartbeat, presence_history_api, net_history_api, getOnlineUsers, recordPresenceCount, isPresenceHeartbeat, readLogTail, aggregateReferrers, elidePresence, presencePreviousBody, LOG_TAIL_LINES, LOG_TAIL_BYTES, LOG_TAIL_NOISE, ngx };`,
   )(ngx, requireStub, upstash)
+}
+
+// The response-header estimate the API and publish paths record lives in
+// docker/upstash.njs. Evaluated for real rather than stubbed: the accounting
+// tests below assert totals that now include those bytes, so a made-up constant
+// here would let the real estimator drift without a failure.
+function loadHeaderEstimator(): (r: any, status?: number) => number {
+  const source = fs
+    .readFileSync(path.resolve(process.cwd(), 'docker/upstash.njs'), 'utf-8')
+    .replace(/^export default \{[\s\S]*?\};$/m, '')
+  return new Function(`${source}\nreturn estimateResponseHeaderBytes;`)()
 }
 
 const CHROME_WINDOWS =
@@ -1106,7 +1118,12 @@ describe('nchan net_stats breakdown and reconciliation', () => {
     const history = JSON.parse(historyReq.responseBody)
 
     expect(history.tx_bytes).toBe(10000)
-    expect(history.accounted_bytes).toBe(history.totals['presence.out'])
+    // Header bytes are counted now, so the publish that ran above leaves a
+    // publish.hdr_out slice in accounted egress next to the fan-out.
+    expect(history.totals['publish.hdr_out']).toBeGreaterThan(0)
+    expect(history.accounted_bytes).toBe(
+      history.totals['presence.out'] + history.totals['publish.hdr_out'],
+    )
     expect(history.unaccounted_bytes).toBe(10000 - history.accounted_bytes)
   })
 
@@ -1143,7 +1160,9 @@ describe('nchan net_stats breakdown and reconciliation', () => {
     expect(history.totals['up.out']).toBe(9000)
     // up.in is added to accounted egress, so it leaves the residual; up.out is
     // inbound and must not be added, or accounted would claim bytes tx never sent.
-    expect(history.accounted_bytes).toBe(history.totals['presence.out'] + 400)
+    expect(history.accounted_bytes).toBe(
+      history.totals['presence.out'] + history.totals['publish.hdr_out'] + 400,
+    )
     expect(history.unaccounted_bytes).toBe(10000 - history.accounted_bytes)
   })
 })

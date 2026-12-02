@@ -19,6 +19,7 @@ import nchanMeta from './nchan_meta.js';
 // gets its own line in the per-caller KV counters.
 const kvMatch = upstash.scoped("match");
 const netBucket = upstash.netBucket;
+const estimateResponseHeaderBytes = upstash.estimateResponseHeaderBytes;
 const geoForRequest = nchanMeta.geoForRequest;
 
 // Only failures are logged: a successful upload is a routine write, and the old
@@ -53,10 +54,11 @@ const DEFAULT_RATING = 1500;
 // helper is private to the dispatcher and this module answers its own requests
 // rather than going through it. Same keys, same meaning: egress bytes, call
 // count, and the request body total the footer chart reads.
-function noteResponseBytes(r, payload) {
+function noteResponseBytes(r, payload, status) {
     const minute = Math.floor(Date.now() / 60000);
     netBucket(minute, "e:" + ROUTE_SLUG, payload.length);
     netBucket(minute, "c:" + ROUTE_SLUG, 1);
+    netBucket(minute, "api.hdr_out", estimateResponseHeaderBytes(r, status || 200));
     const inBytes = parseInt(r.headersIn['content-length'], 10);
     if (inBytes > 0) netBucket(minute, 'api.in', inBytes);
 }
@@ -67,9 +69,9 @@ function noteResponseBytes(r, payload) {
 // visible without each call site remembering to log. Success logs nothing.
 function json(r, status, obj) {
     const payload = JSON.stringify(obj);
-    noteResponseBytes(r, payload);
-    if (status >= 400) logMatchResult("answered " + status + " body=" + payload);
     r.headersOut['Content-Type'] = 'application/json';
+    noteResponseBytes(r, payload, status);
+    if (status >= 400) logMatchResult("answered " + status + " body=" + payload);
     r.return(status, payload);
 }
 

@@ -10,6 +10,7 @@ import upstash from './upstash.njs';
 import matchresult from './matchresult.njs';
 
 const netBucket = upstash.netBucket;
+const estimateResponseHeaderBytes = upstash.estimateResponseHeaderBytes;
 // One KV scope per feature that reaches Upstash, so /api/net/history can rank
 // them separately instead of showing a single `up.*` lump: the usage pipeline,
 // the arena, and the lobby summary (hiscores, ELO, recent matches).
@@ -27,8 +28,8 @@ function json(r, status, obj) {
 // again. The byte count is identical either way, and this is the payload the
 // caller would have sent.
 function jsonText(r, status, payload) {
-    noteApiOut(r, payload);
     r.headersOut['Content-Type'] = 'application/json';
+    noteApiOut(r, payload, status);
     r.return(status, payload);
 }
 
@@ -50,11 +51,12 @@ function apiSlug(uri) {
 
 // `payload` is already built by the caller; counting it is a length read.
 // These are pre-gzip bytes.
-function noteApiOut(r, payload) {
+function noteApiOut(r, payload, status) {
     const minute = Math.floor(Date.now() / 60000);
     const slug = apiSlug(r.uri);
     netBucket(minute, 'e:' + slug, payload.length);
     netBucket(minute, 'c:' + slug, 1);
+    netBucket(minute, 'api.hdr_out', estimateResponseHeaderBytes(r, status || 200));
     const inBytes = parseInt(r.headersIn['content-length'], 10);
     if (inBytes > 0) netBucket(minute, 'api.in', inBytes);
 }
@@ -63,6 +65,7 @@ function noteApiOut(r, payload) {
 // (it used to echo UPSTASH_URL).
 async function hello(r) {
     r.headersOut['Content-Type'] = 'text/plain';
+    noteApiOut(r, "hello\n", 200);
     r.return(200, "hello\n");
 }
 
@@ -873,7 +876,10 @@ async function router(r) {
         if (r.uri.startsWith('/api/usage/')) {
             if (r.method === 'PUT') return await usage(r);
             if (r.method === 'GET') return await usageSeries(r);
-            if (r.method === 'OPTIONS') return r.return(204);
+            if (r.method === 'OPTIONS') {
+                netBucket(Math.floor(Date.now() / 60000), 'api.hdr_out', estimateResponseHeaderBytes(r, 204));
+                return r.return(204);
+            }
             return json(r, 405, { error: "Method Not Allowed" });
         }
             if (r.uri === '/api/arena' && r.method === 'GET') return await arenaList(r);

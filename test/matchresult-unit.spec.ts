@@ -6,6 +6,16 @@ import path from 'path'
 // resolved by njs. The handler only leans on `redis`/`redisPipeline`/
 // `netBucket` and `geoForRequest`, so the module body is evaluated over stubs and
 // the logic is exercised directly — no container, and no KV writes.
+// The response-header estimate matchresult.njs records alongside its body
+// bytes lives in docker/upstash.njs; evaluated for real so the stub matches the
+// shape the module binds (netBucket itself stays a no-op here).
+function loadHeaderEstimator(): (r: any, status?: number) => number {
+  const source = fs
+    .readFileSync(path.resolve(process.cwd(), 'docker/upstash.njs'), 'utf-8')
+    .replace(/^export default \{[\s\S]*?\};$/m, '')
+  return new Function(`${source}\nreturn estimateResponseHeaderBytes;`)()
+}
+
 function loadMatchResult(options: any = {}): any {
   const file = path.resolve(process.cwd(), 'docker/matchresult.njs')
   const source = fs
@@ -25,6 +35,7 @@ function loadMatchResult(options: any = {}): any {
   }
   const upstash = {
     netBucket: () => {},
+    estimateResponseHeaderBytes: loadHeaderEstimator(),
     redis: redisStub,
     redisPipeline: pipelineStub,
     // matchresult.njs binds its callers through scoped("match"); forwarding to the
