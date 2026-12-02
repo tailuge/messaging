@@ -2,7 +2,9 @@
 // Everything else it keeps is in-memory, shared-dict state.
 import upstash from './upstash.njs';
 
-const redis = upstash.redis;
+// The daily peak is the only KV traffic this module generates, so its calls are
+// scoped: the dashboard prices it separately from the API's reads.
+const peakKv = upstash.scoped("peak");
 
 function getClientIp(r) {
   const xff = r.headersIn["x-forwarded-for"];
@@ -569,18 +571,41 @@ function challengeSince(body) {
 // {"date":"YYYY-MM-DD"}, score = the peak. It is listed in USAGE_KEYS
 // (api.njs), so GET /api/usage serves it with the rest of the dashboard.
 //
-// The maximum lives in memory. The first presence frame of a day (startup, or
-// the UTC midnight roll) reads the stored value, so a restart continues from the
-// persisted peak instead of writing its way back up to it. The write is
-// ZADD ... GT, so a stale, lower peak cannot replace the stored one.
+// The maximum lives in memory, in `presence_history` as {"d": day, "m": max}.
+// A module variable would be per worker, so both workers would write their own
+// way up the same rising count and the sentinel would cost two round trips per
+// new maximum; the shared dict makes it one, and the two agree on the value.
+// The first presence frame of a day (startup, or the UTC midnight roll) reads
+// the stored value, so a restart continues from the persisted peak instead of
+// writing its way back up to it. The write is ZADD ... GT, so a stale, lower
+// peak cannot replace the stored one.
 const DAILY_PEAK_METRIC = "onlinePeakUsage";
+// Sits in the sampler's zone but outside its "s:" namespace, so
+// presence_history_api() never reads it as a sample.
+const PEAK_KEY = "peak";
 
-let peakDay = "";
-let peakMax = 0;
-let peakSeed = null; // in-flight ZSCORE for peakDay
+let peakSeedDay = ""; // day whose ZSCORE this worker has in flight
+let peakSeed = null;
+
+// null means "nothing known for this day": absent, a previous day's record, or
+// an unreadable one. The caller resets the record and seeds from Upstash.
+function readPeakMax(day) {
+  const raw = ngx.shared.presence_history.get(PEAK_KEY);
+  if (!raw) return null;
+  try {
+    const record = JSON.parse(raw);
+    if (!record || record.d !== day) return null;
+    const max = parseInt(record.m, 10);
+    return max >= 0 ? max : null;
+  } catch (e) { return null; }
+}
+
+function writePeakMax(day, max) {
+  ngx.shared.presence_history.set(PEAK_KEY, JSON.stringify({ d: day, m: max }));
+}
 
 function savePeak(day, count) {
-  return redis("ZADD", DAILY_PEAK_METRIC, "GT", String(count), JSON.stringify({ date: day }))
+  return peakKv.redis("ZADD", DAILY_PEAK_METRIC, "GT", String(count), JSON.stringify({ date: day }))
     .catch(function (e) {
       ngx.log(ngx.WARN, "online peak write failed: " + (e && e.message ? e.message : e));
     });
@@ -589,34 +614,43 @@ function savePeak(day, count) {
 // A failed read is not fatal: the write still goes out and GT keeps a higher
 // stored peak intact.
 function seedPeak(day) {
-  return redis("ZSCORE", DAILY_PEAK_METRIC, JSON.stringify({ date: day }))
+  return peakKv.redis("ZSCORE", DAILY_PEAK_METRIC, JSON.stringify({ date: day }))
     .catch(function (e) {
       ngx.log(ngx.WARN, "online peak read failed: " + (e && e.message ? e.message : e));
     })
     .then(function (stored) {
-      if (peakDay !== day) return;
+      if (peakSeedDay !== day) return;
       peakSeed = null;
       const saved = parseInt(stored, 10) || 0;
-      if (peakMax <= saved) {
-        peakMax = saved;
-        return;
-      }
-      return savePeak(day, peakMax);
+      const max = readPeakMax(day);
+      // The record went away while the read was in flight (a later day roll, or
+      // an evicted zone): there is no in-memory maximum left to raise.
+      if (max === null) return;
+      // Live traffic since the seed went out may already have passed the stored
+      // peak; those writes were held back for this read, so flush the highest.
+      if (max > saved) return savePeak(day, max);
+      writePeakMax(day, saved);
     });
 }
 
 function trackDailyPeak(count) {
   const day = new Date().toISOString().split("T")[0];
-  if (day !== peakDay) {
-    peakDay = day;
-    peakMax = count;
+  const max = readPeakMax(day);
+  if (max === null) {
+    // First frame of the day anywhere in this process: the worker that sees it
+    // seeds from Upstash while the shared maximum starts at the live count. A
+    // worker that already seeded this day just raises its own count.
+    writePeakMax(day, count);
+    if (peakSeedDay === day) return peakSeed;
+    peakSeedDay = day;
     peakSeed = seedPeak(day);
     return peakSeed;
   }
-  if (count <= peakMax) return peakSeed;
-  peakMax = count;
-  // While the seed is in flight it owns the write: it re-checks peakMax when it
-  // resolves, so a count that arrives during it costs no extra request.
+  if (count <= max) return peakSeed;
+  writePeakMax(day, count);
+  // While the seed is in flight it owns the write: it re-reads the shared
+  // maximum when it resolves, so a count that arrives during it costs no extra
+  // request.
   return peakSeed || savePeak(day, count);
 }
 
@@ -871,6 +905,13 @@ function readNet(firstMinute, nowMinute) {
     for (const metric in bucket) {
       const value = parseInt(bucket[metric], 10);
       if (!value) continue;
+      // Per-caller KV counters are totals only: the panel ranks callers over the
+      // window and nothing draws a line per caller, so a dense series for each
+      // would add (scopes x minutes) numbers to this response for nothing.
+      if (metric.indexOf("up.") === 0 && metric.split(".").length === 3) {
+        totals[metric] = (totals[metric] || 0) + value;
+        continue;
+      }
       if (metric.indexOf("e:") === 0 || metric.indexOf("c:") === 0) {
         const slug = metric.substring(2);
         let route = routes[slug];
@@ -1804,11 +1845,16 @@ function net_history_api(r) {
   const net = readNet(firstMinute, nowMinute);
   const netTotals = getNetworkTotals();
   const txBytes = netTotals && typeof netTotals.tx_bytes === "number" ? netTotals.tx_bytes : null;
+  // Everything this process sent that it can attribute. `up.in` is the request
+  // side of the Upstash calls, which leaves the container like any other egress;
+  // `up.out` is Upstash's response, which arrives inbound, so it is deliberately
+  // not here and could never explain a tx_bytes residual.
   const accountedBytes =
     (net.totals["api.out"] || 0) +
     (net.totals["presence.out"] || 0) +
     (net.totals["table.out"] || 0) +
-    (net.totals["other.out"] || 0);
+    (net.totals["other.out"] || 0) +
+    (net.totals["up.in"] || 0);
   const payload = JSON.stringify({
     ts: Date.now(),
     resolution: 60,

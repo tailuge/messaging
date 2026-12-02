@@ -15,8 +15,9 @@
 import upstash from './upstash.njs';
 import nchanMeta from './nchan_meta.js';
 
-const redis = upstash.redis;
-const redisPipeline = upstash.redisPipeline;
+// One upload is a read (HMGET for the Elo maths) plus one write pipeline, so it
+// gets its own line in the per-caller KV counters.
+const kvMatch = upstash.scoped("match");
 const netBucket = upstash.netBucket;
 const geoForRequest = nchanMeta.geoForRequest;
 
@@ -191,7 +192,7 @@ async function planWrites(record, replayData) {
     if (typeof record.loser === "undefined" || !record.loser) return commands;
 
     const ratingKey = "elo:" + record.ruleType;
-    const current = await redis("HMGET", ratingKey, record.winner, record.loser);
+    const current = await kvMatch.redis("HMGET", ratingKey, record.winner, record.loser);
     const ratings = planRatings(
         current ? current[0] : null,
         current ? current[1] : null,
@@ -215,7 +216,7 @@ async function matchResult(r) {
         const replayData = body.replayData;
         const record = await buildRecord(r, body, replayData);
         const commands = await planWrites(record, replayData);
-        if (WRITES_ENABLED) await redisPipeline(commands);
+        if (WRITES_ENABLED) await kvMatch.redisPipeline(commands);
         return json(r, 201, record);
     } catch (e) {
         logMatchResult("failed: " + (e && e.stack ? e.stack : e));

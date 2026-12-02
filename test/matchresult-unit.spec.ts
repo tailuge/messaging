@@ -15,16 +15,21 @@ function loadMatchResult(options: any = {}): any {
   expect(source).not.toContain('export default')
 
   const calls: any[][] = []
+  const redisStub = async (...args: any[]) => {
+    calls.push(args)
+    return options.redisResult === undefined ? null : options.redisResult
+  }
+  const pipelineStub = async (commands: any[]) => {
+    calls.push(['PIPELINE', commands])
+    return []
+  }
   const upstash = {
     netBucket: () => {},
-    redis: async (...args: any[]) => {
-      calls.push(args)
-      return options.redisResult === undefined ? null : options.redisResult
-    },
-    redisPipeline: async (commands: any[]) => {
-      calls.push(['PIPELINE', commands])
-      return []
-    },
+    redis: redisStub,
+    redisPipeline: pipelineStub,
+    // matchresult.njs binds its callers through scoped("match"); forwarding to the
+    // same stubs keeps the command assertions in this suite unchanged.
+    scoped: () => ({ redis: redisStub, redisPipeline: pipelineStub }),
   }
   const nchanMeta = {
     geoForRequest: async () => options.geo || { country: 'XX', city: '' },

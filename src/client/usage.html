@@ -334,6 +334,27 @@
       </section>
 
       <section
+        class="routes-section net-routes-section"
+        aria-label="KV store traffic"
+      >
+        <h2 class="chart-panel-title">KV STORE (UPSTASH)</h2>
+        <div class="table-scroll">
+          <table class="routes-table net-routes-table">
+            <thead>
+              <tr>
+                <th scope="col">Direction</th>
+                <th scope="col">Total</th>
+                <th scope="col">Calls</th>
+                <th scope="col">Bytes/call</th>
+              </tr>
+            </thead>
+            <tbody id="kv-rows"></tbody>
+            <tbody id="kv-summary"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section
         class="routes-section referrers-section"
         aria-label="Recent referrer"
       >
@@ -1159,6 +1180,113 @@
         return formatBytes(value)
       }
 
+      // The closing counters under a byte table: one or more groups, each a
+      // heading and then a label spanning the byte and count columns with its
+      // value in the same right-aligned numeric column as the rows above. Shared
+      // by the Nchan and KV panels so the two cannot drift apart.
+      function renderSummary(tbody, groups) {
+        if (!tbody) return
+        tbody.textContent = ""
+        groups.forEach(([heading, rows]) => {
+          const group = tbody.insertRow()
+          const groupLabel = group.insertCell()
+          groupLabel.colSpan = 4
+          groupLabel.className = "net-summary-group"
+          groupLabel.textContent = heading
+          rows.forEach(([label, value]) => {
+            const row = tbody.insertRow()
+            const name = document.createElement("span")
+            name.className = "net-summary-label"
+            name.textContent = label
+            const labelCell = row.insertCell()
+            labelCell.colSpan = 3
+            labelCell.appendChild(name)
+            const valueCell = row.insertCell()
+            valueCell.className = "net-summary-value"
+            valueCell.textContent = value
+          })
+        })
+      }
+
+      // Upstash (KV) traffic, from the `up.*` counters noteUpstash() writes on
+      // every redis()/redisPipeline() call. Only the request side is egress: it
+      // is part of the wire bytes the Nchan panel reconciles against, while the
+      // responses arrive inbound and never appear in `unaccounted`. Both numbers
+      // are payload lengths, so headers and TLS are outside them — bytes per
+      // call is the figure to read, because a small command still pays for a
+      // full request.
+      function renderKv(net) {
+        const body = document.getElementById("kv-rows")
+        if (!body || !net) return
+        const totals = net.totals || {}
+        const calls = totals["up.calls"] || 0
+        const directions = [
+          ["request out", totals["up.in"] || 0],
+          ["response in", totals["up.out"] || 0],
+        ].filter((entry) => entry[1] > 0 || calls > 0)
+
+        body.textContent = ""
+        if (directions.length === 0) {
+          const empty = body.insertRow().insertCell()
+          empty.colSpan = 4
+          empty.textContent = "nothing recorded yet"
+          return
+        }
+        directions.forEach(([label, bytes]) => {
+          const row = body.insertRow()
+          const name = document.createElement("span")
+          name.className = "net-route-name"
+          name.textContent = label
+          row.insertCell().appendChild(name)
+          row.insertCell().textContent = formatBytes(bytes)
+          row.insertCell().textContent = calls ? String(calls) : "–"
+          row.insertCell().textContent = calls
+            ? formatBytes(bytes / calls)
+            : "–"
+        })
+
+        // One row per caller, in the order a reader is likely to care about:
+        // the dashboard's usage pipeline first, then the arena, the lobby
+        // summary, and the presence peak. Bytes are response bytes: the data
+        // each caller reads back from KV, not the commands it sends.
+        const callers = ["usage", "arena", "summary", "peak", "match", "other"]
+          .map((scope) => ({
+            scope: scope,
+            calls: totals["up." + scope + ".calls"] || 0,
+            bytes: totals["up." + scope + ".out"] || 0,
+          }))
+          .filter((row) => row.calls > 0)
+        if (callers.length > 0) {
+          const heading = body.insertRow()
+          const headingCell = heading.insertCell()
+          headingCell.colSpan = 4
+          headingCell.className = "net-summary-group"
+          headingCell.textContent = "In by caller"
+          callers.forEach((row) => {
+            const tr = body.insertRow()
+            const name = document.createElement("span")
+            name.className = "net-route-name"
+            name.textContent = row.scope
+            tr.insertCell().appendChild(name)
+            tr.insertCell().textContent = formatBytes(row.bytes)
+            tr.insertCell().textContent = String(row.calls)
+            tr.insertCell().textContent = formatBytes(row.bytes / row.calls)
+          })
+        }
+
+        const meanMs = calls ? (totals["up.ms"] || 0) / calls : 0
+        renderSummary(document.getElementById("kv-summary"), [
+          [
+            "Calls",
+            [
+              ["round trips", String(calls)],
+              ["mean latency", calls ? `${meanMs.toFixed(1)} ms` : "–"],
+              ["errors", String(totals["up.err"] || 0)],
+            ],
+          ],
+        ])
+      }
+
       function renderNchanBreakdown(net) {
         const body = document.getElementById("nchan-breakdown")
         const summary = document.getElementById("nchan-summary")
@@ -1195,46 +1323,25 @@
           })
         }
 
-        if (summary) {
-          summary.textContent = ""
-          const summaryRows = [
-            [
-              "presence sub/unsub",
-              `${totals["presence.subs"] || 0}/${totals["presence.unsubs"] || 0}`,
-            ],
-            [
-              "table sub/unsub",
-              `${totals["table.subs"] || 0}/${totals["table.unsubs"] || 0}`,
-            ],
-            ["table spectator subs", String(totals["table.spectator_subs"] || 0)],
-          ]
-          if (typeof net.tx_bytes === "number") {
-            summaryRows.push(
-              ["wire bytes", formatBytes(net.tx_bytes)],
-              ["accounted", formatBytes(net.accounted_bytes || 0)],
-              ["unaccounted", formatSignedBytes(net.unaccounted_bytes || 0)]
-            )
-          }
-          const group = summary.insertRow()
-          const groupLabel = group.insertCell()
-          groupLabel.colSpan = 4
-          groupLabel.className = "net-summary-group"
-          groupLabel.textContent = "Subscriptions and wire"
-          summaryRows.forEach(([label, value]) => {
-            const row = summary.insertRow()
-            const name = document.createElement("span")
-            name.className = "net-summary-label"
-            name.textContent = label
-            const labelCell = row.insertCell()
-            // The label spans the byte and count columns; the value sits in the
-            // same right-aligned column as the bytes/msg figures above.
-            labelCell.colSpan = 3
-            labelCell.appendChild(name)
-            const valueCell = row.insertCell()
-            valueCell.className = "net-summary-value"
-            valueCell.textContent = value
-          })
+        const summaryRows = [
+          [
+            "presence sub/unsub",
+            `${totals["presence.subs"] || 0}/${totals["presence.unsubs"] || 0}`,
+          ],
+          [
+            "table sub/unsub",
+            `${totals["table.subs"] || 0}/${totals["table.unsubs"] || 0}`,
+          ],
+          ["table spectator subs", String(totals["table.spectator_subs"] || 0)],
+        ]
+        if (typeof net.tx_bytes === "number") {
+          summaryRows.push(
+            ["wire bytes", formatBytes(net.tx_bytes)],
+            ["accounted (incl. KV)", formatBytes(net.accounted_bytes || 0)],
+            ["unaccounted", formatSignedBytes(net.unaccounted_bytes || 0)]
+          )
         }
+        renderSummary(summary, [["Subscriptions and wire", summaryRows]])
       }
 
       // Both endpoints report since the server process started, so the two lines
@@ -1259,6 +1366,7 @@
           renderRoutes(net.value.routes, net.value.series)
           renderNchanBreakdown(net.value)
           renderNchanChart(net.value)
+          renderKv(net.value)
         }
       }
 

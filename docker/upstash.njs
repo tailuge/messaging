@@ -34,13 +34,41 @@ function netBucket(minute, metric, delta) {
     dict.set(key, JSON.stringify(bucket), NET_TTL_MS);
 }
 
-function noteUpstash(calls, reqBytes, respBytes, ms, failed) {
+// `scope` names the feature that issued the call. Every call is counted in the
+// aggregate `up.*` set and again under `up.<scope>.*`, so a caller can be ranked
+// against the whole without a second pass over the buckets. Unscoped callers use
+// "other".
+function noteUpstash(scope, calls, reqBytes, respBytes, ms, failed) {
     const minute = Math.floor(Date.now() / 60000);
     netBucket(minute, 'up.calls', calls);
     netBucket(minute, 'up.in', reqBytes);
     netBucket(minute, 'up.out', respBytes);
     netBucket(minute, 'up.ms', ms);
     if (failed) netBucket(minute, 'up.err', 1);
+    if (!scope) return;
+    const prefix = 'up.' + scope + '.';
+    netBucket(minute, prefix + 'calls', calls);
+    netBucket(minute, prefix + 'in', reqBytes);
+    netBucket(minute, prefix + 'out', respBytes);
+    netBucket(minute, prefix + 'ms', ms);
+    if (failed) netBucket(minute, prefix + 'err', 1);
+}
+
+// ---- caller attribution ---------------------------------------------------
+// `scoped("usage")` returns the two call helpers bound to one feature name.
+// Scope is per helper rather than a module-level value on purpose: several
+// requests are in flight in one worker at a time, so an ambient "current scope"
+// would attribute a call to whichever handler last set it.
+function scoped(scope) {
+    const name = typeof scope === "string" && scope ? scope : "other";
+    return {
+        redis: function () {
+            return callRedis(name, Array.prototype.slice.call(arguments));
+        },
+        redisPipeline: function (commands) {
+            return callPipeline(name, commands);
+        },
+    };
 }
 
 // Credentials + URL check shared by the single-command and pipeline callers, so
@@ -56,8 +84,15 @@ function redisEndpoint() {
     return { url: url.replace(/\/$/, ""), token: token };
 }
 
-async function redis() {
-    const args = Array.prototype.slice.call(arguments);
+function redis() {
+    return callRedis("other", Array.prototype.slice.call(arguments));
+}
+
+function redisPipeline(commands) {
+    return callPipeline("other", commands);
+}
+
+async function callRedis(scope, args) {
     // Plain property access, not destructuring: the njs bundled in the runtime image
     // rejects destructuring assignment outright (SyntaxError at load time), and this
     // code has never used it elsewhere.
@@ -72,7 +107,7 @@ async function redis() {
             body: body,
         });
     } catch (e) {
-        noteUpstash(1, body.length, 0, Date.now() - started, true);
+        noteUpstash(scope, 1, body.length, 0, Date.now() - started, true);
         throw e;
     }
     // text() rather than json(): the response body length is the outbound byte
@@ -83,10 +118,10 @@ async function redis() {
     try {
         data = JSON.parse(text);
     } catch (e) {
-        noteUpstash(1, body.length, text.length, ms, true);
+        noteUpstash(scope, 1, body.length, text.length, ms, true);
         throw e;
     }
-    noteUpstash(1, body.length, text.length, ms, Boolean(data && data.error));
+    noteUpstash(scope, 1, body.length, text.length, ms, Boolean(data && data.error));
     if (data.error) throw new Error(`Redis: ${data.error}`);
     return data.result;
 }
@@ -104,7 +139,7 @@ async function redis() {
 //    in the same pipeline observes them. That is why a read can safely ride along with
 //    the writes that feed it, where a sibling promise would race.
 // Commands are still billed individually; the saving is round trips, not commands.
-async function redisPipeline(commands) {
+async function callPipeline(scope, commands) {
     const endpoint = redisEndpoint();
     const body = JSON.stringify(commands);
     const started = Date.now();
@@ -116,7 +151,7 @@ async function redisPipeline(commands) {
             body: body,
         });
     } catch (e) {
-        noteUpstash(1, body.length, 0, Date.now() - started, true);
+        noteUpstash(scope, 1, body.length, 0, Date.now() - started, true);
         throw e;
     }
     const text = await res.text();
@@ -125,10 +160,10 @@ async function redisPipeline(commands) {
     try {
         data = JSON.parse(text);
     } catch (e) {
-        noteUpstash(1, body.length, text.length, ms, true);
+        noteUpstash(scope, 1, body.length, text.length, ms, true);
         throw e;
     }
-    noteUpstash(1, body.length, text.length, ms, !Array.isArray(data));
+    noteUpstash(scope, 1, body.length, text.length, ms, !Array.isArray(data));
     if (!Array.isArray(data)) {
         throw new Error(`Redis pipeline: ${data && data.error ? data.error : "unexpected response"}`);
     }
@@ -146,4 +181,5 @@ export default {
     noteUpstash: noteUpstash,
     redis: redis,
     redisPipeline: redisPipeline,
+    scoped: scoped,
 };

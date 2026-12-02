@@ -35,12 +35,23 @@ function loadNchanMeta(fsImpl: any = null, redisImpl: any = null, elide = false)
   }
   // Upstash is stubbed: only the daily online peak reaches it, and a test that
   // cares passes its own `redis`.
+  const redisStub =
+    redisImpl ||
+    function () {
+      return Promise.resolve(null)
+    }
   const upstash = {
-    redis:
-      redisImpl ||
-      function () {
-        return Promise.resolve(null)
-      },
+    redis: redisStub,
+    // nchan_meta.js reaches KV only through scoped("peak"), so the stub has to
+    // expose the scoped helpers and forward to the same recorder.
+    scoped: function () {
+      return {
+        redis: redisStub,
+        redisPipeline: function () {
+          return Promise.resolve([])
+        },
+      }
+    },
   }
   return new Function(
     'ngx',
@@ -552,7 +563,9 @@ describe('nchan_meta presence history sampling', () => {
       get: (key: string) => store.get(key),
       set: (key: string, value: string) => {
         store.set(key, value)
-        writes.push([key, value])
+        // The daily-peak record shares this zone (see the peak suite below), but
+        // it is not a presence sample, so it stays out of `writes`.
+        if (key !== 'peak') writes.push([key, value])
       },
     }
     return {
@@ -632,17 +645,30 @@ describe('nchan_meta presence history sampling', () => {
 describe('nchan_meta daily online peak', () => {
   const DAY = '{"date":"2026-10-21"}'
 
-  function load(count: number, redisImpl: any) {
+  // The maximum lives in the sampler's shared zone, so the stub has to behave
+  // like one. Two `load()` calls can be given the same dict to stand in for the
+  // two nginx workers sharing it.
+  function makeDict() {
+    const store = new Map<string, string>()
+    return {
+      get: (key: string) => store.get(key),
+      set: (key: string, value: string) => {
+        store.set(key, value)
+      },
+      delete: (key: string) => {
+        store.delete(key)
+      },
+      keys: () => [...store.keys()],
+    }
+  }
+
+  function load(count: number, redisImpl: any, dict: any = makeDict()) {
     const meta = loadNchanMeta(null, redisImpl)
     let online = count
     meta.ngx.shared.presence_live = {
       keys: () => Array.from({ length: online }, (_, i) => `u:user-${i}`),
     }
-    meta.ngx.shared.presence_history = {
-      get: () => undefined,
-      set: () => {},
-      delete: () => {},
-    }
+    meta.ngx.shared.presence_history = dict
     return {
       meta,
       setCount: (n: number) => {
@@ -722,6 +748,39 @@ describe('nchan_meta daily online peak', () => {
     expect(calls).toEqual([
       ['ZSCORE', 'onlinePeakUsage', DAY],
       ['ZADD', 'onlinePeakUsage', 'GT', '4', DAY],
+    ])
+  })
+
+  test('both workers share the maximum, so a new peak is one write', async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-10-21T10:00:00Z'))
+    const calls: any[][] = []
+    const redis = (...args: any[]) => {
+      calls.push(args)
+      return Promise.resolve(null)
+    }
+    const dict = makeDict()
+    const a = load(7, redis, dict)
+    const b = load(7, redis, dict)
+
+    await a.meta.recordPresenceCount()
+    // The second worker reads the maximum the first one published: it neither
+    // seeds nor writes the same count again.
+    await b.meta.recordPresenceCount()
+
+    expect(calls.filter(([cmd]) => cmd === 'ZSCORE')).toHaveLength(1)
+    expect(calls.filter(([cmd]) => cmd === 'ZADD')).toEqual([
+      ['ZADD', 'onlinePeakUsage', 'GT', '7', DAY],
+    ])
+
+    b.setCount(9)
+    await b.meta.recordPresenceCount()
+    // Worker A saw the same rise already, so 9 is not a new maximum for it.
+    a.setCount(9)
+    await a.meta.recordPresenceCount()
+
+    expect(calls.filter(([cmd]) => cmd === 'ZADD')).toEqual([
+      ['ZADD', 'onlinePeakUsage', 'GT', '7', DAY],
+      ['ZADD', 'onlinePeakUsage', 'GT', '9', DAY],
     ])
   })
 })
@@ -1049,6 +1108,118 @@ describe('nchan net_stats breakdown and reconciliation', () => {
     expect(history.tx_bytes).toBe(10000)
     expect(history.accounted_bytes).toBe(history.totals['presence.out'])
     expect(history.unaccounted_bytes).toBe(10000 - history.accounted_bytes)
+  })
+
+  test('counts KV request bytes as egress and leaves KV responses out of it', async () => {
+    const procNetDev = [
+      'Inter-|   Receive                                                |  Transmit',
+      ' face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets',
+      '  eth0:   50000     100    0    0    0     0          0         0    10000     100',
+    ].join('\n')
+    const fsStub = {
+      readFileSync: (p: string) => {
+        if (p === '/proc/net/dev') return procNetDev
+        throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
+      },
+    }
+    const meta = setupNetMeta(fsStub)
+    await meta.publish(makeReq('/publish/presence/lobby', JSON.stringify({ m: 'p', t: 'j', u: 'u1' })))
+
+    // Same shape noteUpstash() writes: the request bodies are outbound, the
+    // response bodies come back inbound. Merge into the minute the publish
+    // already wrote rather than replacing its presence counters.
+    const key = 'n:' + Math.floor(Date.now() / 60000)
+    const bucket = JSON.parse(meta.ngx.shared.net_stats.get(key) || '{}')
+    bucket['up.calls'] = 3
+    bucket['up.in'] = 400
+    bucket['up.out'] = 9000
+    meta.ngx.shared.net_stats.set(key, JSON.stringify(bucket))
+
+    const historyReq = makeReq('/api/net/history')
+    meta.net_history_api(historyReq)
+    const history = JSON.parse(historyReq.responseBody)
+
+    expect(history.totals['up.in']).toBe(400)
+    expect(history.totals['up.out']).toBe(9000)
+    // up.in is added to accounted egress, so it leaves the residual; up.out is
+    // inbound and must not be added, or accounted would claim bytes tx never sent.
+    expect(history.accounted_bytes).toBe(history.totals['presence.out'] + 400)
+    expect(history.unaccounted_bytes).toBe(10000 - history.accounted_bytes)
+  })
+})
+
+// upstash.njs attributes every call twice: once in the aggregate `up.*` set and
+// once under `up.<scope>.*`. Loaded for real rather than stubbed, because the key
+// names are the contract the dashboard panel reads.
+describe('upstash caller attribution', () => {
+  function loadUpstash(responseBody: string) {
+    const file = path.resolve(process.cwd(), 'docker/upstash.njs')
+    const source = fs.readFileSync(file, 'utf-8').replace(/^export default \{[\s\S]*?\};$/m, '')
+    const store = new Map<string, string>()
+    const ngx = {
+      log: () => {},
+      WARN: 'warn',
+      fetch: async () => ({ text: async () => responseBody }),
+      shared: {
+        net_stats: {
+          get: (key: string) => store.get(key),
+          set: (key: string, value: string) => store.set(key, value),
+          delete: (key: string) => store.delete(key),
+        },
+      },
+    }
+    const processStub = {
+      env: { UPSTASH_REDIS_REST_URL: 'https://kv.example', UPSTASH_REDIS_REST_TOKEN: 'token' },
+    }
+    const upstash = new Function('ngx', 'process', `${source}\n return { redis, redisPipeline, scoped };`)(
+      ngx,
+      processStub,
+    )
+    return { upstash, store }
+  }
+
+  function onlyBucket(store: Map<string, string>) {
+    const values = [...store.values()]
+    expect(values).toHaveLength(1)
+    return JSON.parse(values[0])
+  }
+
+  test('a scoped call lands in the aggregate and its own counters', async () => {
+    const { upstash, store } = loadUpstash('{"result":"ok"}')
+
+    await upstash.scoped('usage').redis('GET', 'k')
+
+    const bucket = onlyBucket(store)
+    expect(bucket['up.calls']).toBe(1)
+    expect(bucket['up.usage.calls']).toBe(1)
+    expect(bucket['up.usage.in']).toBe(JSON.stringify(['GET', 'k']).length)
+    expect(bucket['up.usage.out']).toBe('{"result":"ok"}'.length)
+    expect(bucket['up.usage.err']).toBeUndefined()
+  })
+
+  test('a pipeline counts as one round trip under its scope', async () => {
+    const { upstash, store } = loadUpstash('[{"result":1},{"result":2}]')
+
+    await upstash.scoped('arena').redisPipeline([
+      ['GET', 'a'],
+      ['HGETALL', 'b'],
+    ])
+
+    const bucket = onlyBucket(store)
+    expect(bucket['up.calls']).toBe(1)
+    expect(bucket['up.arena.calls']).toBe(1)
+    expect(bucket['up.usage.calls']).toBeUndefined()
+  })
+
+  test('an unscoped call is attributed to other, not to a feature', async () => {
+    const { upstash, store } = loadUpstash('{"result":"ok"}')
+
+    await upstash.redis('GET', 'k')
+
+    const bucket = onlyBucket(store)
+    expect(bucket['up.calls']).toBe(1)
+    expect(bucket['up.other.calls']).toBe(1)
+    expect(bucket['up.usage.calls']).toBeUndefined()
   })
 })
 

@@ -10,11 +10,23 @@ import upstash from './upstash.njs';
 import matchresult from './matchresult.njs';
 
 const netBucket = upstash.netBucket;
-const redis = upstash.redis;
-const redisPipeline = upstash.redisPipeline;
+// One KV scope per feature that reaches Upstash, so /api/net/history can rank
+// them separately instead of showing a single `up.*` lump: the usage pipeline,
+// the arena, and the lobby summary (hiscores, ELO, recent matches).
+const kvUsage = upstash.scoped("usage");
+const kvArena = upstash.scoped("arena");
+const kvSummary = upstash.scoped("summary");
 
 function json(r, status, obj) {
-    const payload = JSON.stringify(obj);
+    return jsonText(r, status, JSON.stringify(obj));
+}
+
+// The response writer for bodies that are already serialised. A summary_cache
+// entry is stored as the exact JSON the response carries, so a cache hit hands
+// the string straight back instead of parsing it for json() to stringify it
+// again. The byte count is identical either way, and this is the payload the
+// caller would have sent.
+function jsonText(r, status, payload) {
     noteApiOut(r, payload);
     r.headersOut['Content-Type'] = 'application/json';
     r.return(status, payload);
@@ -90,7 +102,7 @@ async function usage(r) {
     const key = metric.endsWith("Usage") ? metric : metric + "Usage";
     const date = new Date().toISOString().split("T")[0];
     try {
-        await redis("ZINCRBY", key, "1", JSON.stringify({ date: date }));
+        await kvUsage.redis("ZINCRBY", key, "1", JSON.stringify({ date: date }));
     } catch (e) {
         logApi("usage increment failed key=" + metric + ": " + (e && e.message ? e.message : e));
         return json(r, 502, { error: "Upstream error", message: e && e.message ? e.message : String(e) });
@@ -143,13 +155,13 @@ async function usageStats(r) {
     // invisible — there is deliberately no invalidation on write.
     const cacheKey = "usage:all";
     const cached = ngx.shared.summary_cache.get(cacheKey);
-    if (cached) return json(r, 200, JSON.parse(cached));
+    if (cached) return jsonText(r, 200, cached);
 
     let results;
     try {
         // Every ZRANGE in one pipeline request rather than one round trip per
         // key: this is the only place the whole set is read.
-        results = await redisPipeline(USAGE_KEYS.map(function (key) {
+        results = await kvUsage.redisPipeline(USAGE_KEYS.map(function (key) {
             return ["ZRANGE", key, "0", "-1", "WITHSCORES"];
         }));
     } catch (e) {
@@ -161,8 +173,9 @@ async function usageStats(r) {
     for (let i = 0; i < USAGE_KEYS.length; i += 1) {
         data[USAGE_KEYS[i]] = normalizeUsage(results[i]);
     }
-    ngx.shared.summary_cache.set(cacheKey, JSON.stringify(data), USAGE_CACHE_TTL_MS);
-    return json(r, 200, data);
+    const payload = JSON.stringify(data);
+    ngx.shared.summary_cache.set(cacheKey, payload, USAGE_CACHE_TTL_MS);
+    return jsonText(r, 200, payload);
 }
 
 // GET /api/usage/<metric> — daily counts for one metric, shaped as
@@ -181,12 +194,13 @@ async function usageSeries(r) {
     const keyName = metric.endsWith("Usage") ? metric : metric + "Usage";
     const cacheKey = "usage:" + keyName;
     const cached = ngx.shared.summary_cache.get(cacheKey);
-    if (cached) return json(r, 200, JSON.parse(cached));
+    if (cached) return jsonText(r, 200, cached);
 
-    const result = await redis("ZRANGE", keyName, "0", "-1", "WITHSCORES");
+    const result = await kvUsage.redis("ZRANGE", keyName, "0", "-1", "WITHSCORES");
     const rows = normalizeUsage(result);
-    ngx.shared.summary_cache.set(cacheKey, JSON.stringify(rows), USAGE_CACHE_TTL_MS);
-    return json(r, 200, rows);
+    const payload = JSON.stringify(rows);
+    ngx.shared.summary_cache.set(cacheKey, payload, USAGE_CACHE_TTL_MS);
+    return jsonText(r, 200, payload);
 }
 
 // GET /api/summary — lobby scoreboard, backed by the same Upstash KV the
@@ -235,7 +249,7 @@ const HISCORE_RULE_TYPES = RULE_TYPES.filter((rule) => rule !== "sagu");
 // ZREVRANGE, because the sorted set is scored by the game score: index 0 is the
 // best run. ZRANGE here would return the four worst scores instead.
 async function readHiscores() {
-    const results = await Promise.all(HISCORE_RULE_TYPES.map((rule) => redis("ZREVRANGE", `hiscore${rule}`, "0", "3")));
+    const results = await Promise.all(HISCORE_RULE_TYPES.map((rule) => kvSummary.redis("ZREVRANGE", `hiscore${rule}`, "0", "3")));
     const hiscores = {};
     for (let i = 0; i < HISCORE_RULE_TYPES.length; i += 1) {
         hiscores[HISCORE_RULE_TYPES[i]] = parseHiscores(results[i]);
@@ -278,7 +292,7 @@ function lobbyMatch(entry) {
 }
 
 async function readRecentMatches(limitMatches) {
-    const members = await redis("ZREVRANGE", "match_results", "0", String(limitMatches - 1));
+    const members = await kvSummary.redis("ZREVRANGE", "match_results", "0", String(limitMatches - 1));
     return (Array.isArray(members) ? members : []).map((member) => lobbyMatch(JSON.parse(member)));
 }
 
@@ -293,20 +307,20 @@ async function saguHiscores(r) {
     const limit = Math.min(Math.max(positiveInt(r.args.limit, 40), 1), 100);
     const cacheKey = "hiscores:" + rule + ":" + limit;
     const cached = ngx.shared.summary_cache.get(cacheKey);
-    if (cached) return json(r, 200, JSON.parse(cached));
+    if (cached) return jsonText(r, 200, cached);
 
     // The challenge page's rail lists the top 60 and asks for that many; the
     // read is an inclusive 0-(limit-1) range, best first.
     let result;
     try {
-        result = await redis("ZREVRANGE", `hiscore${rule}`, "0", String(limit - 1));
+        result = await kvSummary.redis("ZREVRANGE", `hiscore${rule}`, "0", String(limit - 1));
     } catch (e) {
         logApi("sagu hiscores read failed: " + (e && e.message ? e.message : e));
         return json(r, 502, { error: "Upstream error", message: e && e.message ? e.message : String(e) });
     }
-    const payload = { ruleType: rule, hiscores: parseHiscores(result) };
-    ngx.shared.summary_cache.set(cacheKey, JSON.stringify(payload));
-    return json(r, 200, payload);
+    const payload = JSON.stringify({ ruleType: rule, hiscores: parseHiscores(result) });
+    ngx.shared.summary_cache.set(cacheKey, payload);
+    return jsonText(r, 200, payload);
 }
 
 async function summaryTopPlayers(limitElo) {
@@ -314,7 +328,7 @@ async function summaryTopPlayers(limitElo) {
     const cached = ngx.shared.summary_cache.get(key);
     if (cached) return JSON.parse(cached);
 
-    const results = await Promise.all(RULE_TYPES.map((rule) => redis("HGETALL", `elo:${rule}`)));
+    const results = await Promise.all(RULE_TYPES.map((rule) => kvSummary.redis("HGETALL", `elo:${rule}`)));
     const topPlayers = {};
     for (let i = 0; i < RULE_TYPES.length; i += 1) {
         topPlayers[RULE_TYPES[i]] = parseTopPlayers(results[i], limitElo);
@@ -335,7 +349,7 @@ async function summary(r) {
 
     const cached = ngx.shared.summary_cache.get(key);
     if (cached) {
-        return json(r, 200, JSON.parse(cached));
+        return jsonText(r, 200, cached);
     }
 
     const results = await Promise.all([
@@ -343,9 +357,9 @@ async function summary(r) {
         summaryTopPlayers(limitElo),
         readRecentMatches(limitMatches),
     ]);
-    const payload = { hiscores: results[0], topPlayers: results[1], recentMatches: results[2] };
-    ngx.shared.summary_cache.set(key, JSON.stringify(payload));
-    return json(r, 200, payload);
+    const payload = JSON.stringify({ hiscores: results[0], topPlayers: results[1], recentMatches: results[2] });
+    ngx.shared.summary_cache.set(key, payload);
+    return jsonText(r, 200, payload);
 }
 
 const K_ACTIVE = "arena:active";
@@ -385,13 +399,13 @@ function transition(arena) {
 
 async function loadArena(arenaId) {
     const keys = arenaKeys(arenaId);
-    const raw = await redis("GET", keys.arena);
+    const raw = await kvArena.redis("GET", keys.arena);
     if (!raw) return null;
     let arena;
     try { arena = JSON.parse(raw); } catch (e) { throw new Error("Arena data corrupted in KV"); }
     const before = arena.status;
     transition(arena);
-    if (arena.status !== before) await redis("SET", keys.arena, JSON.stringify(arena));
+    if (arena.status !== before) await kvArena.redis("SET", keys.arena, JSON.stringify(arena));
     return arena;
 }
 
@@ -458,13 +472,18 @@ function parseHashEntries(result) {
     return entries;
 }
 
+// Reads arena:active, archives/finalizes every ended arena, and returns the
+// entries still in the hash. Callers that list the active arenas (arenaList)
+// use that return value instead of reading the same hash a second time. Returns
+// null when the read or the tidy failed, so a listing caller can fall back to
+// reading the hash itself.
 async function tidyFinishedArenas() {
     try {
-        const raw = await redis("HGETALL", K_ACTIVE);
+        const raw = await kvArena.redis("HGETALL", K_ACTIVE);
         const entries = parseHashEntries(raw);
         if (entries.length === 0) {
             logApi("tidy no active arenas, skipping");
-            return;
+            return entries;
         }
 
         const staleIds = [];
@@ -504,7 +523,7 @@ async function tidyFinishedArenas() {
                 arena.status = "finished";
                 arena.entrantCount = entrantCount;
                 arena.activeEntrantCount = activeEntrantCount;
-                const scores = scoresFromHgetall(await redis("HGETALL", arenaKeys(id).scores));
+                const scores = scoresFromHgetall(await kvArena.redis("HGETALL", arenaKeys(id).scores));
                 const leaderboard = buildLeaderboard(arena, scores);
                 const winner = leaderboard.find((row) => row.points > 0);
                 if (winner) {
@@ -524,14 +543,14 @@ async function tidyFinishedArenas() {
                 archiveArgs.push(String(Number(arena.endTime) || now), JSON.stringify(arena));
             } else {
                 const keys = arenaKeys(id);
-                await redis("DEL", keys.arena, keys.scores, keys.scored);
+                await kvArena.redis("DEL", keys.arena, keys.scores, keys.scored);
             }
         }
 
         // Archive first, then remove the active-hash entries. If cleanup is
         // interrupted, a later tidy can safely retry the same final snapshot.
         if (archiveArgs.length > 0) {
-            await redis.apply(null, ["ZADD", K_ARCHIVED, "NX"].concat(archiveArgs));
+            await kvArena.redis.apply(null, ["ZADD", K_ARCHIVED, "NX"].concat(archiveArgs));
             // Mirror the archive with a bounded winner list for the
             // front-end top-winners view: newest first, no-winner arenas
             // skipped, trimmed to the same 20-entry window. LPUSH+LTRIM, so
@@ -546,12 +565,12 @@ async function tidyFinishedArenas() {
                 const serialised = winnerEntries.map(function(e) {
                     return JSON.stringify({ userName: e.userName, arenaId: e.arenaId });
                 });
-                await redis.apply(null, ["LPUSH", K_WINNERS].concat(serialised));
-                await redis("LTRIM", K_WINNERS, "0", String(RESULT_HISTORY_LIMIT - 1));
+                await kvArena.redis.apply(null, ["LPUSH", K_WINNERS].concat(serialised));
+                await kvArena.redis("LTRIM", K_WINNERS, "0", String(RESULT_HISTORY_LIMIT - 1));
             }
         }
         if (staleIds.length > 0) {
-            await redis.apply(null, ["HDEL", K_ACTIVE].concat(staleIds));
+            await kvArena.redis.apply(null, ["HDEL", K_ACTIVE].concat(staleIds));
         }
 
         // Keep the newest 20 snapshots — a rolling history of finished arenas.
@@ -563,7 +582,7 @@ async function tidyFinishedArenas() {
         // over the limit, so the count check stays behind the same guard and the
         // quiet path keeps its call budget.
         if (archiveArgs.length > 0) {
-            const count = Number(await redis("ZCARD", K_ARCHIVED)) || 0;
+            const count = Number(await kvArena.redis("ZCARD", K_ARCHIVED)) || 0;
             if (count > RESULT_HISTORY_LIMIT) {
                 const evictCount = count - RESULT_HISTORY_LIMIT;
                 // ZPOPMIN returns [member, score, ...] — the flat pair shape
@@ -571,7 +590,7 @@ async function tidyFinishedArenas() {
                 // same call. Removing before deleting is deliberate: if the work
                 // is interrupted, the only possible outcome is invisible orphan
                 // keys, never an archived arena listed with its records gone.
-                const evicted = parseHashEntries(await redis("ZPOPMIN", K_ARCHIVED, String(evictCount)));
+                const evicted = parseHashEntries(await kvArena.redis("ZPOPMIN", K_ARCHIVED, String(evictCount)));
                 const delKeys = [];
                 for (let i = 0; i < evicted.length; i += 1) {
                     let evictedId = null;
@@ -590,12 +609,24 @@ async function tidyFinishedArenas() {
                     }
                 }
                 if (delKeys.length > 0) {
-                    await redis.apply(null, ["DEL"].concat(delKeys));
+                    await kvArena.redis.apply(null, ["DEL"].concat(delKeys));
                 }
             }
         }
+
+        // Everything removed from arena:active above was pushed to staleIds, so
+        // the write left exactly `entries` minus those ids in the hash. That is
+        // what a listing caller would read back, so hand it over instead of
+        // paying a second HGETALL.
+        if (staleIds.length === 0) return entries;
+        const survivors = [];
+        for (let i = 0; i < entries.length; i += 1) {
+            if (staleIds.indexOf(entries[i][0]) === -1) survivors.push(entries[i]);
+        }
+        return survivors;
     } catch (e) {
         logApi("tidyFinishedArenas error: " + (e && e.message ? e.message : e));
+        return null;
     }
 }
 
@@ -604,7 +635,7 @@ async function arenaWinnersGet(r) {
     // by LPUSH+LTRIM at write time and already ordered newest-first.
     // Each entry is a JSON-encoded {userName, arenaId} object; plain strings
     // are tolerated as a fallback for any legacy data.
-    const raw = (await redis("LRANGE", K_WINNERS, "0", String(RESULT_HISTORY_LIMIT - 1))) || [];
+    const raw = (await kvArena.redis("LRANGE", K_WINNERS, "0", String(RESULT_HISTORY_LIMIT - 1))) || [];
     const winners = [];
     const list = Array.isArray(raw) ? raw : [];
     for (let i = 0; i < list.length; i += 1) {
@@ -634,9 +665,10 @@ async function arenaList(r) {
     // archived and its winner written to arena:winners in the same round trip
     // that triggers the seed of the next tournament. Client-driven, matching
     // the poll cadence of active-arenas (30s) with no server timers.
-    await tidyFinishedArenas();
-    const raw = await redis("HGETALL", K_ACTIVE);
-    const entries = parseHashEntries(raw);
+    // The tidy hands back the entries it read, so the hot 30s poll costs one
+    // HGETALL instead of two; only a failed tidy falls back to reading again.
+    let entries = await tidyFinishedArenas();
+    if (!entries) entries = parseHashEntries(await kvArena.redis("HGETALL", K_ACTIVE));
     const arenas = [];
     for (let i = 0; i < entries.length; i += 1) {
         try {
@@ -654,13 +686,13 @@ async function arenaList(r) {
 async function arenaGet(r, arenaId) {
     const arena = await loadArena(arenaId);
     if (!arena) return json(r, 404, { error: "No arena found" });
-    const scores = scoresFromHgetall(await redis("HGETALL", arenaKeys(arenaId).scores));
+    const scores = scoresFromHgetall(await kvArena.redis("HGETALL", arenaKeys(arenaId).scores));
     return json(r, 200, { status: "success", arena, leaderboard: buildLeaderboard(arena, scores) });
 }
 
 async function arenaResultsGet(r) {
     await tidyFinishedArenas();
-    const snapshots = (await redis("ZREVRANGE", K_ARCHIVED, "0", String(RESULT_HISTORY_LIMIT - 1))) || [];
+    const snapshots = (await kvArena.redis("ZREVRANGE", K_ARCHIVED, "0", String(RESULT_HISTORY_LIMIT - 1))) || [];
     if (!Array.isArray(snapshots) || snapshots.length === 0) {
         return json(r, 200, { status: "success", results: [] });
     }
@@ -728,8 +760,8 @@ async function arenaCreate(r) {
         createdAt: start,
     };
     const keys = arenaKeys(id);
-    await redis("SET", keys.arena, JSON.stringify(arena), "NX");
-    await redis("HSET", K_ACTIVE, id, JSON.stringify(arena));
+    await kvArena.redis("SET", keys.arena, JSON.stringify(arena), "NX");
+    await kvArena.redis("HSET", K_ACTIVE, id, JSON.stringify(arena));
     return json(r, 201, { status: "success", arena });
 }
 
@@ -755,8 +787,8 @@ async function arenaJoin(r, arenaId) {
         });
     }
     const keys = arenaKeys(arenaId);
-    await redis("SET", keys.arena, JSON.stringify(arena));
-    await redis("HSET", K_ACTIVE, arenaId, JSON.stringify(arena));
+    await kvArena.redis("SET", keys.arena, JSON.stringify(arena));
+    await kvArena.redis("HSET", K_ACTIVE, arenaId, JSON.stringify(arena));
     return json(r, 200, { status: "success", arena });
 }
 
@@ -769,8 +801,8 @@ async function arenaLeave(r, arenaId) {
     const rec = arena.players.find((p) => p.playerId === playerId);
     if (!rec) return json(r, 404, { error: "Not a participant" });
     rec.active = false;
-    await redis("SET", arenaKeys(arenaId).arena, JSON.stringify(arena));
-    await redis("HSET", K_ACTIVE, arenaId, JSON.stringify(arena));
+    await kvArena.redis("SET", arenaKeys(arenaId).arena, JSON.stringify(arena));
+    await kvArena.redis("HSET", K_ACTIVE, arenaId, JSON.stringify(arena));
     return json(r, 200, { status: "success" });
 }
 
@@ -806,7 +838,7 @@ async function arenaResult(r, arenaId) {
     // challengeId scores `now`, outside the pruned range), so both ride in one request.
     // `ZADD NX` still decides duplicates on its own, which is why the branch below can
     // stay a hard gate: the increments must not be issued until it has answered.
-    const dedupe = await redisPipeline([
+    const dedupe = await kvArena.redisPipeline([
         ["ZREMRANGEBYSCORE", keys.scored, "-inf", String(cutoff)],
         ["ZADD", keys.scored, "NX", String(Date.now()), String(body.challengeId)],
     ]);
@@ -821,7 +853,7 @@ async function arenaResult(r, arenaId) {
     // rides after them rather than beside them: a pipeline executes in order, so it is
     // guaranteed to see every increment, where a sibling promise could race and return
     // a leaderboard missing the result just recorded.
-    const rawScores = (await redisPipeline([
+    const rawScores = (await kvArena.redisPipeline([
         ["HINCRBY", keys.scores, `p:${winnerId}`, winnerPoints],
         ["HINCRBY", keys.scores, `w:${winnerId}`, 1],
         ["HINCRBY", keys.scores, `g:${winnerId}`, 1],
