@@ -45,6 +45,10 @@ const ROUTE_SLUG = "match-results";
 const REPLAY_TTL_S = 432000;
 const MATCH_RESULTS_KEY = "match_results";
 const MATCH_RESULTS_TRIM = -33;
+// Ranks 0 to -33, i.e. the newest 32 entries, are what the sorted set keeps.
+// /api/summary reads that whole window at once and serves any smaller limit by
+// slicing, so there is one cached read and one key to invalidate.
+const MATCH_RESULTS_WINDOW = -MATCH_RESULTS_TRIM - 1;
 
 // Classic Elo, per the spec: K = 32, no deviation, no volatility, no decay.
 const K_FACTOR = 32;
@@ -178,6 +182,88 @@ async function buildRecord(r, body, replayData) {
     return record;
 }
 
+// ---- recent matches (read by /api/summary) ---------------------------------
+
+// Only these fields are read by the lobby's match table (src/client/info-panel.js):
+// the rule icon, winner/loser and scores, the Ago and City columns, the replay
+// button (id, locationCountry) and the arena/club/card decorations.
+// Everything else in the uploaded result - user agent, browser, os, version,
+// winner/loser ids, the bot flag - is dropped before the response is cached, so
+// it is not re-served on every summary request. The full entry stays untouched
+// in Upstash for the scoreboard.
+const LOBBY_MATCH_FIELDS = [
+    "id",
+    "ruleType",
+    "winner",
+    "winnerScore",
+    "loser",
+    "loserScore",
+    "timestamp",
+    "locationCity",
+    "locationCountry",
+    "arenaId",
+    "club",
+    "card",
+    "tableSize",
+    "freeaim",
+    "berserk",
+];
+
+function lobbyMatch(entry) {
+    const match = {};
+    for (let i = 0; i < LOBBY_MATCH_FIELDS.length; i += 1) {
+        const field = LOBBY_MATCH_FIELDS[i];
+        if (entry[field] !== undefined) match[field] = entry[field];
+    }
+    return match;
+}
+
+// The whole window, projected and serialised once, in a zone with no timeout:
+// the entry lives until the process restarts and every upload deletes it. One
+// key for the whole window keeps that invalidation to a single delete.
+const RECENT_MATCHES_CACHE_KEY = "mr:recent";
+
+function invalidateRecentMatches() {
+    const dict = ngx.shared.match_results_cache;
+    if (dict) dict.delete(RECENT_MATCHES_CACHE_KEY);
+}
+
+// A hit needs no serialisation of its own: the cached entry is already the JSON
+// array the summary response embeds. Unreadable entries are dropped rather than
+// trusted, since with no timeout a corrupt value would never age out.
+function cachedRecentMatches() {
+    const dict = ngx.shared.match_results_cache;
+    if (!dict) return null;
+    const raw = dict.get(RECENT_MATCHES_CACHE_KEY);
+    if (!raw) return null;
+    let parsed;
+    try {
+        parsed = JSON.parse(raw);
+    } catch (e) {
+        dict.delete(RECENT_MATCHES_CACHE_KEY);
+        return null;
+    }
+    if (!Array.isArray(parsed)) {
+        dict.delete(RECENT_MATCHES_CACHE_KEY);
+        return null;
+    }
+    return parsed;
+}
+
+// The newest matches for /api/summary, newest first. The KV read and the one
+// JSON.stringify happen on a fill only; every later call parses the cached array
+// and slices it.
+async function recentMatches(limitMatches) {
+    let matches = cachedRecentMatches();
+    if (!matches) {
+        const members = await kvMatch.redis("ZREVRANGE", MATCH_RESULTS_KEY, "0", String(MATCH_RESULTS_WINDOW - 1));
+        matches = (Array.isArray(members) ? members : []).map((member) => lobbyMatch(JSON.parse(member)));
+        const dict = ngx.shared.match_results_cache;
+        if (dict) dict.set(RECENT_MATCHES_CACHE_KEY, JSON.stringify(matches));
+    }
+    return matches.slice(0, limitMatches);
+}
+
 // ---- writes ----------------------------------------------------------------
 
 // The command list this upload would issue, built whether or not it will be sent
@@ -218,7 +304,16 @@ async function matchResult(r) {
         const replayData = body.replayData;
         const record = await buildRecord(r, body, replayData);
         const commands = await planWrites(record, replayData);
-        if (WRITES_ENABLED) await kvMatch.redisPipeline(commands);
+        if (WRITES_ENABLED) {
+            try {
+                await kvMatch.redisPipeline(commands);
+            } finally {
+                // Dropped even if the pipeline failed: a partial write may have
+                // landed, and one refetch is cheaper than a list that stays stale
+                // until the next restart. The dry run invalidates nothing.
+                invalidateRecentMatches();
+            }
+        }
         return json(r, 201, record);
     } catch (e) {
         logMatchResult("failed: " + (e && e.stack ? e.stack : e));
@@ -228,4 +323,4 @@ async function matchResult(r) {
 
 // Exported on the default (the only kind of import this njs accepts) so the pure
 // record building and the Elo maths can be exercised without the route.
-export default { matchResult, buildRecord, planWrites, planRatings, readRating, uid, WRITES_ENABLED };
+export default { matchResult, recentMatches, buildRecord, planWrites, planRatings, readRating, uid, WRITES_ENABLED };

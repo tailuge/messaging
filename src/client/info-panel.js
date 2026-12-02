@@ -176,8 +176,11 @@ class InfoPanel extends I18nElement {
   // Nothing to show under the HiScores until the summary has loaded.
   _bottomRow() {
     if (this._err || !this._data) return ''
-    const { hiscores, topPlayers, recentMatches } = this._data
-    const games = Object.keys(hiscores)
+    const { topPlayers, recentMatches } = this._data
+    // One Rankings table per rule with an ELO hash. Keyed off topPlayers rather
+    // than hiscores: the summary fetches HiScores only for the rules that have a
+    // table above, but every rule still has rankings. Sagu is left out here too.
+    const games = Object.keys(topPlayers).filter((game) => game !== 'sagu')
     return html` <div class="bottom-row">
       <div class="group recent">
         <div class="group-body">

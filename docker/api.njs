@@ -13,7 +13,8 @@ const netBucket = upstash.netBucket;
 const estimateResponseHeaderBytes = upstash.estimateResponseHeaderBytes;
 // One KV scope per feature that reaches Upstash, so /api/net/history can rank
 // them separately instead of showing a single `up.*` lump: the usage pipeline,
-// the arena, and the lobby summary (hiscores, ELO, recent matches).
+// the arena, and the lobby summary (hiscores, ELO). The recent-matches read is
+// matchresult.njs's, so it lands under `up.match.*`.
 const kvUsage = upstash.scoped("usage");
 const kvArena = upstash.scoped("arena");
 const kvSummary = upstash.scoped("summary");
@@ -245,9 +246,11 @@ function parseTopPlayers(result, limitElo) {
     return players.slice(0, limitElo);
 }
 
-// Sagu has its own feed (/api/hiscores/sagu) for the challenge page, so the
-// summary skips it and only reads the other four rules' sets.
-const HISCORE_RULE_TYPES = RULE_TYPES.filter((rule) => rule !== "sagu");
+// Only the rules whose HiScore table the lobby renders. Sagu has its own feed
+// (/api/hiscores/sagu) for the challenge page, and eightball has no HiScore
+// table in the panel at all. Its ELO rankings are unaffected: those come from
+// summaryTopPlayers(), which still reads every rule's hash.
+const HISCORE_RULE_TYPES = RULE_TYPES.filter((rule) => rule !== "sagu" && rule !== "eightball");
 
 // ZREVRANGE, because the sorted set is scored by the game score: index 0 is the
 // best run. ZRANGE here would return the four worst scores instead.
@@ -258,45 +261,6 @@ async function readHiscores() {
         hiscores[HISCORE_RULE_TYPES[i]] = parseHiscores(results[i]);
     }
     return hiscores;
-}
-
-// Only these fields are read by the lobby's match table (src/client/info-panel.js):
-// the rule icon, winner/loser and scores, the Ago and City columns, the replay
-// button (id, locationCountry) and the arena/club/card decorations.
-// Everything else in the uploaded result - user agent, browser, os, version,
-// winner/loser ids, the bot flag - is dropped before the response is cached, so
-// it is not re-served on every summary request. The full entry stays untouched
-// in Upstash for the scoreboard.
-const LOBBY_MATCH_FIELDS = [
-    "id",
-    "ruleType",
-    "winner",
-    "winnerScore",
-    "loser",
-    "loserScore",
-    "timestamp",
-    "locationCity",
-    "locationCountry",
-    "arenaId",
-    "club",
-    "card",
-    "tableSize",
-    "freeaim",
-    "berserk",
-];
-
-function lobbyMatch(entry) {
-    const match = {};
-    for (let i = 0; i < LOBBY_MATCH_FIELDS.length; i += 1) {
-        const field = LOBBY_MATCH_FIELDS[i];
-        if (entry[field] !== undefined) match[field] = entry[field];
-    }
-    return match;
-}
-
-async function readRecentMatches(limitMatches) {
-    const members = await kvSummary.redis("ZREVRANGE", "match_results", "0", String(limitMatches - 1));
-    return (Array.isArray(members) ? members : []).map((member) => lobbyMatch(JSON.parse(member)));
 }
 
 // GET /api/hiscores/sagu — only the sagu HiScores, best run first. The lobby's
@@ -358,7 +322,7 @@ async function summary(r) {
     const results = await Promise.all([
         readHiscores(),
         summaryTopPlayers(limitElo),
-        readRecentMatches(limitMatches),
+        matchresult.recentMatches(limitMatches),
     ]);
     const payload = JSON.stringify({ hiscores: results[0], topPlayers: results[1], recentMatches: results[2] });
     ngx.shared.summary_cache.set(key, payload);

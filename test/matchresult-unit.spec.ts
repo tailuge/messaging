@@ -31,8 +31,13 @@ function loadMatchResult(options: any = {}): any {
   }
   const pipelineStub = async (commands: any[]) => {
     calls.push(['PIPELINE', commands])
+    if (options.pipelineError) throw new Error(options.pipelineError)
     return []
   }
+  // The recent-matches cache, as the match_results_cache zone behaves:
+  // get() misses with undefined, no TTL involved.
+  const store = new Map<string, string>()
+  for (const [key, value] of Object.entries(options.seed || {})) store.set(key, value as string)
   const upstash = {
     netBucket: () => {},
     estimateResponseHeaderBytes: loadHeaderEstimator(),
@@ -45,7 +50,19 @@ function loadMatchResult(options: any = {}): any {
   const nchanMeta = {
     geoForRequest: async () => options.geo || { country: 'XX', city: '' },
   }
-  const ngx = { log: () => {}, ERR: 'err' }
+  const ngx = {
+    log: () => {},
+    ERR: 'err',
+    shared: {
+      match_results_cache: {
+        get: (key: string) => store.get(key),
+        set: (key: string, value: string) => {
+          store.set(key, value)
+        },
+        delete: (key: string) => store.delete(key),
+      },
+    },
+  }
 
   const mod = new Function(
     'ngx',
@@ -53,7 +70,7 @@ function loadMatchResult(options: any = {}): any {
     'upstash',
     'nchanMeta',
     `${source}
-     return { matchResult, buildRecord, planWrites, planRatings, readRating, uid, WRITES_ENABLED };`,
+     return { matchResult, recentMatches, buildRecord, planWrites, planRatings, readRating, uid, WRITES_ENABLED, MATCH_RESULTS_WINDOW, RECENT_MATCHES_CACHE_KEY };`,
   )(
     ngx,
     () => {
@@ -63,7 +80,7 @@ function loadMatchResult(options: any = {}): any {
     nchanMeta,
   )
 
-  return { mod, calls }
+  return { mod, calls, store }
 }
 
 function rating(overrides: any = {}): string {
@@ -375,5 +392,104 @@ describe('matchresult writes', () => {
     const commands = await mod.planWrites(record, '')
 
     expect(commands.map((command: any[]) => command[0])).not.toContain('SET')
+  })
+})
+
+// The recent-matches cache is the one read /api/summary makes through this
+// module: the first call after a write or a restart fetches, and every later
+// call is served from match_results_cache until an upload deletes the entry.
+describe('matchresult recent matches', () => {
+  const stored = (overrides: any = {}): string =>
+    JSON.stringify({
+      id: 'aaaabbbb',
+      ruleType: 'nineball',
+      winner: 'A',
+      winnerScore: 5,
+      loser: 'B',
+      loserScore: 2,
+      timestamp: 1795195347032,
+      locationCountry: 'GB',
+      ua: 'Mozilla/5.0',
+      winnerId: 'A-1234',
+      bot: false,
+      ...overrides,
+    })
+
+  test('only the lobby fields survive the projection', async () => {
+    const { mod } = loadMatchResult({ redisResult: [stored()] })
+
+    const matches = await mod.recentMatches(32)
+
+    expect(matches).toEqual([
+      {
+        id: 'aaaabbbb',
+        ruleType: 'nineball',
+        winner: 'A',
+        winnerScore: 5,
+        loser: 'B',
+        loserScore: 2,
+        timestamp: 1795195347032,
+        locationCountry: 'GB',
+      },
+    ])
+    expect(matches[0].ua).toBeUndefined()
+    expect(matches[0].winnerId).toBeUndefined()
+    expect(matches[0].bot).toBeUndefined()
+  })
+
+  test('one read of the whole window serves every limit', async () => {
+    const { mod, calls, store } = loadMatchResult({
+      redisResult: [stored({ id: 'one' }), stored({ id: 'two' }), stored({ id: 'three' })],
+    })
+
+    const two = await mod.recentMatches(2)
+    const one = await mod.recentMatches(1)
+
+    expect(two.map((m: any) => m.id)).toEqual(['one', 'two'])
+    expect(one.map((m: any) => m.id)).toEqual(['one'])
+    // The read always asks for the full retained window, ranks 0 to 31, and the
+    // cached entry holds all of it so a smaller limit never goes back to KV.
+    expect(mod.MATCH_RESULTS_WINDOW).toBe(32)
+    expect(calls).toEqual([['ZREVRANGE', 'match_results', '0', '31']])
+    expect(JSON.parse(store.get(mod.RECENT_MATCHES_CACHE_KEY) as string)).toHaveLength(3)
+  })
+
+  test('an unreadable or non-array entry is dropped and refetched', async () => {
+    for (const seed of ['{not json', '{"a":1}', 'null']) {
+      const { mod, calls, store } = loadMatchResult({
+        seed: { 'mr:recent': seed },
+        redisResult: [stored({ id: 'fresh' })],
+      })
+
+      const matches = await mod.recentMatches(32)
+
+      expect(matches.map((m: any) => m.id)).toEqual(['fresh'])
+      expect(calls).toHaveLength(1)
+      expect(JSON.parse(store.get(mod.RECENT_MATCHES_CACHE_KEY) as string)).toHaveLength(1)
+    }
+  })
+
+  test('a landed upload clears the cached window', async () => {
+    const { mod, store } = loadMatchResult({
+      seed: { 'mr:recent': '[]' },
+      redisResult: [null, null],
+    })
+
+    await mod.matchResult(fakeRequest({ winner: 'A', winnerScore: 1 }))
+
+    expect(store.has(mod.RECENT_MATCHES_CACHE_KEY)).toBe(false)
+  })
+
+  test('a failed write clears it too, and answers 500', async () => {
+    const { mod, store } = loadMatchResult({
+      seed: { 'mr:recent': '[]' },
+      pipelineError: 'upstream down',
+    })
+    const r = fakeRequest({ winner: 'A', winnerScore: 1 })
+
+    await mod.matchResult(r)
+
+    expect(r.answered[0].status).toBe(500)
+    expect(store.has(mod.RECENT_MATCHES_CACHE_KEY)).toBe(false)
   })
 })
