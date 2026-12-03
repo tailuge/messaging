@@ -253,9 +253,14 @@ function parseTopPlayers(result, limitElo) {
 const HISCORE_RULE_TYPES = RULE_TYPES.filter((rule) => rule !== "sagu" && rule !== "eightball");
 
 // ZREVRANGE, because the sorted set is scored by the game score: index 0 is the
-// best run. ZRANGE here would return the four worst scores instead.
+// best run. ZRANGE here would return the four worst scores instead. The three
+// reads ride in one pipeline request: commands are still billed individually, so
+// this saves round trips, not bytes. Order is preserved, so results[i] is still
+// HISCORE_RULE_TYPES[i]'s set.
 async function readHiscores() {
-    const results = await Promise.all(HISCORE_RULE_TYPES.map((rule) => kvSummary.redis("ZREVRANGE", `hiscore${rule}`, "0", "3")));
+    const results = await kvSummary.redisPipeline(
+        HISCORE_RULE_TYPES.map((rule) => ["ZREVRANGE", `hiscore${rule}`, "0", "3"])
+    );
     const hiscores = {};
     for (let i = 0; i < HISCORE_RULE_TYPES.length; i += 1) {
         hiscores[HISCORE_RULE_TYPES[i]] = parseHiscores(results[i]);
@@ -295,7 +300,9 @@ async function summaryTopPlayers(limitElo) {
     const cached = ngx.shared.summary_cache.get(key);
     if (cached) return JSON.parse(cached);
 
-    const results = await Promise.all(RULE_TYPES.map((rule) => kvSummary.redis("HGETALL", `elo:${rule}`)));
+    // One pipeline for every rule's hash, for the same round-trip reason as
+    // readHiscores. Ordered, so results[i] is RULE_TYPES[i]'s hash.
+    const results = await kvSummary.redisPipeline(RULE_TYPES.map((rule) => ["HGETALL", `elo:${rule}`]));
     const topPlayers = {};
     for (let i = 0; i < RULE_TYPES.length; i += 1) {
         topPlayers[RULE_TYPES[i]] = parseTopPlayers(results[i], limitElo);
