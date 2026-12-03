@@ -280,3 +280,58 @@ In this capture, `presence.out` is **27.4 MB** (`18.9 MB` from `4,737` joins, `5
 
 - **Raise `nchan_websocket_ping_interval` (`docker/nchan.conf`)**: Currently `20s` on table, presence, and arena subscribers. Increasing to `45s`–`55s` (still under Render's proxy idle timeout) halves WebSocket ping frame overhead at 40+ concurrent connections with no UX impact.
 - **Keep diagnostic `meta` fields out of broadcast presence frames (`docker/nchan_meta.js`)**: Every non-elided presence frame fans out to all `N` subscribers. Keeping only the minimal timestamp (`t`) on broadcast frames while storing `ua`/`origin`/`geo` in `presence_live` (served to the dashboard via `/api/online/presence`) shrinks every `join` and `change` broadcast by `N×`.
+
+## Detailed implementation plan (Lazy 5s Grace Sweep)
+
+Server-only change in `docker/nginx.conf` and `docker/nchan_meta.js` (no client or `src/` changes required).
+
+### 1. Add `leave_grace` shared dict (`docker/nginx.conf`)
+Add alongside the existing `js_shared_dict_zone` directives (around `presence_live`):
+```nginx
+js_shared_dict_zone zone=leave_grace:32K type=string timeout=5m;
+```
+- Key: `<userId>`, value: `String(Date.now())` (the timestamp of the first leave/unsub signal).
+- `32K` (nginx minimum) holds hundreds of concurrent grace entries; `5m` zone timeout is safety GC only.
+
+### 2. Add `deferLeave(userId)`, `clearDeferredLeave(userId)`, and `flushExpiredLeaves(r)` (`docker/nchan_meta.js`)
+- **`LEAVE_GRACE_MS = 5000`**.
+- **`deferLeave(userId)`**:
+  - If `!userId || userId === "unknown"`, return.
+  - Only set if not already present (`if (!ngx.shared.leave_grace.get(userId)) ngx.shared.leave_grace.set(userId, String(Date.now()));`) so the 5s clock starts on the first signal (`pagehide` `leave` or `presence_unsub`), not reset by the second.
+- **`clearDeferredLeave(userId)`**:
+  - If `userId && userId !== "unknown"`, `ngx.shared.leave_grace.delete(userId);`.
+- **`async function flushExpiredLeaves(r)`**:
+  - `const grace = ngx.shared.leave_grace; if (!grace) return;`
+  - `const keys = grace.keys() || []; if (keys.length === 0) return;` (O(1) fast-path when no users are in grace).
+  - `const now = Date.now();`
+  - For each `uid` in `keys`:
+    - `const leavingAt = parseInt(grace.get(uid), 10) || 0;`
+    - If `!leavingAt || now - leavingAt < LEAVE_GRACE_MS`, `continue`.
+    - `grace.delete(uid);`
+    - `ngx.shared.presence_live.delete(PRESENCE_KEY_PREFIX + uid);`
+    - `clearChallengesFrom(uid);`
+    - Guard against a 2-worker race with `if (leaveAlreadyPublished(uid)) continue;` (existing helper in `nchan_meta.js`).
+    - `await publish_auto_leave(r, "/internal/publish/presence/lobby", { m: "p", t: "l", u: uid }, { t: now, o: "internal" });`
+
+### 3. Hook the 4 Nchan/presence entry points (`docker/nchan_meta.js`)
+1. **`presence_unsub(r)`**:
+   - Keep `noteSubscriber`, `noteNetMetric("presence.unsubs", 1)`, and `incrementStat(...)`.
+   - Replace `ngx.shared.presence_live.delete(...)` + `await publish_leave(r, userId)` with `deferLeave(userId)` and `r.return(204)`.
+2. **`publish(r)`**:
+   - **Important**: handle `isPresenceLeave` *before* `updatePresenceRegistry(...)`, because `updatePresenceRegistry()` currently deletes `presence_live` and calls `clearChallengesFrom(userId)` on `type === "leave" | "l"`.
+   - When `isPresenceLeave`: record `noteNetMetric("presence.in", inBytes)`, `incrementStat("publish_requests_total")`, `incrementStat("presence_publish_total")`, `incrementStat("presence_leave_total")`, call `deferLeave(uid)`, `await flushExpiredLeaves(r)`, and `r.return(204, "")` (skipping `updatePresenceRegistry` and Nchan publish).
+   - When `isPresence && !isPresenceLeave` (a `join` or `heartbeat` via `/publish`): call `clearDeferredLeave(uid)` *before* `await flushExpiredLeaves(r)` so a returning user is never swept, then proceed with `updatePresenceRegistry` + `elidePresence` as today.
+   - On non-leave publishes (including table publishes if desired, or presence publishes): `await flushExpiredLeaves(r)`.
+3. **`presence_heartbeat(r)`**:
+   - Call `clearDeferredLeave(userId)` and `await flushExpiredLeaves(r)`.
+4. **`presence_sub(r)`**:
+   - Make `async function presence_sub(r)` (compatible with `js_content`).
+   - Call `clearDeferredLeave(userId)` (when `userId !== "unknown"`) and `await flushExpiredLeaves(r)` before `r.return(200)`.
+
+### 4. Filter expired grace entries in `getPresenceFrames()` (`docker/nchan_meta.js`)
+- Inside `getPresenceFrames()` (used by `/api/online/presence` and `/api/online`):
+  - Check `ngx.shared.leave_grace.get(uid)`; if present and `now - leavingAt >= LEAVE_GRACE_MS`, skip that frame so snapshots never show stale leavers during quiet hours.
+
+### 5. Verification
+- **Unit/integration (`npm run test`)**: verify existing presence, auto-leave, and `leaveAlreadyPublished` tests; add/adjust test for `online -> offline -> online` within 5s (expect 0 `leave` / 0 `join` fanout) vs `>5s` (expect `auto_leave` on next event).
+- **Docker check (`./docker/testnchan.sh`)**: verify Nchan config reloads cleanly and `/api/online/presence` + `presence_unsub` behave as expected.
