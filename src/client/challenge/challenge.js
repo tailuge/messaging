@@ -193,9 +193,26 @@ function shuffleDishes(dishes) {
 // Rows this page uploaded, so the draw can mark the one that just arrived.
 const newRowKeys = new Set()
 
+// Scroll the rail to a row that just landed, when it sits outside the part of
+// the 60-row list the rail is showing. Only the rail scrolls, not the page: an
+// upload usually arrives behind the open game overlay, so the page underneath
+// stays where the player left it.
+function revealBreakRow(row) {
+  const rail = breakList.parentElement
+  if (!rail) return
+  const railRect = rail.getBoundingClientRect()
+  const rowRect = row.getBoundingClientRect()
+  // A row already fully inside the rail needs nothing.
+  if (rowRect.top >= railRect.top && rowRect.bottom <= railRect.bottom) return
+  // Centre it in the rail, which also brings the rows around it into view.
+  rail.scrollTop += rowRect.top - railRect.top - (railRect.height - rowRect.height) / 2
+}
+
 // Draw the rail from `saguScores` alone, so a run uploaded this session can be
-// shown without waiting for the server's cached feed to catch up.
-function renderSaguHiscores() {
+// shown without waiting for the server's cached feed to catch up. `revealNew`
+// scrolls the rail to the uploaded row; a redraw for a resize leaves the rail
+// where the player put it.
+function renderSaguHiscores({ revealNew = false } = {}) {
   breakList.replaceChildren()
   if (!saguScores.length) {
     breakStatus.textContent = '아직 기록이 없습니다. 첫 기록을 남겨보세요.'
@@ -204,6 +221,9 @@ function renderSaguHiscores() {
   breakStatus.textContent = ''
   const slots = emojiSlotCount()
   drawnSlots = slots
+  // The row this draw marks as new, so it can be scrolled to once the list is
+  // in the document and has a position to measure.
+  let newRow = null
   saguScores.forEach((entry) => {
     const row = document.createElement('li')
 
@@ -258,9 +278,13 @@ function renderSaguHiscores() {
 
     line.append(name, emoji, emojiSlots, score)
     row.appendChild(line)
-    if (newRowKeys.has(rowKey(entry))) row.classList.add('is-new')
+    if (newRowKeys.has(rowKey(entry))) {
+      row.classList.add('is-new')
+      if (!newRow) newRow = row
+    }
     breakList.appendChild(row)
   })
+  if (revealNew && newRow) revealBreakRow(newRow)
 }
 
 // The slot count is a breakpoint decision, so a rotation or a window resize can
@@ -600,7 +624,7 @@ async function maybeUploadSaguScore(data) {
   // Fire and forget: the row is added and drawn before the request goes out,
   // and the request is neither awaited nor retried.
   addLocalSaguScore({ id: undefined, name, score })
-  renderSaguHiscores()
+  renderSaguHiscores({ revealNew: true })
   showHiscoreToast()
   fetch(url, {
     method: 'POST',
