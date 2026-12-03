@@ -238,3 +238,45 @@ service-initiated private link 0 MB.
 - `/api/summary` → `hiscores`, `topPlayers`, `recentMatches`.
 - `/api/stats` → `net`: rolling 60-minute window (`window_minutes` 60, its `totals`, `routes`, `subscribers`).
 - `/api/stats` → `ip_cache` (255 entries), `referrer_cache` (191 entries), `njs_logs` (19 lines).
+
+## Options to stay within Render 5 GB/month budget (up to 40 concurrent)
+
+Baseline from this 10h 32m capture (`19` online users, `32` Nchan subscribers): `system.network.tx_bytes` = **82.2 MB** (~7.8 MB/h), and Render MTD egress = **222 MB** (`96 MB` WebSocket, `83 MB` HTTP, `41 MB` service-initiated). Because presence fan-out scales roughly **O(N²)** (each join/leave broadcasts to all `N` subscribers) while HTTP reads scale **O(N)**, doubling to 40 concurrent users pushes WebSocket + HTTP egress toward/past the 5 GB/month cap unless churn and repeat payloads are trimmed.
+
+### 1. Minimise join/leave cycles (biggest WebSocket + HTTP win)
+
+In this capture, `presence.out` is **27.4 MB** (`18.9 MB` from `4,737` joins, `5.45 MB` from `3,021` leaves/auto-leaves) and `presence.subs` / `presence.unsubs` hit **3,029 / 2,953** in 10.5 hours — driven by mobile tab backgrounding, brief socket drops, and lobby↔game page navigations.
+
+- **Add a 5-second server-only grace window before broadcasting `leave` / `auto_leave` (`docker/nchan_meta.js`, `docker/nchan.conf`)**:
+  Render runs a persistent Nginx/NJS container (not a serverless function that sleeps), so the event loop is always live. When a user navigates between lobby pages and a game, the browser fires `pagehide` (explicit `leave` via `publish`) + closes the WebSocket (`presence_unsub`), then opens a new WebSocket (`presence_sub`) and sends `join` within ~0.5–3s. Today `presence_unsub` immediately deletes `presence_live` and broadcasts `auto_leave`, so the reconnect cannot hit `elidePresence` and broadcasts a full `join` to all `N` subscribers. Two server-only ways to absorb these quick on/off/on pulses:
+  - **Option A — 5s `setTimeout` inside `presence_unsub`**: `/internal/presence/unsub` already sets `proxy_ignore_client_abort on;` (`nchan.conf:184`, default `proxy_read_timeout` is `60s`). On disconnect, record `pending_leave:<uid> = Date.now()` in a shared dict and `await new Promise(r => setTimeout(r, 5000))` *before* calling `r.return(204)` (NJS ties timers to the request lifecycle, so it must await before returning). After 5s, if `presence_sub` or a `join`/`heartbeat` cleared `pending_leave:<uid>`, do nothing — `presence_live` still holds `previous`, so the new page's `join` goes through `elidePresence` (0 bytes if unchanged, or a small `change` frame if `tableId`/`arenaId` changed). Otherwise delete `presence_live` and publish `auto_leave`. Holds 1 internal connection slot per disconnecting user for 5s (`worker_connections 1024`, negligible at 40 concurrent).
+  - **Option B — Lazy "next event" sweep (recommended, no `setTimeout`, zero held connections)**:
+    - **Why it fits better than `setTimeout`**: Zero held Nginx connections, no `proxy_read_timeout` / worker-reload edge cases, and zero per-timer overhead. At 40 concurrent users, `presence_heartbeat` (`120s` per user ≈ 1 every 3s) plus `publish()` and `presence_sub()` drive the sweep every few seconds; during quiet hours, if the last user leaves, no subscribers are left anyway.
+    - **State (`docker/nginx.conf`)**: Add a `32K` shared dict `js_shared_dict_zone zone=leave_grace:32K type=string timeout=5m;` storing `<uid> -> <leavingAtMs>`. Keeping it separate from `presence_live` leaves `previous` intact for `elidePresence` without extra JSON parsing.
+    - **Defer leave on `presence_unsub` and explicit `leave` (`docker/nchan_meta.js`)**:
+      - In `presence_unsub(r)`: keep subscriber/metric accounting, but instead of deleting `presence_live` and calling `publish_leave()`, write `leave_grace.set(uid, String(Date.now()))` (only if not already set, so the 5s clock starts at the first signal) and return `204` immediately.
+      - In `publish(r)` for `isPresenceLeave` (`pagehide` explicit `leave`): do the same — record `leave_grace.set(uid, String(Date.now()))` and return `204` without deleting `presence_live` or publishing to Nchan.
+    - **Cancel on reconnect (`presence_sub`, non-leave `publish`, `presence_heartbeat`)**: Call `leave_grace.delete(uid)` as soon as `uid` re-subscribes or sends a `join`/`heartbeat`. Because `presence_live` was preserved, `elidePresence` sees `previous` and either suppresses the frame (`unchanged`, 0 bytes) or emits a small `change` frame (`tableId` / `arenaId` diff).
+    - **Sweep (`flushExpiredLeaves(r)`) on `publish()`, `presence_heartbeat()`, `presence_sub()`**:
+      - Fast path: `leave_grace.keys()` is empty most of the time (O(1) no-op).
+      - For any `uid` with `now - leavingAt >= 5000`: delete from `leave_grace` and `presence_live`, guard against a 2-worker race with `leaveAlreadyPublished(uid)` (already in `nchan_meta.js`), and call `publish_auto_leave(...)`.
+      - In `online_presence_api(r)` (read-only): skip any user whose `leave_grace` timestamp is `>= 5000ms` old so snapshots stay accurate even during quiet periods.
+  - **Impact**: `join` (`18.94 MB`) + `leave` (`3.37 MB`) + `auto_leave` (`2.08 MB`) account for **24.39 MB of 27.40 MB (89%)** of `presence.out` in this capture.
+- **Use `heartbeat` instead of `join` on tab resume (`src/messagingclient.ts` / `src/lobby.ts`)**: `resumeSession()` calls `l.syncPresence()` with no args, which defaults to `type: 'join'` on `/publish/presence/lobby` and always calls `l.refreshSnapshot()` (`GET /api/online/presence`, `3,811` calls / `9.18 MB` in sample). Sending `{ type: 'heartbeat' }` (hits `/api/presence/heartbeat`, suppressed when unchanged) and only fetching `/api/online/presence` when the WebSocket actually reconnected cuts both HTTP snapshot calls and join fan-out while keeping presence rates identical.
+
+### 2. `/api/summary` caching & ETags (HTTP + Upstash win)
+
+`summary` had `206` calls (`1.24 MB` uncompressed, ~`1,494 B` gzipped/call) and triggered `715` Upstash calls (`up.summary.out` = **18.6 MB**).
+
+- **Add `ETag` + `If-None-Match` (`304 Not Modified`) in `summary()` (`docker/api.njs`)**: Hash or version the cached summary string in `summary_cache` and return `304` (0-byte body) when `If-None-Match` matches.
+- **Increase `summary_cache` and `Cache-Control` TTLs (`docker/nginx.conf`, `docker/api.njs`)**: `summary_cache` defaults to `30s` (`nginx.conf:216`) and `summary()` sets `Cache-Control: public, max-age=60, s-maxage=60`. Raising `summary_cache` TTL to e.g. `300s`–`900s` (invalidated on match-result/hiscore writes, like `match_results_cache`) and `Cache-Control` to `public, max-age=300, s-maxage=300, stale-while-revalidate=600` avoids both repeat Render HTTP responses and Upstash reads.
+
+### 3. `/api/online/presence` ETags & static caching
+
+- **Add `ETag` + `If-None-Match` to `online_presence_api()` (`docker/nchan_meta.js`)**: `/api/online/presence` is the top HTTP route (`3,811` calls, `9.18 MB` uncompressed) and currently sends `Cache-Control: no-store` with no `ETag`. A lightweight monotonic `presence_ver` counter in `ngx.shared` (bumped on `updatePresenceRegistry`, `presence_unsub`, and `updateChallengeRegistry`) allows `304 Not Modified` whenever neither the online list nor held challenges changed.
+- **Enable caching & full `gzip_types` for static files (`docker/nchan.conf`, `docker/nginx.conf`)**: `location /` (`nchan.conf:352`) sets `expires -1;` (`no-cache`) on all static files, and `gzip_types` (`nginx.conf:126`) omits `text/css` and `image/svg+xml`. Adding those MIME types and replacing `expires -1` with `expires 5m` (or long cache on hashed assets) eliminates redundant static re-downloads.
+
+### 4. WebSocket & payload micro-optimisations (`docker/`)
+
+- **Raise `nchan_websocket_ping_interval` (`docker/nchan.conf`)**: Currently `20s` on table, presence, and arena subscribers. Increasing to `45s`–`55s` (still under Render's proxy idle timeout) halves WebSocket ping frame overhead at 40+ concurrent connections with no UX impact.
+- **Keep diagnostic `meta` fields out of broadcast presence frames (`docker/nchan_meta.js`)**: Every non-elided presence frame fans out to all `N` subscribers. Keeping only the minimal timestamp (`t`) on broadcast frames while storing `ua`/`origin`/`geo` in `presence_live` (served to the dashboard via `/api/online/presence`) shrinks every `join` and `change` broadcast by `N×`.
