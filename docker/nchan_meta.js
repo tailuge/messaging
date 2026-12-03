@@ -1157,8 +1157,11 @@ async function publish(r) {
     r.return(204, "");
     return;
   }
-  await flushExpiredLeaves(r);
+  // A reconnecting user cancels their own deferred leave before the sweep.
+  // Otherwise a presence frame arriving after the grace deadline can flush
+  // that user's leave immediately before clearing it.
   if (isPresence) clearDeferredLeave(uid);
+  await flushExpiredLeaves(r);
   try {
     await updatePresenceRegistry(r, reqText, body, incoming, existingRaw, meta.t);
     updateChallengeRegistry(r, body);
