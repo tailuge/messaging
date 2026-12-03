@@ -5,8 +5,9 @@
 import '../topbar.js'
 import '../remote-inbox.js'
 import { logUsage } from '../logusage.js'
-import { API_BASE, SCOREBOARD_URL, replayUrl, reportPageReferrer } from '../utils.js'
+import { API_BASE, NCHANBASE, SCOREBOARD_URL, replayUrl, reportPageReferrer } from '../utils.js'
 import { userStore, isAnonymousName } from '../user-store.js'
+import { withLobbyUrl } from './game-url.js'
 
 logUsage('challenge')
 // Record where this page's visits came from for the usage dashboard.
@@ -368,7 +369,7 @@ const saguUrl = () => {
   // One randomised rack feeds both parameters, so the shot always aims at the
   // reds where this launch put them.
   const balls = saguBalls()
-  return (
+  return withLobbyUrl(
     SAGU_GAME_BASE +
     '?ruletype=sagu&speedrun&practice&raceTo=' +
     MAX_SCORE +
@@ -376,7 +377,9 @@ const saguUrl = () => {
     `&init=${encodeURIComponent(JSON.stringify(balls.flat()))}` +
     `&initShot=${encodeURIComponent(JSON.stringify(saguShot(balls)))}` +
     `&userId=${encodeURIComponent(userStore.clientId)}` +
-    `&userName=${encodeURIComponent(userStore.userName)}`
+    `&userName=${encodeURIComponent(userStore.userName)}`,
+    window.location,
+    NCHANBASE,
   )
 }
 const saguOverlay = document.getElementById('sagu-overlay')

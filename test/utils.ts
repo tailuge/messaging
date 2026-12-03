@@ -14,6 +14,14 @@ let globalClients: MessagingClient[] = []
 export async function startContainer(): Promise<string> {
   if (globalServer) return globalServer
 
+  // Point integration specs at an already running local Nchan image when
+  // debugging deployment behavior. Without this opt-in, keep using the
+  // disposable Testcontainers instance below.
+  if (process.env.NCHAN_TEST_URL) {
+    globalServer = process.env.NCHAN_TEST_URL.replace(/\/$/, '')
+    return globalServer
+  }
+
   globalContainer = await new GenericContainer(CONTAINER_IMAGE).withExposedPorts(8080).withUser('root').start()
 
   const port = globalContainer.getMappedPort(8080)

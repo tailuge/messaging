@@ -1587,6 +1587,29 @@ describe('nchan_meta duplicate leave suppression', () => {
     )
   })
 
+  test('an iframe ruleType change is fanned out after an expired deferred leave', async () => {
+    const { request, unsubscribe, published } = setup()
+    const start = Date.now()
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(start)
+    try {
+      await request({ ...alice, r: 'eat' })
+      await unsubscribe('user-1')
+
+      // The iframe takes over the same userId and changes the lobby status.
+      // Its frame must reach subscribers before cleanup can publish a stale
+      // leave for the previous page's closed presence socket.
+      clock.mockReturnValue(start + 6000)
+      await request({ ...alice, r: 'sagu-eat' })
+    } finally {
+      clock.mockRestore()
+    }
+
+    const frames = published.map((frame) => JSON.parse(frame))
+    expect(frames).toContainEqual(expect.objectContaining({ u: 'user-1', r: 'sagu-eat' }))
+    expect(frames.filter((frame) => frame.u === 'user-1' && frame.t === 'l')).toHaveLength(0)
+    expect(frames[frames.length - 1]).toMatchObject({ u: 'user-1', r: 'sagu-eat' })
+  })
+
   test('an expired unsubscribe is published even when the registry never held the user', async () => {
     const { meta, unsubscribe, published } = setup()
     await unsubscribe('autoprobe')

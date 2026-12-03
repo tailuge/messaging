@@ -418,8 +418,9 @@ function deferLeave(userId) {
 function clearDeferredLeave(userId) {
   const grace = ngx.shared.leave_grace;
   if (!grace || !userId || userId === "unknown") return;
-  const leavingAt = parseInt(grace.get(userId), 10) || 0;
-  if (leavingAt && Date.now() - leavingAt >= LEAVE_GRACE_MS) return;
+  // Any fresh presence frame proves the user has reconnected, even when it
+  // arrives just after the grace deadline. Keep this ahead of the sweeper so
+  // it cannot publish a stale leave immediately before processing that frame.
   grace.delete(userId);
 }
 
@@ -2131,8 +2132,8 @@ async function presence_heartbeat(r) {
     return;
   }
   try {
-    await flushExpiredLeaves(r);
     clearDeferredLeave(userId);
+    await flushExpiredLeaves(r);
     const key = PRESENCE_KEY_PREFIX + userId;
     const previousRaw = ngx.shared.presence_live.get(key);
     const previous = parsePresenceEntryFrame(decodePresenceEntry(previousRaw));

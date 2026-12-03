@@ -82,7 +82,7 @@ describe('Dashboard UI Unit Tests', () => {
       'document',
       'fetchStats',
       `
-      ${scriptContent.replace('fetchStats();', '').replace('loadPresence();', '')}
+      ${scriptContent.replace(/^\s*fetchStats\(\);?\s*$/m, '').replace(/^\s*loadPresence\(\);?\s*$/m, '')}
       return { safeDecode, updateUI, presenceRow, loadPresence };
     `,
     )
