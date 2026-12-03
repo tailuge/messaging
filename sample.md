@@ -257,13 +257,13 @@ In this capture, `presence.out` is **27.4 MB** (`18.9 MB` from `4,737` joins, `5
     - **Defer leave on `presence_unsub` and explicit `leave` (`docker/nchan_meta.js`)**:
       - In `presence_unsub(r)`: keep subscriber/metric accounting, but instead of deleting `presence_live` and calling `publish_leave()`, write `leave_grace.set(uid, String(Date.now()))` (only if not already set, so the 5s clock starts at the first signal) and return `204` immediately.
       - In `publish(r)` for `isPresenceLeave` (`pagehide` explicit `leave`): do the same — record `leave_grace.set(uid, String(Date.now()))` and return `204` without deleting `presence_live` or publishing to Nchan.
-    - **Cancel on reconnect (`presence_sub`, non-leave `publish`, `presence_heartbeat`)**: Call `leave_grace.delete(uid)` as soon as `uid` re-subscribes or sends a `join`/`heartbeat`. Because `presence_live` was preserved, `elidePresence` sees `previous` and either suppresses the frame (`unchanged`, 0 bytes) or emits a small `change` frame (`tableId` / `arenaId` diff).
-    - **Sweep (`flushExpiredLeaves(r)`) on `publish()`, `presence_heartbeat()`, `presence_sub()`**:
+    - **Cancel on reconnect (`presence_sub`, non-leave `publish`, `presence_heartbeat`)**: Clear a fresh pending leave as soon as `uid` re-subscribes or sends a `join`/`heartbeat`. Keep an already-expired marker until the next publish/heartbeat sweep, so an expired leave goes out before a rejoin starts a new presence session. Inside the grace window, `presence_live` is preserved, so `elidePresence` sees `previous` and either suppresses the frame (`unchanged`, 0 bytes) or emits a small `change` frame (`tableId` / `arenaId` diff).
+    - **Sweep (`flushExpiredLeaves(r)`) on `publish()` and `presence_heartbeat()`**:
       - Fast path: `leave_grace.keys()` is empty most of the time (O(1) no-op).
       - For any `uid` with `now - leavingAt >= 5000`: delete from `leave_grace` and `presence_live`, guard against a 2-worker race with `leaveAlreadyPublished(uid)` (already in `nchan_meta.js`), and call `publish_auto_leave(...)`.
-      - In `online_presence_api(r)` (read-only): skip any user whose `leave_grace` timestamp is `>= 5000ms` old so snapshots stay accurate even during quiet periods.
+      - In `online_presence_api(r)` and `challenges_api(r)` (read-only): hide users and held offers whose `leave_grace` timestamp is `>= 5000ms` old during quiet periods.
     - **Accepted tradeoffs & assumptions**:
-      - *Quiet-period broadcast delay*: When traffic is idle, connected WebSocket clients will not receive an expired `auto_leave` until the next `publish()`, `presence_heartbeat()`, or `presence_sub()` triggers `flushExpiredLeaves(r)`. This is accepted; `/api/online/presence` filtering keeps snapshots accurate after 5s, and `refreshSnapshot()` on join/resume heals stale peer lists.
+      - *Quiet-period broadcast delay*: When traffic is idle, connected WebSocket clients will not receive an expired `auto_leave` until the next `publish()` or `presence_heartbeat()` triggers `flushExpiredLeaves(r)`. This is accepted; `/api/online/presence` and `/api/challenges` filtering keep those snapshots accurate after 5s, and `refreshSnapshot()` on join/resume heals stale peer lists.
       - *Single connection per user*: Inherits the existing Phase 1 assumption in `presence_unsub` (`docker/nchan_meta.js`) — no per-user socket counting is performed. If multiple tabs share a `userId`, closing one tab starts the 5s grace window; a heartbeat or `publish()` from another tab cancels it, otherwise the surviving tab re-registers on its next heartbeat.
   - **Impact**: `join` (`18.94 MB`) + `leave` (`3.37 MB`) + `auto_leave` (`2.08 MB`) account for **24.39 MB of 27.40 MB (89%)** of `presence.out` in this capture.
 - **Use `heartbeat` instead of `join` on tab resume (`src/messagingclient.ts` / `src/lobby.ts`)**: `resumeSession()` calls `l.syncPresence()` with no args, which defaults to `type: 'join'` on `/publish/presence/lobby` and always calls `l.refreshSnapshot()` (`GET /api/online/presence`, `3,811` calls / `9.18 MB` in sample). Sending `{ type: 'heartbeat' }` (hits `/api/presence/heartbeat`, suppressed when unchanged) and only fetching `/api/online/presence` when the WebSocket actually reconnected cuts both HTTP snapshot calls and join fan-out while keeping presence rates identical.
@@ -326,11 +326,12 @@ js_shared_dict_zone zone=leave_grace:32K type=string timeout=5m;
 ### 3. Hook the Nchan/presence entry points (`docker/nchan_meta.js`)
 1. **`presence_unsub(r)`**: keep metrics/stats, replace `presence_live.delete` + `publish_leave` with `deferLeave(userId)` and `r.return(204)`.
 2. **`publish(r)`**:
-   - Handle `isPresenceLeave` **before** `updatePresenceRegistry()` (so `presence_live` isn't deleted early): record metrics, call `deferLeave(uid)`, `await flushExpiredLeaves(r)`, and `r.return(204, "")`.
-   - For non-leave presence (`join` / `heartbeat`): call `clearDeferredLeave(uid)` before `await flushExpiredLeaves(r)`, then `updatePresenceRegistry` + `elidePresence` as today.
+   - Handle `isPresenceLeave` **before** `updatePresenceRegistry()` (so `presence_live` isn't deleted early): record metrics, call `deferLeave(uid)`, and `r.return(204, "")`.
+   - For non-leave presence (`join` / `heartbeat`): `await flushExpiredLeaves(r)` before `clearDeferredLeave(uid)`, then `updatePresenceRegistry` + `elidePresence` as today. This publishes an already-expired departure before treating the reconnect as a new session.
    - For other `publish()` calls (e.g. table): `await flushExpiredLeaves(r)`.
-3. **`presence_heartbeat(r)`**: call `clearDeferredLeave(userId)` and `await flushExpiredLeaves(r)`.
-4. **`presence_sub(r)`**: keep synchronous; just call `clearDeferredLeave(userId)` (the client's `join` arrives right after and drives `flushExpiredLeaves`).
+3. **`presence_heartbeat(r)`**: `await flushExpiredLeaves(r)`, then call `clearDeferredLeave(userId)`.
+4. **`presence_sub(r)`**: call `clearDeferredLeave(userId)` synchronously. Leave an expired marker in place so the following join publish can sweep it first.
+5. **`challenges_api(r)`**: omit offers whose challenger's grace marker has expired, keeping the response accurate during quiet periods without publishing from a read request.
 
 ### 4. Filter expired grace entries in `getPresenceFrames()` (`docker/nchan_meta.js`)
 - Skip any user whose `leave_grace` timestamp is `>= LEAVE_GRACE_MS` old so `/api/online/presence` stays accurate during quiet hours. (After 5s the registry is authoritative; `refreshSnapshot()` on join/resume heals any stale peer if quiet hours delayed the sweep.)

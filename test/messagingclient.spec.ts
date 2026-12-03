@@ -24,14 +24,14 @@ describe('MessagingClient - Phase 1', () => {
       const userA: PresenceMessage = {
         messageType: 'presence',
         type: 'join',
-        userId: 'user-a',
+        userId: 'presence-multi-a',
         userName: 'Alice',
       }
 
       const userB: PresenceMessage = {
         messageType: 'presence',
         type: 'join',
-        userId: 'user-b',
+        userId: 'presence-multi-b',
         userName: 'Bob',
       }
 
@@ -43,8 +43,8 @@ describe('MessagingClient - Phase 1', () => {
       lobbyA.onUsersChange((u) => (usersA = u))
 
       // Wait for propagation
-      await waitUntil(() => usersA.length === 1 && usersA[0].userId === 'user-a')
-      expect(usersA[0].userId).toBe('user-a')
+      await waitUntil(() => usersA.some((u) => u.userId === 'presence-multi-a'))
+      expect(usersA.some((u) => u.userId === 'presence-multi-a')).toBe(true)
 
       // 3. Client B joins lobby
       const lobbyB = await clientB.joinLobby(userB)
@@ -53,20 +53,25 @@ describe('MessagingClient - Phase 1', () => {
       lobbyB.onUsersChange((u) => (usersB = u))
 
       // 4. Both clients should see both users
-      await waitUntil(() => usersA.length === 2 && usersB.length === 2)
+      await waitUntil(
+        () => ['presence-multi-a', 'presence-multi-b'].every((id) => usersA.some((u) => u.userId === id)) &&
+          ['presence-multi-a', 'presence-multi-b'].every((id) => usersB.some((u) => u.userId === id)),
+      )
 
-      const userIdsA = usersA.map((u) => u.userId).sort()
-      const userIdsB = usersB.map((u) => u.userId).sort()
-      expect(userIdsA).toEqual(['user-a', 'user-b'])
-      expect(userIdsB).toEqual(['user-a', 'user-b'])
+      const userIdsA = usersA.map((u) => u.userId).filter((id) => id.startsWith('presence-multi-')).sort()
+      const userIdsB = usersB.map((u) => u.userId).filter((id) => id.startsWith('presence-multi-')).sort()
+      expect(userIdsA).toEqual(['presence-multi-a', 'presence-multi-b'])
+      expect(userIdsB).toEqual(['presence-multi-a', 'presence-multi-b'])
 
       // 5. Client B leaves explicitly
       await lobbyB.leave()
 
       // 6. Client A receives list containing only themselves again
-      await waitUntil(() => usersA.length === 1 && usersA[0].userId === 'user-a')
-      expect(usersA[0].userId).toBe('user-a')
-    })
+      await wait(5100)
+      await lobbyA.updatePresence({})
+      await waitUntil(() => !usersA.some((u) => u.userId === 'presence-multi-b'))
+      expect(usersA.some((u) => u.userId === 'presence-multi-a')).toBe(true)
+    }, 10000)
 
     it('should return users sorted alphabetically by userName', async () => {
       const clientA = createClient()
@@ -77,21 +82,21 @@ describe('MessagingClient - Phase 1', () => {
       const userC: PresenceMessage = {
         messageType: 'presence',
         type: 'join',
-        userId: 'user-c',
+        userId: 'presence-sorted-c',
         userName: 'Charlie',
       }
 
       const userA: PresenceMessage = {
         messageType: 'presence',
         type: 'join',
-        userId: 'user-a',
+        userId: 'presence-sorted-a',
         userName: 'Alice',
       }
 
       const userB: PresenceMessage = {
         messageType: 'presence',
         type: 'join',
-        userId: 'user-b',
+        userId: 'presence-sorted-b',
         userName: 'Bob',
       }
 
@@ -104,10 +109,12 @@ describe('MessagingClient - Phase 1', () => {
       lobbyA.onUsersChange((u) => (usersA = u))
 
       // Wait for all three to see each other
-      await waitUntil(() => usersA.length === 3)
+      await waitUntil(() => ['presence-sorted-a', 'presence-sorted-b', 'presence-sorted-c'].every((id) => usersA.some((u) => u.userId === id)))
 
       // Verify alphabetical sorting by userName
-      const userNames = usersA.map((u) => u.userName)
+      const userNames = usersA
+        .filter((u) => u.userId.startsWith('presence-sorted-'))
+        .map((u) => u.userName)
       expect(userNames).toEqual(['Alice', 'Bob', 'Charlie'])
     })
 
@@ -120,14 +127,14 @@ describe('MessagingClient - Phase 1', () => {
       const userA: PresenceMessage = {
         messageType: 'presence',
         type: 'join',
-        userId: 'user-a',
+        userId: 'presence-late-a',
         userName: 'Alice',
       }
 
       const userB: PresenceMessage = {
         messageType: 'presence',
         type: 'join',
-        userId: 'user-b',
+        userId: 'presence-late-b',
         userName: 'Bob',
       }
 
@@ -140,7 +147,7 @@ describe('MessagingClient - Phase 1', () => {
       lobbyA.onUsersChange((u) => (usersA = u))
 
       // Wait for A to see themselves
-      await waitUntil(() => usersA.length === 1 && usersA[0].userId === 'user-a')
+      await waitUntil(() => usersA.some((u) => u.userId === 'presence-late-a'))
 
       // 2. Wait 1 second - no heartbeats will fire
       await wait(1000)
@@ -154,13 +161,13 @@ describe('MessagingClient - Phase 1', () => {
       lobbyB.onUsersChange((u) => (usersB = u))
 
       // Wait for B to stabilize - check that B sees themselves and possibly A
-      await waitUntil(() => usersB.some((u) => u.userId === 'user-b'))
+      await waitUntil(() => usersB.some((u) => u.userId === 'presence-late-b'))
 
       // BUG: B should see A but doesn't (because A hasn't sent a heartbeat yet)
       const userIdsB = usersB.map((u) => u.userId)
 
       // This will fail if the bug exists - B should see A but won't
-      expect(userIdsB).toContain('user-a')
+      expect(userIdsB).toContain('presence-late-a')
     }, 10000)
 
     it('should show A sees B after reconnecting (presence snapshot)', async () => {
@@ -170,65 +177,76 @@ describe('MessagingClient - Phase 1', () => {
       const userA: PresenceMessage = {
         messageType: 'presence',
         type: 'join',
-        userId: 'user-a',
+        userId: 'presence-reconnect-a',
         userName: 'Alice',
       }
 
       const userB: PresenceMessage = {
         messageType: 'presence',
         type: 'join',
-        userId: 'user-b',
+        userId: 'presence-reconnect-b',
         userName: 'Bob',
       }
 
       // 1. Client A joins lobby
       const lobbyA = await clientA.joinLobby(userA, {
-        heartbeatInterval: 100,
+        heartbeatInterval: 10000,
       })
 
       let usersA: PresenceMessage[] = []
       lobbyA.onUsersChange((u) => (usersA = u))
 
       // Wait for A to see themselves
-      await waitUntil(() => usersA.length === 1 && usersA[0].userId === 'user-a')
+      await waitUntil(() => usersA.some((u) => u.userId === 'presence-reconnect-a'))
 
       // 2. Client B joins lobby
       const lobbyB = await clientB.joinLobby(userB, {
-        heartbeatInterval: 100,
+        heartbeatInterval: 10000,
       })
 
       let usersB: PresenceMessage[] = []
       lobbyB.onUsersChange((u) => (usersB = u))
 
       // Wait for both to see each other
-      await waitUntil(() => usersA.length === 2 && usersB.length === 2)
+      await waitUntil(
+        () => ['presence-reconnect-a', 'presence-reconnect-b'].every((id) => usersA.some((u) => u.userId === id)) &&
+          ['presence-reconnect-a', 'presence-reconnect-b'].every((id) => usersB.some((u) => u.userId === id)),
+      )
 
-      expect(usersA.map((u) => u.userId).sort()).toEqual(['user-a', 'user-b'])
-      expect(usersB.map((u) => u.userId).sort()).toEqual(['user-a', 'user-b'])
+      expect(usersA.filter((u) => u.userId.startsWith('presence-reconnect-')).map((u) => u.userId).sort()).toEqual([
+        'presence-reconnect-a',
+        'presence-reconnect-b',
+      ])
+      expect(usersB.filter((u) => u.userId.startsWith('presence-reconnect-')).map((u) => u.userId).sort()).toEqual([
+        'presence-reconnect-a',
+        'presence-reconnect-b',
+      ])
 
       // 3. A disconnects and reconnects
       await clientA.stop()
 
       // Wait for B to see A leave
-      await waitUntil(() => !usersB.some((u) => u.userId === 'user-a'))
+      await wait(5100)
+      await lobbyB.updatePresence({})
+      await waitUntil(() => !usersB.some((u) => u.userId === 'presence-reconnect-a'))
 
       // A reconnects
       await clientA.start()
       const lobbyA2 = await clientA.joinLobby(userA, {
-        heartbeatInterval: 100,
+        heartbeatInterval: 10000,
       })
 
       let usersA2: PresenceMessage[] = []
       lobbyA2.onUsersChange((u) => (usersA2 = u))
 
       // Wait for A to stabilize after reconnect - should see B
-      await waitUntil(() => usersA2.some((u) => u.userId === 'user-b'))
+      await waitUntil(() => usersA2.some((u) => u.userId === 'presence-reconnect-b'))
 
       // BUG: A should see B but doesn't
       const userIdsA2 = usersA2.map((u) => u.userId)
 
       // This will fail if the bug exists - A should see B but won't
-      expect(userIdsA2).toContain('user-b')
+      expect(userIdsA2).toContain('presence-reconnect-b')
     }, 10000)
 
     it('should update presence metadata correctly', async () => {
@@ -238,19 +256,19 @@ describe('MessagingClient - Phase 1', () => {
       const lobbyA = await clientA.joinLobby({
         messageType: 'presence',
         type: 'join',
-        userId: 'alice',
+        userId: 'metadata-alice',
         userName: 'Alice',
       })
 
       // Wait for both clients to fully join and see each other before metadata updates
       let usersA: PresenceMessage[] = []
       lobbyA.onUsersChange((u) => (usersA = u))
-      await waitUntil(() => usersA.some((u) => u.userId === 'alice'))
+      await waitUntil(() => usersA.some((u) => u.userId === 'metadata-alice'))
 
       const lobbyB = await clientB.joinLobby({
         messageType: 'presence',
         type: 'join',
-        userId: 'bob',
+        userId: 'metadata-bob',
         userName: 'Bob',
       })
 
@@ -260,19 +278,19 @@ describe('MessagingClient - Phase 1', () => {
       // Both lobbies must be settled and each client must see the other
       await new Promise<void>((r) => lobbyA.onSettled(r))
       await new Promise<void>((r) => lobbyB.onSettled(r))
-      await waitUntil(() => usersA.length === 2)
-      await waitUntil(() => usersB.length === 2)
+      await waitUntil(() => usersA.some((u) => u.userId === 'metadata-bob'))
+      await waitUntil(() => usersB.some((u) => u.userId === 'metadata-alice'))
 
       // Alice updates her username after both clients have fully joined and settled
       await lobbyA.updatePresence({ userName: 'Alice Updated' })
 
       // Wait for update propagation - use longer timeout for real Nchan
       await waitUntil(
-        () => usersB.some((u) => u.userId === 'alice' && u.userName === 'Alice Updated'),
+        () => usersB.some((u) => u.userId === 'metadata-alice' && u.userName === 'Alice Updated'),
         8000, // Allow real Nchan a few seconds to propagate under suite load.
       )
 
-      const aliceInB = usersB.find((u) => u.userId === 'alice')
+      const aliceInB = usersB.find((u) => u.userId === 'metadata-alice')
       expect(aliceInB).toBeDefined()
       expect(aliceInB?.userName).toBe('Alice Updated')
     }, 10000)

@@ -59,7 +59,7 @@ function loadNchanMeta(fsImpl: any = null, redisImpl: any = null, elide = false)
     'require',
     'upstash',
     `${source}
-     return { parseUA, reduceUA, cacheSafeUA, classifyForCache, formatCacheValue, geoForRequest, summariseCpuThrottling, publish, presence_sub, presence_unsub, table_sub, table_unsub, presence_heartbeat, presence_history_api, net_history_api, getOnlineUsers, recordPresenceCount, isPresenceHeartbeat, readLogTail, aggregateReferrers, elidePresence, presencePreviousBody, LOG_TAIL_LINES, LOG_TAIL_BYTES, LOG_TAIL_NOISE, ngx };`,
+     return { parseUA, reduceUA, cacheSafeUA, classifyForCache, formatCacheValue, geoForRequest, summariseCpuThrottling, publish, presence_sub, presence_unsub, table_sub, table_unsub, presence_heartbeat, presence_history_api, net_history_api, getOnlineUsers, getPresenceFrames, flushExpiredLeaves, recordPresenceCount, isPresenceHeartbeat, readLogTail, aggregateReferrers, elidePresence, presencePreviousBody, LOG_TAIL_LINES, LOG_TAIL_BYTES, LOG_TAIL_NOISE, ngx };`,
   )(ngx, requireStub, upstash)
 }
 
@@ -1007,8 +1007,10 @@ describe('nchan net_stats breakdown and reconciliation', () => {
     const meta = loadNchanMeta(fsImpl)
     meta.ngx.shared.net_stats = makeSharedDict()
     meta.ngx.shared.presence_live = makeSharedDict()
+    meta.ngx.shared.leave_grace = makeSharedDict()
     meta.ngx.shared.presence_history = makeSharedDict()
     meta.ngx.shared.challenge_live = makeSharedDict()
+    meta.ngx.shared.challenges_live = makeSharedDict()
     meta.ngx.shared.tables_seen = makeSharedDict()
     meta.ngx.shared.system_stats = makeSharedDict({ start_time: String(Date.now()) })
     meta.ngx.shared.ip_cache = makeSharedDict({
@@ -1043,8 +1045,8 @@ describe('nchan net_stats breakdown and reconciliation', () => {
     const meta = setupNetMeta()
 
     // 2 subscribers on presence/lobby
-    meta.presence_sub(makeReq('/sub/presence'))
-    meta.presence_sub(makeReq('/sub/presence'))
+    await meta.presence_sub(makeReq('/sub/presence'))
+    await meta.presence_sub(makeReq('/sub/presence'))
 
     // join
     await meta.publish(makeReq('/publish/presence/lobby', JSON.stringify({ m: 'p', t: 'j', u: 'u1', n: 'Alice' })))
@@ -1066,6 +1068,9 @@ describe('nchan net_stats breakdown and reconciliation', () => {
 
     // auto_leave on presence unsubscribe
     await meta.presence_unsub(makeReq('/unsub/presence', '', { 'X-User-Id': 'u2' }))
+    meta.ngx.shared.leave_grace.set('u2', String(Date.now() - 6000))
+    meta.ngx.shared.presence_live.delete('u:u2')
+    await meta.flushExpiredLeaves(makeReq('/publish/presence/lobby'))
 
     const historyReq = makeReq('/api/net/history')
     meta.net_history_api(historyReq)
@@ -1089,7 +1094,7 @@ describe('nchan net_stats breakdown and reconciliation', () => {
     expect(sumSubtypes).toBe(history.totals['presence.out'])
     expect(history.totals['presence.out.join']).toBeGreaterThan(0)
     expect(history.totals['presence.out.change']).toBeGreaterThan(0)
-    expect(history.totals['presence.out.leave']).toBeGreaterThan(0)
+    expect(history.totals['presence.out.leave'] || 0).toBe(0)
     expect(history.totals['presence.out.auto_leave']).toBeGreaterThan(0)
   })
 
@@ -1275,6 +1280,7 @@ describe('nchan_meta presence fanout elision', () => {
     // Separate dicts: presence_live.keys() is the online count and must not see
     // the history buckets sharing a zone in production.
     meta.ngx.shared.presence_live = makeDict()
+    meta.ngx.shared.leave_grace = makeDict()
     meta.ngx.shared.presence_history = makeDict()
     meta.ngx.shared.challenges_live = makeDict()
     meta.ngx.shared.net_stats = makeDict()
@@ -1450,6 +1456,7 @@ describe('nchan_meta heartbeat IP cache', () => {
     const ipCache = makeDict({ '20x.x.11x.5': 'GB|London|3|https://example.com|Win|Chr' })
     meta.ngx.shared.ip_cache = ipCache
     meta.ngx.shared.presence_live = makeDict()
+    meta.ngx.shared.leave_grace = makeDict()
     meta.ngx.shared.presence_history = makeDict()
     meta.ngx.shared.challenges_live = makeDict()
     meta.ngx.shared.net_stats = makeDict()
@@ -1500,8 +1507,9 @@ describe('nchan_meta duplicate leave suppression', () => {
   }
 
   function setup() {
-    const meta = loadNchanMeta()
+    const meta = loadNchanMeta(null, null, true)
     meta.ngx.shared.presence_live = makeDict()
+    meta.ngx.shared.leave_grace = makeDict()
     meta.ngx.shared.presence_history = makeDict()
     meta.ngx.shared.challenges_live = makeDict()
     meta.ngx.shared.net_stats = makeDict()
@@ -1548,50 +1556,45 @@ describe('nchan_meta duplicate leave suppression', () => {
   const alice = { m: 'p', t: 'j', u: 'user-1', n: 'Alice' }
   const aliceLeave = { m: 'p', t: 'l', u: 'user-1' }
 
-  test('the auto-leave is dropped when the page leave went first', async () => {
-    const { request, unsubscribe, published } = setup()
+  test('a reconnect during grace cancels both page and socket leaves', async () => {
+    const { meta, request, unsubscribe, published } = setup()
     await request(alice)
     await request(aliceLeave)
-    const after = published.length
-
     await unsubscribe('user-1')
-
-    expect(published).toHaveLength(after)
-  })
-
-  test('the page leave is dropped when the socket closed first', async () => {
-    const { request, unsubscribe, published } = setup()
+    const afterLeaveSignals = published.length
     await request(alice)
-    await unsubscribe('user-1')
-    const after = published.length
 
-    const status = await request(aliceLeave)
-
-    expect(status).toBe(204)
-    expect(published).toHaveLength(after)
+    expect(published).toHaveLength(afterLeaveSignals)
+    expect(meta.presencePreviousBody('user-1')).toBeDefined()
   })
 
-  test('a leave is published when the registry never held the user', async () => {
-    // A socket that subscribed without (or before) its join, like the autoleave
-    // probe in docker/testnchan.sh.
-    const { unsubscribe, published } = setup()
+  test('an expired leave is published on the next presence event', async () => {
+    const { request, unsubscribe, published } = setup()
+    const start = Date.now()
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(start)
+    try {
+      await request(alice)
+      await request(aliceLeave)
+      await unsubscribe('user-1')
+      clock.mockReturnValue(start + 6000)
+      await request({ m: 'p', t: 'j', u: 'user-2', n: 'Bob' })
+    } finally {
+      clock.mockRestore()
+    }
 
+    expect(published.map((frame) => JSON.parse(frame))).toContainEqual(
+      expect.objectContaining({ m: 'p', t: 'l', u: 'user-1' }),
+    )
+  })
+
+  test('an expired unsubscribe is published even when the registry never held the user', async () => {
+    const { meta, unsubscribe, published } = setup()
     await unsubscribe('autoprobe')
+    meta.ngx.shared.leave_grace.set('autoprobe', String(Date.now() - 6000))
+    await meta.flushExpiredLeaves({ subrequest: async (_path: string, opts: { body: string }) => published.push(opts.body) })
 
     expect(published).toHaveLength(1)
     expect(JSON.parse(published[0])).toMatchObject({ m: 'p', t: 'l', u: 'autoprobe' })
-  })
-
-  test('a rejoin clears the marker so the next departure is published', async () => {
-    const { request, published } = setup()
-    await request(alice)
-    await request(aliceLeave)
-    await request(alice)
-    const after = published.length
-
-    await request(aliceLeave)
-
-    expect(published).toHaveLength(after + 1)
   })
 
   test('leave markers do not inflate the online count', async () => {

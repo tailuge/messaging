@@ -349,6 +349,7 @@ function injectMetaString(rawText, meta) {
 // delivery latency: a frame older than this is dropped from snapshots.
 const PRESENCE_TTL_MS = 130 * 1000;
 const PRESENCE_KEY_PREFIX = "u:";
+const LEAVE_GRACE_MS = 5 * 1000;
 // A departure reaches the server twice: the page's own leave through publish()
 // and the auto-leave when its socket closes (presence_unsub). The second one is
 // dropped by remembering the leave rather than inferring it from the registry —
@@ -406,6 +407,46 @@ function leaveAlreadyPublished(userId) {
   if (last && Date.now() - last < LEAVE_DEDUPE_MS) return true;
   dict.set(key, String(Date.now()), LEAVE_DEDUPE_MS);
   return false;
+}
+
+function deferLeave(userId) {
+  const grace = ngx.shared.leave_grace;
+  if (!grace || !userId || userId === "unknown") return;
+  if (!grace.get(userId)) grace.set(userId, String(Date.now()));
+}
+
+function clearDeferredLeave(userId) {
+  const grace = ngx.shared.leave_grace;
+  if (!grace || !userId || userId === "unknown") return;
+  const leavingAt = parseInt(grace.get(userId), 10) || 0;
+  if (leavingAt && Date.now() - leavingAt >= LEAVE_GRACE_MS) return;
+  grace.delete(userId);
+}
+
+async function flushExpiredLeaves(r) {
+  const grace = ngx.shared.leave_grace;
+  if (!grace) return;
+  const keys = grace.keys() || [];
+  if (keys.length === 0) return;
+
+  const now = Date.now();
+  for (let i = 0; i < keys.length; i++) {
+    const userId = keys[i];
+    const leavingAt = parseInt(grace.get(userId), 10) || 0;
+    if (!leavingAt || now - leavingAt < LEAVE_GRACE_MS) continue;
+
+    // A join or heartbeat on another worker may have refreshed presence after
+    // this worker read the pending leave. The registry value is firstSeen|body.
+    grace.delete(userId);
+    const entry = decodePresenceEntry(ngx.shared.presence_live.get(PRESENCE_KEY_PREFIX + userId));
+    const lastSeen = entry ? presenceBodyTs(entry.body) : null;
+    if (lastSeen !== null && lastSeen > leavingAt) continue;
+
+    ngx.shared.presence_live.delete(PRESENCE_KEY_PREFIX + userId);
+    clearChallengesFrom(userId);
+    if (leaveAlreadyPublished(userId)) continue;
+    await publish_auto_leave(r, "/internal/publish/presence/lobby", { m: "p", t: "l", u: userId }, { t: now, o: "internal" });
+  }
 }
 
 // Dashboard-only first-join tracking. The dict value is "<firstSeen ms>|<body>"
@@ -1056,6 +1097,7 @@ async function publish(r) {
   const channel = publishChannel(r);
   const isJson = reqText.length > 0 && reqText.trim().startsWith("{");
   if (!isJson) {
+    await flushExpiredLeaves(r);
     // Nothing is injected on this path, so the copy leaving is the inbound body.
     notePublishBytes(family, inBytes, inBytes, channelSubscribers(channel), 0);
     const res = await r.subrequest("/internal" + r.uri, { method: r.method, body: reqText });
@@ -1102,34 +1144,32 @@ async function publish(r) {
     PRESENCE_ELIDE && existingRaw
       ? parsePresenceEntryFrame(decodePresenceEntry(existingRaw))
       : null;
+  incrementStat("publish_requests_total");
+  if (isPresence) {
+    incrementStat("presence_publish_total");
+    if (isPresenceLeave) incrementStat("presence_leave_total");
+  }
+  if (isPresenceLeave) {
+    deferLeave(uid);
+    noteNetMetric("presence.in", inBytes);
+    noteNetMetric("presence.msg.leave", 1);
+    noteNetMetric("publish.hdr_out", estimateResponseHeaderBytes(r, 204));
+    r.return(204, "");
+    return;
+  }
+  await flushExpiredLeaves(r);
+  if (isPresence) clearDeferredLeave(uid);
   try {
     await updatePresenceRegistry(r, reqText, body, incoming, existingRaw, meta.t);
     updateChallengeRegistry(r, body);
   } catch (e) {
     ngx.log(ngx.WARN, `presence registry error: ${e && e.message ? e.message : e}`);
   }
-  incrementStat("publish_requests_total");
   if (isLegacyHeartbeat) {
     // Keep old clients' liveness in the registry without fanning every heartbeat
     // out to subscribers. New clients use /api/presence/heartbeat directly.
     noteNetMetric("presence.in", inBytes);
     noteNetMetric("presence.msg.legacy_hb", 1);
-    noteNetMetric("publish.hdr_out", estimateResponseHeaderBytes(r, 204));
-    r.return(204, "");
-    return;
-  }
-  if (isPresence) {
-    incrementStat("presence_publish_total");
-    if (reqText.includes('"t":"l"') || reqText.includes('"type":"leave"')) {
-      incrementStat("presence_leave_total");
-    }
-  }
-  // The departure's other half — the auto-leave on socket close, or this page
-  // leave — already published a frame inside the window. Peers ignore a leave
-  // for an unknown user, so forwarding this one is pure fanout egress.
-  if (isPresenceLeave && leaveAlreadyPublished(uid)) {
-    noteNetMetric("presence.in", inBytes);
-    noteNetMetric("presence.msg.dup_leave", 1);
     noteNetMetric("publish.hdr_out", estimateResponseHeaderBytes(r, 204));
     r.return(204, "");
     return;
@@ -1193,6 +1233,7 @@ function subscriberUserId(r) {
 
 function presence_sub(r) {
   try {
+    clearDeferredLeave(subscriberUserId(r));
     noteSubscriber("presence/lobby", 1);
     noteNetMetric("presence.subs", 1);
     const referrer = r.headersIn['X-Referrer'];
@@ -1290,12 +1331,6 @@ async function table_unsub(r) {
   }
 }
 
-async function publish_leave(r, userId) {
-  // The page's own leave may already have gone out through publish().
-  if (leaveAlreadyPublished(userId)) return;
-  await publish_auto_leave(r, "/internal/publish/presence/lobby", { m: "p", t: "l", u: userId }, { t: Date.now(), o: "internal" });
-}
-
 async function presence_unsub(r) {
   try {
     const userId = subscriberUserId(r);
@@ -1304,12 +1339,7 @@ async function presence_unsub(r) {
     incrementStat("presence_unsubscribe_total");
     incrementStat("presence_unsubscribe_websocket_total");
     if (userId !== 'unknown') {
-      // Phase 1 has no socket counting: the user's presence frame is dropped
-      // and the next heartbeat (3 s after a join/resume, 120 s for a live tab)
-      // re-registers them. A hidden surviving tab may stay missing until it is
-      // shown again.
-      ngx.shared.presence_live.delete(PRESENCE_KEY_PREFIX + userId);
-      await publish_leave(r, userId);
+      deferLeave(userId);
     } else {
       r.log("[presence] disconnect leave skipped: no uid in unsubscribe request");
     }
@@ -1592,6 +1622,10 @@ function getPresenceFrames() {
   for (let i = 0; i < keys.length; i++) {
     const key = keys[i];
     if (key.indexOf(PRESENCE_KEY_PREFIX) !== 0) continue;
+    const userId = key.substring(PRESENCE_KEY_PREFIX.length);
+    const grace = ngx.shared.leave_grace;
+    const leavingAt = grace ? parseInt(grace.get(userId), 10) || 0 : 0;
+    if (leavingAt && now - leavingAt >= LEAVE_GRACE_MS) continue;
     const raw = dict.get(key);
     if (!raw) continue;
     try {
@@ -1989,15 +2023,21 @@ function readTableEntry(raw) {
 }
 function challenges_api(r) {
   const dict = ngx.shared.challenges_live;
+  const grace = ngx.shared.leave_grace;
+  const now = Date.now();
   const keys = dict.keys() || [];
   const challenges = [];
   for (let i = 0; i < keys.length; i++) {
     const key = keys[i];
     if (key.indexOf(CHALLENGE_KEY_PREFIX) !== 0) continue;
     const sep = key.indexOf("|");
+    if (sep < 0) continue;
+    const challenger = key.slice(CHALLENGE_KEY_PREFIX.length, sep);
+    const leavingAt = grace ? parseInt(grace.get(challenger), 10) || 0 : 0;
+    if (leavingAt && now - leavingAt >= LEAVE_GRACE_MS) continue;
     const since = challengeSince(dict.get(key));
-    if (sep < 0 || isNaN(since)) continue;
-    challenges.push({ challenger: key.slice(CHALLENGE_KEY_PREFIX.length, sep), challengee: key.slice(sep + 1), since: since });
+    if (isNaN(since)) continue;
+    challenges.push({ challenger: challenger, challengee: key.slice(sep + 1), since: since });
   }
   challenges.sort((a, b) => b.since - a.since);
   const payload = JSON.stringify({ ts: Date.now(), challenges: challenges });
@@ -2088,6 +2128,8 @@ async function presence_heartbeat(r) {
     return;
   }
   try {
+    await flushExpiredLeaves(r);
+    clearDeferredLeave(userId);
     const key = PRESENCE_KEY_PREFIX + userId;
     const previousRaw = ngx.shared.presence_live.get(key);
     const previous = parsePresenceEntryFrame(decodePresenceEntry(previousRaw));

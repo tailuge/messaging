@@ -32,7 +32,7 @@ async function pollUntil(check: () => Promise<boolean>, timeout = 3000, what = '
     if (Date.now() - start > timeout) {
       throw new Error(`pollUntil timeout after ${timeout}ms waiting for ${what}`)
     }
-    await wait(50)
+    await wait(250)
   }
 }
 
@@ -119,6 +119,6 @@ describe('lostchallenge - offers sent while the target is between game and lobby
 
     // The challenger leaves: the target must no longer be able to accept.
     await lobbyA.leave()
-    await pollUntil(async () => !(await isHeld('clear-alice', 'clear-bob')), 3000, 'the held offer to be cleared')
+    await pollUntil(async () => !(await isHeld('clear-alice', 'clear-bob')), 7000, 'the held offer to be cleared')
   }, 30000)
 })
