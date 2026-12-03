@@ -132,10 +132,12 @@
         text-align: right;
         width: 80px;
       }
-      /* Route names are cut to a fixed column so the table stays narrow. */
+      /* Route names are cut to a fixed column so the table stays narrow. 120px
+       holds most of the API paths without an ellipsis; the longer ones keep
+       their full text in the title. */
       .net-routes-table th:first-child,
       .net-routes-table td:first-child {
-        width: 90px;
+        width: 120px;
       }
       .routes-table .net-route-name {
         display: block;
@@ -308,6 +310,7 @@
               </tr>
             </thead>
             <tbody id="net-routes"></tbody>
+            <tbody id="api-summary"></tbody>
           </table>
         </div>
       </section>
@@ -1125,42 +1128,89 @@
         )
       }
 
-      // The busiest API routes over the same window as the chart, as four
-      // columns: route, bytes, calls, bytes per call.
+      // Every route the server recorded, as four columns: route, bytes, calls,
+      // bytes per call. The list is not cut to the busiest few: the panel
+      // scrolls, and a route that answers with an empty body (the usage counter,
+      // the presence heartbeat, the referrer ping) records calls but no bytes,
+      // so ranking by bytes alone would drop real traffic.
       //
+      // The server keys these rows by slug (docker/nchan_meta.js API_SLUGS),
+      // which is not a path: `presence-beat` stands for /api/presence/heartbeat
+      // and `referrers` covers every /api/referrer* endpoint. These are the
+      // labels for the slugs the server can send.
+      const ROUTE_LABELS = {
+        summary: "/api/summary",
+        usage: "/api/usage*",
+        arena: "/api/arena*",
+        hiscores: "/api/hiscores/sagu",
+        "match-results": "/api/match-results",
+        stats: "/api/stats",
+        presence: "/api/online/presence",
+        "presence-history": "/api/presence/history",
+        "presence-beat": "/api/presence/heartbeat",
+        challenges: "/api/challenges",
+        tables: "/api/tables/recent",
+        "net-history": "/api/net/history",
+        referrers: "/api/referrer*",
+        other: "other (unmapped)",
+      }
+
+      // What the route rows cannot carry: they are response bodies only, so a
+      // route answering with an empty body shows its calls but 0 B, and every
+      // request also pays for headers (and for a request body when it sends
+      // one). These totals cover every handled request, zero-byte rows included.
+      function renderApiTotals(summary, routes, totals) {
+        const calls = routes.reduce((sum, route) => sum + route.calls, 0)
+        renderSummary(summary, [
+          [
+            "API totals",
+            [
+              ["calls", String(calls)],
+              ["response bodies", formatBytes(totals["api.out"] || 0)],
+              ["request bodies", formatBytes(totals["api.in"] || 0)],
+              ["response headers", formatBytes(totals["api.hdr_out"] || 0)],
+            ],
+          ],
+        ])
+      }
+
       // Nchan is not an API route, so it closes the table as a single row built
       // from the outbound channel bytes the chart already plots. Nothing counts
       // publishes per channel, so its call columns stay blank rather than guessed.
-      function renderRoutes(routes, series = {}) {
+      function renderRoutes(net) {
+        const routes = net.routes || []
+        const series = net.series || {}
+        const totals = net.totals || {}
         const body = document.getElementById("net-routes")
+        const summary = document.getElementById("api-summary")
         body.textContent = ""
-        const measured = (routes || []).filter((route) => route.bytes > 0)
-        const top = measured.slice(0, 6)
-        // The match-results port answers a few hundred bytes per upload, so a table
-        // ranked purely by bytes would never show it while bigger routes are live.
-        // Keep its row visible whenever it is measured, outside the top-six cut.
-        measured.forEach((route) => {
-          if (route.route === "match-results" && top.indexOf(route) === -1) {
-            top.push(route)
-          }
-        })
+        summary.textContent = ""
+        const rows = routes
+          .slice()
+          .sort((a, b) => b.bytes - a.bytes || b.calls - a.calls)
         const nchanBytes = ["presence.out", "table.out"].reduce(
           (sum, key) =>
             sum +
             (series[key] || []).reduce((total, value) => total + value, 0),
           0
         )
-        if (top.length === 0 && !nchanBytes) {
+        if (rows.length === 0 && !nchanBytes) {
           const empty = body.insertRow().insertCell()
           empty.colSpan = 4
           empty.textContent = "nothing recorded yet"
           return
         }
-        top.forEach((route) => {
+        rows.forEach((route) => {
           const row = body.insertRow()
           const name = document.createElement("span")
           name.className = "net-route-name"
-          name.textContent = route.calls ? `/api/${route.route}` : route.route
+          name.textContent = ROUTE_LABELS[route.route] || `/api/${route.route}`
+          // The name column ellipsizes, so the whole label stays readable on
+          // hover; `other` says what it holds rather than naming a path.
+          name.title =
+            route.route === "other"
+              ? "requests with no slug of their own, e.g. /api/online and unmatched /api paths"
+              : name.textContent
           row.insertCell().appendChild(name)
           row.insertCell().textContent = formatBytes(route.bytes)
           row.insertCell().textContent = route.calls
@@ -1173,11 +1223,13 @@
           const name = document.createElement("span")
           name.className = "net-route-name"
           name.textContent = "/nchan/"
+          name.title = "presence and table channel frames (not an API route)"
           row.insertCell().appendChild(name)
           row.insertCell().textContent = formatBytes(nchanBytes)
           row.insertCell().textContent = "–"
           row.insertCell().textContent = "–"
         }
+        if (rows.length > 0) renderApiTotals(summary, rows, totals)
       }
 
       function formatSignedBytes(value) {
@@ -1250,17 +1302,23 @@
             : "–"
         })
 
-        // One row per caller, in the order a reader is likely to care about:
-        // the dashboard's usage pipeline first, then the arena, the lobby
-        // summary, and the presence peak. Bytes are response bytes: the data
-        // each caller reads back from KV, not the commands it sends.
-        const callers = ["usage", "arena", "summary", "peak", "match", "other"]
-          .map((scope) => ({
-            scope: scope,
-            calls: totals["up." + scope + ".calls"] || 0,
-            bytes: totals["up." + scope + ".out"] || 0,
-          }))
+        // One row per caller, busiest first. The scopes are read from the
+        // counters rather than a fixed list, so a new scoped() caller in the
+        // server (docker/upstash.njs) appears here without a page change. Bytes
+        // are response bytes: the data each caller reads back from KV, not the
+        // commands it sends.
+        const callers = Object.keys(totals)
+          .filter((key) => /^up\.[^.]+\.calls$/.test(key))
+          .map((key) => {
+            const scope = key.slice("up.".length, -".calls".length)
+            return {
+              scope: scope,
+              calls: totals[key] || 0,
+              bytes: totals["up." + scope + ".out"] || 0,
+            }
+          })
           .filter((row) => row.calls > 0)
+          .sort((a, b) => b.calls - a.calls || (a.scope < b.scope ? -1 : 1))
         if (callers.length > 0) {
           const heading = body.insertRow()
           const headingCell = heading.insertCell()
@@ -1375,7 +1433,7 @@
           net.status === "fulfilled" ? net.value : null
         )
         if (net.status === "fulfilled") {
-          renderRoutes(net.value.routes, net.value.series)
+          renderRoutes(net.value)
           renderNchanBreakdown(net.value)
           renderNchanChart(net.value)
           renderKv(net.value)
