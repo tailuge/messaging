@@ -350,6 +350,7 @@ function injectMetaString(rawText, meta) {
 const PRESENCE_TTL_MS = 130 * 1000;
 const PRESENCE_KEY_PREFIX = "u:";
 const LEAVE_GRACE_MS = 5 * 1000;
+const INTERNAL_PUBLISH_TIMEOUT_MS = 2000;
 // A departure reaches the server twice: the page's own leave through publish()
 // and the auto-leave when its socket closes (presence_unsub). The second one is
 // dropped by remembering the leave rather than inferring it from the registry —
@@ -447,6 +448,7 @@ async function flushExpiredLeaves(r) {
     clearChallengesFrom(userId);
     if (leaveAlreadyPublished(userId)) continue;
     await publish_auto_leave(r, "/internal/publish/presence/lobby", { m: "p", t: "l", u: userId }, { t: now, o: "internal" });
+    return;
   }
 }
 
@@ -1091,22 +1093,41 @@ function netSummary(minutes) {
   };
 }
 
+async function internalPublish(path, method, body) {
+  return ngx.fetch(`http://127.0.0.1:8080${path}`, {
+    method: method,
+    body: body,
+    timeout: INTERNAL_PUBLISH_TIMEOUT_MS,
+  });
+}
+
 async function publish(r) {
   const reqText = r.requestText || "";
   const inBytes = requestBodyBytes(r, reqText);
   const family = publishFamily(r);
   const channel = publishChannel(r);
+  // Pending departures are written only by the presence paths (a presence
+  // leave, or presence_unsub when the socket closes), so a table publish can
+  // never add one. Sweeping here would put keys() on the hot path of every
+  // move and let a mass disconnect stall the next frame behind N auto-leaves.
+  const isTable = isTableChannel(r);
   const isJson = reqText.length > 0 && reqText.trim().startsWith("{");
   if (!isJson) {
-    await flushExpiredLeaves(r);
+    if (!isTable) await flushExpiredLeaves(r);
     // Nothing is injected on this path, so the copy leaving is the inbound body.
     notePublishBytes(family, inBytes, inBytes, channelSubscribers(channel), 0);
-    const res = await r.subrequest("/internal" + r.uri, { method: r.method, body: reqText });
-    noteNetMetric("publish.hdr_out", estimateResponseHeaderBytes(r, res.status));
-    r.return(res.status, res.responseText);
+    try {
+      const res = await internalPublish( "/internal" + r.uri, r.method, reqText );
+      const resText = await res.text();
+      noteNetMetric("publish.hdr_out", estimateResponseHeaderBytes(r, res.status));
+      r.return(res.status, resText);
+    } catch (e) {
+      ngx.log(ngx.WARN, `internal publish error: ${e && e.message ? e.message : e}`);
+      noteNetMetric("publish.hdr_out", estimateResponseHeaderBytes(r, 504));
+      r.return(504, "");
+    }
     return;
   }
-  const isTable = isTableChannel(r);
   // Legacy (canonical) and compact (P1) key forms are both accepted.
   const isPresence = !isTable && (reqText.includes('"m":"p"') || reqText.includes('"messageType":"presence"'));
   let incoming = null;
@@ -1162,7 +1183,7 @@ async function publish(r) {
   // Otherwise a presence frame arriving after the grace deadline can flush
   // that user's leave immediately before clearing it.
   if (isPresence) clearDeferredLeave(uid);
-  await flushExpiredLeaves(r);
+  if (!isTable) await flushExpiredLeaves(r);
   try {
     await updatePresenceRegistry(r, reqText, body, incoming, existingRaw, meta.t);
     updateChallengeRegistry(r, body);
@@ -1204,12 +1225,18 @@ async function publish(r) {
   // simplified.md). Counting before that check inflated presence.out.
   const subtype = family === "presence" ? presenceSubtype(incoming, isPresence) : null;
   notePublishBytes(family, inBytes, frameBody.length, channelSubscribers(channel), frameBody.length - inBytes, subtype);
-  const res = await r.subrequest("/internal" + r.uri, { method: r.method, body: frameBody });
-  // Publishers never read the body (NchanClient.publish checks response.ok
-  // only), so return the status alone instead of echoing the enriched message
-  // back — that echo was ~4-5 MB/day of dead response body (payload.md §7.7).
-  noteNetMetric("publish.hdr_out", estimateResponseHeaderBytes(r, res.status));
-  r.return(res.status, "");
+  try {
+    const res = await internalPublish("/internal" + r.uri, r.method, frameBody);
+    // Publishers never read the body (NchanClient.publish checks response.ok
+    // only), so return the status alone instead of echoing the enriched message
+    // back — that echo was ~4-5 MB/day of dead response body (payload.md §7.7).
+    noteNetMetric("publish.hdr_out", estimateResponseHeaderBytes(r, res.status));
+    r.return(res.status, "");
+  } catch (e) {
+    ngx.log(ngx.WARN, `internal publish error: ${e && e.message ? e.message : e}`);
+    noteNetMetric("publish.hdr_out", estimateResponseHeaderBytes(r, 504));
+    r.return(504, "");
+  }
 }
 
 // How long the per-IP ip_cache entries live: the geo/UA/origin entry and the
@@ -1285,7 +1312,11 @@ async function publish_auto_leave(r, publishPath, payload, meta) {
   const family = publishPath.indexOf("/publish/presence/") !== -1 ? "presence" : "table";
   const channel = family === "presence" ? "presence/lobby" : publishPath.substring(publishPath.lastIndexOf("/") + 1);
   notePublishBytes(family, 0, body.length, channelSubscribers(channel), 0, "auto_leave");
-  await r.subrequest(publishPath, { method: "POST", body: body });
+  try {
+    await internalPublish(publishPath, "POST", body);
+  } catch (e) {
+    ngx.log(ngx.WARN, `auto_leave publish error: ${e && e.message ? e.message : e}`);
+  }
 }
 
 function table_sub(r) {
@@ -2156,7 +2187,7 @@ async function presence_heartbeat(r) {
     } else {
       const frame = JSON.stringify(outgoing);
       notePublishBytes("presence", r.requestText.length, frame.length, channelSubscribers("presence/lobby"), frame.length - r.requestText.length, "change");
-      await r.subrequest("/internal/publish/presence/lobby", { method: "POST", body: frame });
+      await internalPublish("/internal/publish/presence/lobby", "POST", frame);
     }
   } catch (e) {
     ngx.log(ngx.WARN, `presence heartbeat registry error: ${e && e.message ? e.message : e}`);

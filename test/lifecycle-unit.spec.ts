@@ -24,6 +24,7 @@ describe('MessagingClient Lifecycle Unit Tests', () => {
     mockNchan = {
       subscribePresence: jest.fn().mockReturnValue(mockSubscription),
       publishPresence: jest.fn().mockResolvedValue({ ok: true }),
+      fetchPresenceSnapshot: jest.fn().mockResolvedValue({ ts: 0, users: [], challenges: [] }),
     } as any
 
     client = new MessagingClient({ baseUrl: 'http://localhost' })

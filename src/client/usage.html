@@ -94,11 +94,17 @@
         flex: none;
       }
       /* The rows scroll inside the panel: this takes whatever height the title
-       leaves over and clips the overflow to that box. */
+       leaves over and clips the overflow to that box. Scrollbars are hidden
+       across all browsers while keeping the panel scrollable. */
       .table-scroll {
         flex: 1 1 auto;
         min-height: 0;
         overflow-y: auto;
+        scrollbar-width: none; /* Firefox */
+        -ms-overflow-style: none; /* IE / Edge legacy */
+      }
+      .table-scroll::-webkit-scrollbar {
+        display: none; /* Chrome / Safari / WebKit */
       }
       /* Column headings stay visible while the rows scroll underneath them, on
        the panel's own fill so they do not read through the header. */
@@ -841,10 +847,10 @@
       // dates so a day a page skipped still dips to zero for it.
       function plotBlogCharts(data) {
         plotBlogChart("lang-chart", "LANGUAGE BLOGS", langSeries, data)
-        plotBlogChart("game-chart", "GAME BLOGS", gameSeries, data)
+        plotBlogChart("game-chart", "GAME BLOGS", gameSeries, data, { type: "log" })
       }
 
-      function plotBlogChart(elementId, title, series, data) {
+      function plotBlogChart(elementId, title, series, data, yaxisOverrides = {}) {
         const rows = series.flatMap(([key]) =>
           Array.isArray(data[key]) ? data[key].map((item) => item.date) : []
         )
@@ -867,7 +873,7 @@
           })
         })
 
-        Plotly.newPlot(elementId, traces, chartLayout(title), PLOT_CONFIG)
+        Plotly.newPlot(elementId, traces, chartLayout(title, { yaxis: yaxisOverrides }), PLOT_CONFIG)
       }
 
       // Users online and network bytes share one chart. Both series are
@@ -881,10 +887,8 @@
             tickformat: spanMs > DAY_MS ? "%b %d %H:%M" : "%H:%M",
           },
           yaxis: {
-            // One decimal keeps the labels to four characters (0.5Mb, 12.0Mb),
-            // and the smaller tick font keeps them inside the 32px left margin.
-            tickformat: ",.1f",
-            hoverformat: ",.1f",
+            tickformat: "d",
+            hoverformat: "d",
             ticksuffix: "Mb",
             tickfont: { family: SANS_FONT, size: 8, color: "#999" },
           },
@@ -1113,8 +1117,8 @@
               tickformat: spanMs > DAY_MS ? "%b %d %H:%M" : "%H:%M",
             },
             yaxis: {
-              tickformat: ",.2f",
-              hoverformat: ",.2f",
+              tickformat: "d",
+              hoverformat: "d",
               ticksuffix: "MB",
               tickfont: { family: SANS_FONT, size: 8, color: "#999" },
             },
