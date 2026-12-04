@@ -10,6 +10,31 @@ const genId = (userName) => {
   return prefix + sep + Math.random().toString(36).slice(2, 6)
 }
 
+// Anonymous identities are per tab. sessionStorage survives a reload and a
+// same-tab navigation (lobby -> game -> lobby), while a new tab starts fresh so
+// two lobby tabs don't collapse into a single presence row. Picking a name moves
+// the player onto the localStorage id below; the anonymous id is dropped then.
+const SESSION_ANON_KEY = 'anonUserId'
+
+// Storage can be unavailable (private modes, blocked site data); an id that
+// cannot be stored simply isn't stable, which is the pre-existing behaviour.
+const readSession = (key) => {
+  try {
+    return (sessionStorage.getItem(key) || '').trim()
+  } catch {
+    return ''
+  }
+}
+
+const writeSession = (key, value) => {
+  try {
+    if (value) sessionStorage.setItem(key, value)
+    else sessionStorage.removeItem(key)
+  } catch {
+    /* storage unavailable — the id just isn't kept */
+  }
+}
+
 // A fresh player is named from their browser locale, so the default is a little more
 // identifiable than plain "Anonymous" — e.g. Anon-EN for en-US, Anon-KR for ko-KR. The
 // region subtag is preferred, falling back to the language. Not persisted: it re-derives
@@ -64,11 +89,25 @@ class UserStore extends EventTarget {
         if (!urlName) this.userName = window.name.split('-')[0]
       } else {
         const nameForPrefix = urlName || storedName || ''
-        const prefixMatch = !nameForPrefix || storedId.split('-')[0].slice(0, 4) === nameForPrefix.slice(0, 4)
-        this.clientId =
-          storedId.length > 2 && !storedId.startsWith('user-') && prefixMatch ? storedId : genId(nameForPrefix)
-        this.isForcedId = false
-        if (this.clientId !== storedId) localStorage.setItem('userId', this.clientId)
+
+        if (!nameForPrefix) {
+          // No name yet: reuse this tab's anonymous id. localStorage still gets a
+          // copy because active.html reads it directly to build spectate URLs.
+          const sessionId = readSession(SESSION_ANON_KEY)
+          this.clientId = sessionId.length > 2 ? sessionId : genId('')
+          this.isForcedId = false
+          if (this.clientId !== sessionId) writeSession(SESSION_ANON_KEY, this.clientId)
+          if (this.clientId !== storedId) localStorage.setItem('userId', this.clientId)
+        } else {
+          const prefixMatch = storedId.split('-')[0].slice(0, 4) === nameForPrefix.slice(0, 4)
+          this.clientId =
+            storedId.length > 2 && !storedId.startsWith('user-') && prefixMatch ? storedId : genId(nameForPrefix)
+          this.isForcedId = false
+          // A chosen name owns the localStorage id; drop the anonymous one so it
+          // cannot resurface if the stored name later goes away.
+          writeSession(SESSION_ANON_KEY, '')
+          if (this.clientId !== storedId) localStorage.setItem('userId', this.clientId)
+        }
       }
     }
 
