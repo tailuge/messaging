@@ -63,14 +63,6 @@ export class NchanClient {
     // Lobby publishes use the compact wire form; table publishes stay canonical.
     const body = path === PATHS.PRESENCE_PUBLISH ? encodeWire(message) : JSON.stringify(message)
 
-    // Use sendBeacon only for unload/keepalive scenarios
-    if (options.keepalive && typeof navigator !== 'undefined' && navigator.sendBeacon) {
-      const blob = new Blob([body], { type: 'application/json' })
-      if (navigator.sendBeacon(url, blob)) {
-        return // Successfully queued by the browser
-      }
-    }
-
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), 20000)
     let response: Response
