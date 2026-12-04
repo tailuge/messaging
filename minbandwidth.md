@@ -124,52 +124,148 @@ Two conclusions a reader should take from that table:
   are just not acknowledged while hidden. Nothing here should change that, but check the
   inbox path still works after a long hide.
 
-## 6. Further ideas, in the order the numbers argue for them
+## 6. What the bill says
 
-WebSocket compression is off the table (see 6.1), so on the fanout side every byte has to come
+Render's dashboard for this service (Outbound bandwidth, month-to-date, read 2026-12-04)
+splits the egress into four rows that sum to the month total (347 of the 348 MB shown;
+the difference is rounding):
+
+| Render category | Month to date | Share |
+| --- | --- | --- |
+| HTTP Responses | 147 MB | 42% |
+| WebSocket Responses | 142 MB | 41% |
+| Service-Initiated | 58 MB | 17% |
+| Service-Initiated (Private Link) | 0 MB | 0% |
+| **Total** | **348 MB** | |
+
+These are Render's categories, and they are *billed* bytes: egress only, what this container
+sends to the public internet, after whatever compression happens on the way out, across all
+protocols. Inbound bytes — a client's request, a KV response — are not billed, and the
+private-link row is 0 because Upstash is reached over the public internet, not a private
+link. The 24-hour curve behind the same figure is spiky (hours above 4 MB/h against quiet
+hours near 0.5 MB/h), so a monthly share describes the mix, not any particular hour.
+
+Two things follow that the earlier sections could not see.
+
+- **HTTP and WebSocket responses are equal, so this is not a read-dominated bill.** 147
+  against 142 is a 3% gap. The read-path group (ETag/`since`, the header set) addresses the
+  42% half; everything Nchan writes to a socket addresses the other 41%. Presence *publishes*
+  are still only a tenth of the wire (§4), because most of that half is fanout and replay,
+  not publish bodies.
+- **The third row is the KV request path.** Every `redis()`/`redisPipeline()` call in
+  `docker/upstash.njs` is one HTTPS request from this container to Upstash, and all of them
+  are billed here. 58 MB is 41% of the WebSocket row and larger than every presence publish
+  measured in §4. `upstash.njs` counts a call's *request body* (`up.in` = `body.length`) and
+  its *response body* (`up.out` = `text.length`) and nothing else — no request headers, no
+  connection setup — so this is the first number that includes the cost of making a call at
+  all, and not just the command it carries.
+
+The two datasets run on different clocks (Render bills month-to-date; every counter here is
+since the container's last restart, which is what "since uptime" means on the usage page), so
+only shares are comparable. On the side that matters, that is enough: the KV path is not a
+rounding error in someone else's budget, it is a sixth of this one.
+
+### 6.1 Where the 58 MB goes
+
+`/api/net/history` for the 3.3 hours from the last restart — 2026-12-04 18:38 to 21:58 UTC —
+records 581 KV calls carrying 110 KB of request bodies and receiving 2.0 MB of response
+bodies. Divided by caller (`up.<scope>.*`, recorded per call in `noteUpstash`):
+
+| Caller | Calls | Share of calls | Request body | Share of body | Body/call |
+| --- | --- | --- | --- | --- | --- |
+| `arena` | 236 | 41% | 30.3 KB | 27% | 128 B |
+| `usage` | 231 | 40% | 16.9 KB | 15% | 73 B |
+| `summary` | 68 | 12% | 7.4 KB | 7% | 109 B |
+| `match` | 45 | 8% | 55.7 KB | 51% | 1,239 B |
+| `peak` | 1 | 0% | 56 B | 0% | 56 B |
+
+Three readings, and they are what re-order the ideas below.
+
+**1. Calls and bodies are in different places.** `match` is 8% of the calls but half the
+request bytes: two calls per upload (`HMGET` for the Elo maths, then one write pipeline), and
+the pipeline carries the replay blob, which is why its body averages 1.2 KB against 73–128 B
+everywhere else. `arena` and `usage` are 81% of the calls and 42% of the bytes. So a fix is
+one thing or the other — bodies for `match`, call count for `arena` and `usage`.
+
+**2. The bill is mostly the price of a call, not the command it carries.** 581 calls at 190 B
+of body is 110 KB, which is not 58 MB on any clock. At this window's 175 calls/h a month
+holds ~126 000 calls, putting the bill at roughly 470 B per call — about 280 B more than the
+measured body, which is what request headers and connection setup cost. This window is a busy
+stretch (it sent 8 MB in 3.3 h against a monthly average nearer 0.5 MB/h), so if the bill's
+period was quieter the same 58 MB sits on *fewer* calls and the non-body share is larger
+still. Either way the conclusion holds: the KV row is dominated by per-call overhead, and the
+only lever on it is fewer calls. `up.ms` reads 35–53 ms per call with no fast tail, which is
+the shape of a fresh connection per `ngx.fetch()` rather than a pooled one — a hypothesis,
+settleable by timing two calls in a row from inside the container.
+
+**3. The call list is `arena` and `usage`, in that order.** `usage` is one single-command
+`ZINCRBY` per logged event (`docker/api.njs`, `usage()`), 73 B of body and a full round trip.
+`arena` is worse than its size suggests: `arenaCreate`, `arenaJoin` and `arenaLeave` each
+write the same arena JSON twice — `SET arena:<id>` then `HSET arena:active` — and `arenaList`
+runs `tidyFinishedArenas`'s unconditional `HGETALL` on every mount, including the quiet ones.
+`summary` is already the well-behaved one: four pipelines per miss, 30 s response cache, 1 h
+ELO cache, a handful of misses in the window.
+
+The consequence for the list below: a cache in front of the KV reads (§7.6) removes `summary`
+misses, and `summary` is 12% of the calls. It is a latency win. The call diet is `usage` and
+`arena`.
+
+## 7. Further ideas, in the order the bill argues for them
+
+WebSocket compression is off the table (see 7.1), so on the fanout side every byte has to come
 from sending **fewer or smaller frames**, not from compressing them.
 
-1. **Push repeated reads off this server.** The snapshot is 1 460 calls at 1.4 KB with
+1. **Batch the analytics writes.** 231 of the window's 581 KV calls are single-command
+   `ZINCRBY`s, one per logged event, at 73 B of body against ~470 B of billed traffic each.
+   Coalescing per session, or one pipeline per flush, takes about 40% of the KV call count
+   off the 58 MB row — the largest single lever on it, and the client-side change is small.
+2. **Stop writing the same arena twice.** `arenaCreate`/`arenaJoin`/`arenaLeave` send
+   `SET arena:<id>` and `HSET arena:active` as two requests carrying the same JSON, and
+   `arenaList` pays an unconditional `HGETALL` tidy on every mount. One pipeline for the pair
+   and a dirty check before the tidy removes a large share of the 236 calls — and half the
+   `arena` body.
+3. **Push repeated reads off this server.** The snapshot is 1 460 calls at 1.4 KB with
    `no-store`, the largest API route by bytes. A strong `ETag` on the presence snapshot and on
    `/api/summary` lets a client revalidate for a 304 (headers only, no body), and a `since`
-   watermark returns only frames newer than what the client already holds. Adding those headers
-   is also the precondition for anything shared in front of this container to answer for us.
-2. **A KV cache in front of the KV cache.** `summary` costs 19 KB per call and `match`
-   4.6 KB, 5.6 MB back from Upstash in the window — more than every presence publish combined.
-   These are the same few keys re-read; keep them in an NJS shared dict behind a short TTL
-   (seconds, not minutes) and the Upstash round trips, latency and bytes all drop together.
-3. **Header diet.** Over half the measured API bytes are headers now that bodies are gzipped:
-   what every publish and API response writes (CORS, cache, server, dates) is the remaining
-   per-call cost on the hot endpoints. Cheapest large number left on the page.
-4. **Cap what a late joiner downloads.** Table subscribers use
+   watermark returns only frames newer than what the client already holds. Adding those
+   headers is also the precondition for anything shared in front of this container to answer
+   for us. This is the lever on the 42% HTTP half.
+4. **The header diet.** Now confirmed from both directions: over half the measured API bytes
+   are headers, and the KV row is mostly the same overhead at 280 B per call. What every
+   publish and API response writes (CORS, cache, server, dates) is the remaining per-call
+   cost on the hot endpoints. Cheapest large number left on the page.
+5. **Cap what a late joiner downloads.** Table subscribers use
    `nchan_subscriber_first_message oldest` over a 3 000-message / 24 h buffer, in canonical
    (uncompacted) JSON. One spectator or one reload of a long game can pull far more than any
    presence frame, and publishing only counts fanout at publish time, so it never appears in
-   `t:total`. Measure one such join before capping or compacting the replay.
-5. **Presence: coalesce instead of broadcasting per event.** Every change is copied to every
+   `t:total`. Measure one such join — against Render's WebSocket row, not just locally —
+   before capping or compacting the replay.
+6. **A KV cache in front of the KV cache.** `summary`'s reads are the expensive ones (19 KB
+   per response, but inbound and therefore free) and only 12% of the calls; keeping them in
+   an NJS shared dict behind a few-second TTL is now a **latency** win, not a byte win. Worth
+   doing, ranked here rather than at the top because the bill does not ask for it.
+7. **Presence: coalesce instead of broadcasting per event.** Every change is copied to every
    subscriber; one tick carrying the changes since the previous tick is O(1) per interval
    instead of O(subscribers) per event. This is the structural answer to the O(N²) fanout the
    spec already accepts, and the only one left now that compression is unavailable.
-6. **Presence: diff before broadcasting, always.** Make the join path diff too — a "join" for
+8. **Presence: diff before broadcasting, always.** Make the join path diff too — a "join" for
    a user the registry already holds, with no changed field, is a heartbeat wearing the wrong
    label. That generalises this proposal to every client that re-announces itself (page
    reloads, the game iframe taking over presence, `refreshPresence()` in `topbar.js`).
-7. **Stop signalling the same departure twice.** 1 021 client leaves and 669 server
+9. **Stop signalling the same departure twice.** 1 021 client leaves and 669 server
    auto-leaves cover ~1 362 unsubscribes. When the socket close already publishes the leave,
    the explicit one is a duplicate broadcast — subject to the shared-userId case `topbar.js`
    documents, where the leave is doing real work.
-8. **One frame, one purpose.** `p:challenge` is 4.2 KB per message and `p:other` 2.6 KB, while
-   `p:join` is 2.0 KB against `p:change`'s 1.7 KB: whatever rides in `custom`, `options` and
-   `meta` is a meaningful slice of every frame. Measure one real join frame field by field
-   before trimming — per-field cuts beat protocol work if the fields are the bulk.
-9. **Table channels: otherwise leave them alone.** 2.0 MB total, 9.4 KB of auto-leave, 54
-   subscriptions. Apart from the replay in item 4 there is nothing there worth touching.
-10. **Batch the analytics writes.** `/api/usage*` GETs already carry `max-age=3600`, so 1 381
-    calls at 290 B is mostly the per-event PUTs. Coalesce them per session.
-11. **Long term: shard presence.** A per-arena or per-lobby channel turns O(all users) fanout
+10. **One frame, one purpose.** `p:challenge` is 4.2 KB per message and `p:other` 2.6 KB, while
+    `p:join` is 2.0 KB against `p:change`'s 1.7 KB: whatever rides in `custom`, `options` and
+    `meta` is a meaningful slice of every frame. Measure one real join frame field by field
+    before trimming — per-field cuts beat protocol work if the fields are the bulk.
+11. **Table channels: otherwise leave them alone.** 2.0 MB total, 9.4 KB of auto-leave, 54
+    subscriptions. Apart from the replay in item 5 there is nothing there worth touching.
+12. **Long term: shard presence.** A per-arena or per-lobby channel turns O(all users) fanout
     into O(visible users), at the cost of a membership index.
 
-### 6.1 Rejected, so they are not re-proposed
+### 7.1 Rejected, so they are not re-proposed
 
 - **`nchan_deflate_message_for_websocket`.** Nchan would deflate each message once at publish
   for every permessage-deflate subscriber, which is exactly the shape of this fanout — but
@@ -178,29 +274,36 @@ from sending **fewer or smaller frames**, not from compressing them.
 - **Tuning `nchan_websocket_ping_interval` (20 s).** Deliberately unchanged: it is keepalive,
   not presence, and moving it trades socket health for bytes nobody asked to save.
 - **Heartbeat interval.** Already 0 B of response body at 2 217 calls; the remaining cost is a
-  round trip and a header set, which item 1 addresses without touching liveness.
+  round trip and a header set, which item 3 addresses without touching liveness.
 
-## 7. Where to focus going forward
+## 8. Where to focus going forward
 
-The traffic is not dominated by presence messages; it is dominated by *reads of server state
-by clients* (snapshot, summary, KV) and by *fixed per-response overhead* (headers). Presence
-publishes are the most visible thing on the page and roughly a tenth of the wire.
+The bill splits almost evenly between what clients read over HTTP (42%) and what Nchan writes
+to their sockets (41%), and the remaining sixth is the container talking to Upstash. Presence
+publishes stay the most visible thing on the page and roughly a tenth of the wire, so nothing
+below treats the presence protocol as the problem.
 
-So:
-
-1. **The read path first** — ETag/conditional GET and a `since` delta on the snapshot and
-   `/api/summary`, the NJS cache in front of the KV reads, then the headers themselves. This is
-   the only group that takes work *off this server* rather than moving bytes around on it, and
-   none of it touches the presence protocol or the game.
-2. **Then this proposal** (§1–§5), as the first instance of rule 6 — correct verb on resume, no
+1. **Call count on the KV path first** — items 7.1 and 7.2. It is 17% of the bill, it is
+   entirely server-side, it is mostly per-call overhead rather than data, and it is measurable
+   in two places within the hour (`up.calls`, and Render's Service-Initiated row). Nothing here
+   touches presence or the game.
+2. **Then the read path** — ETag/conditional GET and a `since` delta on the snapshot and
+   `/api/summary`, then the headers themselves (items 7.3, 7.4). This is the 42% half, and the
+   only group that takes work *off this server* rather than moving bytes around on it.
+3. **Then the WebSocket half, starting with a measurement** — one spectator joining a long
+   table, watched against Render's WebSocket row (item 7.5). 41% of the bill is currently
+   attributed locally to publishes that are only a tenth of the wire; that gap is the largest
+   unknown left.
+4. **Then this proposal** (§1–§5), as the first instance of rule 8 — correct verb on resume, no
    snapshot refetch, and debounce. Small, contained, testable with two existing numbers
-   (`p:join` messages, `/api/online/presence` calls).
-3. **Then the table replay** (§6.4), because it is the largest unmeasured burst and a
-   spectator on a long game is one request away from a two-megabyte download.
-4. **Then presence volume** — coalescing (§6.5) and the duplicate leave (§6.7) — since the
+   (`p:join` messages, `/api/online/presence` calls). It is worth roughly 1% of the bill, so
+   sequence it as correctness work, not as a bandwidth project.
+5. **Then presence volume** — coalescing (7.7) and the duplicate leave (7.9) — since the
    encoding lever is closed at the edge.
-5. **Only then** the shape of the frames themselves (§6.8).
+6. **Only then** the shape of the frames themselves (7.10).
 
 The one thing to resist is adding a new periodic broadcast to solve a bandwidth problem: on
 this architecture every periodic broadcast is multiplied by the number of subscribers, and
-that multiplier is what makes a presence frame cost more than the state it describes.
+that multiplier is what makes a presence frame cost more than the state it describes. The
+second thing to resist is trusting a byte total from one clock against a share from another:
+these counters restart with the container, Render's do not.
