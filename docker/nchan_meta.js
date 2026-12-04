@@ -520,12 +520,13 @@ function presenceSpelling(frame) {
   return null;
 }
 
-// Presence has no meaningful empty state: absent, null, {} and false all mean
-// "nothing set". The real case is {} versus absent: the lobby publisher sends
-// "o":{} where the game publisher omits it, so a naive diff sees a change on
-// every handoff.
+// Presence has no meaningful empty state: absent, null, {}, false and "" all
+// mean "nothing set". The empty string matters because the lobby always carries
+// tableId/arenaId, using "" for "available", while the game publisher omits
+// them; without this the two spellings look like a change on every handoff. A
+// real id still differs from "", so an explicit clear is still published.
 function presenceEmpty(value) {
-  if (value === undefined || value === null || value === false) return true;
+  if (value === undefined || value === null || value === false || value === "") return true;
   if (typeof value !== "object") return false;
   for (const key in value) return false;
   return true;
@@ -572,7 +573,12 @@ function elidePresence(previous, next) {
   const tsKey = spelling === "compact" ? "t" : "ts";
   const meta = {};
   for (const metaKey in nextMeta) {
-    if (metaKey === "i") continue;
+    // `i` is a fresh message id on every publish, and `v` is the front-end
+    // build version: the lobby and game clients report different schemes, so
+    // diffing it would keep two pages of the same user publishing on every
+    // handoff. Neither is presence state; full frames and snapshots still
+    // carry them.
+    if (metaKey === "i" || metaKey === "v" || metaKey === "version") continue;
     if (metaKey === tsKey) {
       meta[metaKey] = nextMeta[metaKey];
     } else if (!sameFrameValue(previousMeta[metaKey], nextMeta[metaKey])) {

@@ -63,6 +63,23 @@ function loadNchanMeta(fsImpl: any = null, redisImpl: any = null, elide = false)
   )(ngx, requireStub, upstash)
 }
 
+// publish() forwards through /internal/* with ngx.fetch now that the subrequest
+// path is gone, so a test sink has to intercept those URLs. Anything else falls
+// back to the geo lookup stub the presence paths use.
+function installPublishFetch(
+  meta: any,
+  published: string[],
+  fallback: () => any = () => ({ text: async () => JSON.stringify({ country: 'GB', city: 'Blackwood' }) }),
+) {
+  meta.ngx.fetch = async (url: string, opts: { body?: string } = {}) => {
+    if (String(url).includes('/internal/publish/')) {
+      if (opts.body) published.push(opts.body)
+      return { status: 200, text: async () => '' }
+    }
+    return fallback()
+  }
+}
+
 // The response-header estimate the API and publish paths record lives in
 // docker/upstash.njs. Evaluated for real rather than stubbed: the accounting
 // tests below assert totals that now include those bytes, so a made-up constant
@@ -399,6 +416,7 @@ describe('nchan_meta publish meta per channel', () => {
 
   function fakeRequest(meta: any, uri: string, payload: unknown) {
     const published: string[] = []
+    installPublishFetch(meta, published)
     expect(meta).toBeDefined()
     return {
       uri,
@@ -442,9 +460,8 @@ describe('nchan_meta publish meta per channel', () => {
     const meta = loadNchanMeta()
     prepare(meta)
     const first = fakeRequest(meta, '/publish/table/table-123', { type: 'CHAT', senderId: 'a' })
-    const second = fakeRequest(meta, '/publish/table/table-123', { type: 'CHAT', senderId: 'b' })
-
     await meta.publish(first)
+    const second = fakeRequest(meta, '/publish/table/table-123', { type: 'CHAT', senderId: 'b' })
     await meta.publish(second)
 
     expect(JSON.parse(first.published[0]).meta.i).toBe('1')
@@ -1286,9 +1303,9 @@ describe('nchan_meta presence fanout elision', () => {
     meta.ngx.shared.net_stats = makeDict()
     meta.ngx.shared.system_stats = { get: () => '0', set: () => {} }
     meta.ngx.shared.ip_cache = { get: () => undefined, set: () => {} }
-    meta.ngx.fetch = async () => ({ text: async () => JSON.stringify({ country: 'GB', city: 'Blackwood' }) })
 
     const published: string[] = []
+    installPublishFetch(meta, published)
     const request = async (payload: unknown) => {
       const r: any = {
         uri: '/publish/presence/lobby',
@@ -1373,6 +1390,75 @@ describe('nchan_meta presence fanout elision', () => {
     expect(status).toBe(204)
   })
 
+  test('on: empty table and arena ids are the same state as absent', async () => {
+    const forward = setup(true)
+    await forward.request(alice)
+    const before = forward.published.length
+    const { status } = await forward.request({ ...alice, T: '', A: '' })
+    expect(status).toBe(204)
+    expect(forward.published).toHaveLength(before)
+
+    const reverse = setup(true)
+    await reverse.request({ ...alice, T: '', A: '' })
+    const beforeReverse = reverse.published.length
+    const { status: reverseStatus } = await reverse.request(alice)
+    expect(reverseStatus).toBe(204)
+    expect(reverse.published).toHaveLength(beforeReverse)
+  })
+
+  test('on: clearing a real table id with an empty string still publishes', async () => {
+    const { request, published } = setup(true)
+    await request({ ...alice, T: 'tbl-1' })
+    const before = published.length
+    const { frame } = await request({ ...alice, T: '' })
+
+    expect(published).toHaveLength(before + 1)
+    expect(frame.T).toBe('')
+  })
+
+  test('on: the client build version alone does not publish', async () => {
+    const { request, published } = setup(true)
+    await request({ ...alice, meta: { version: 'v16.16' } })
+    const before = published.length
+    const { status } = await request({ ...alice, meta: { version: '1203.11' } })
+
+    expect(status).toBe(204)
+    expect(published).toHaveLength(before)
+  })
+
+  test('on: the first frame keeps the version, but elided frames drop it', async () => {
+    const { request, published } = setup(true)
+    const first = await request({ ...alice, meta: { version: 'v16.16' } })
+    expect(first.frame.meta.v).toBe('v16.16')
+
+    const before = published.length
+    const { frame } = await request({ ...alice, T: 'tbl-1', meta: { version: '1203.11' } })
+    expect(published).toHaveLength(before + 1)
+    expect(frame.T).toBe('tbl-1')
+    expect(frame.meta).toEqual({ t: expect.any(Number) })
+  })
+
+  test('on: two pages with the same rule and different versions do not flap', async () => {
+    const { request, published } = setup(true)
+    // Lobby side: explicit empty table/arena values and the lobby build.
+    await request({ ...alice, r: 'sagu-eat', T: '', A: '', meta: { version: 'v16.16' } })
+    const before = published.length
+    // Game side: the same presence, but T/A are absent and the build differs.
+    const { status } = await request({ ...alice, r: 'sagu-eat', meta: { version: '1203.11' } })
+    expect(status).toBe(204)
+    expect(published).toHaveLength(before)
+    // Back to the lobby: the explicit "" is still the same empty state.
+    const { status: statusBack } = await request({
+      ...alice,
+      r: 'sagu-eat',
+      T: '',
+      A: '',
+      meta: { version: 'v16.16' },
+    })
+    expect(statusBack).toBe(204)
+    expect(published).toHaveLength(before)
+  })
+
   test('on: a canonical publisher is never diffed against a compact frame', async () => {
     const { request } = setup(true)
     await request(alice)
@@ -1391,9 +1477,11 @@ describe('nchan_meta presence fanout elision', () => {
   })
 
   test('on: the HTTP heartbeat publishes the same elided shape', async () => {
-    const { meta, request } = setup(true)
+    const { meta, request, published } = setup(true)
     await request(alice)
-    const published: string[] = []
+    // The join above is the setup's own frame; the beats below are what this
+    // test measures.
+    published.length = 0
     const beat = async (payload: unknown) => {
       const r: any = {
         uri: '/api/presence/heartbeat',
@@ -1462,9 +1550,8 @@ describe('nchan_meta heartbeat IP cache', () => {
     meta.ngx.shared.net_stats = makeDict()
     meta.ngx.shared.system_stats = makeDict()
     // A lookup would be a cold-cache miss, which this test must not need.
-    meta.ngx.fetch = () => Promise.reject(new Error('the cache should be enough'))
-
     const published: string[] = []
+    installPublishFetch(meta, published, () => Promise.reject(new Error('the cache should be enough')))
     const r: any = {
       uri: '/api/presence/heartbeat',
       method: 'POST',
@@ -1515,9 +1602,8 @@ describe('nchan_meta duplicate leave suppression', () => {
     meta.ngx.shared.net_stats = makeDict()
     meta.ngx.shared.system_stats = makeDict()
     meta.ngx.shared.ip_cache = makeDict()
-    meta.ngx.fetch = async () => ({ text: async () => JSON.stringify({ country: 'GB', city: 'Blackwood' }) })
-
     const published: string[] = []
+    installPublishFetch(meta, published)
     const handler = async (run: (r: any) => unknown, uri: string, body = '', headers = {}) => {
       const r: any = {
         uri,
