@@ -162,8 +162,9 @@ Two things follow that the earlier sections could not see.
 
 The two datasets run on different clocks (Render bills month-to-date; every counter here is
 since the container's last restart, which is what "since uptime" means on the usage page), so
-only shares are comparable. On the side that matters, that is enough: the KV path is not a
-rounding error in someone else's budget, it is a sixth of this one.
+only shares are comparable — §6.3 turns that into a one-hour procedure. On the side that
+matters, that is enough: the KV path is not a rounding error in someone else's budget, it is a
+sixth of this one.
 
 ### 6.1 Where the 58 MB goes
 
@@ -209,6 +210,81 @@ ELO cache, a handful of misses in the window.
 The consequence for the list below: a cache in front of the KV reads (§7.6) removes `summary`
 misses, and `summary` is 12% of the calls. It is a latency win. The call diet is `usage` and
 `arena`.
+
+### 6.2 What the counters do not attribute
+
+`net_history_api` reconciles its own numbers against the container's interface counter and
+publishes the difference as `unaccounted_bytes`. `accounted_bytes` is exactly seven terms:
+`api.out` + `api.hdr_out` + `publish.hdr_out` + `presence.out` + `table.out` + `other.out` +
+`up.in`. In the §6.1 window that is 1.84 MB of the 8.35 MB the container put on the wire;
+6.42 MB — 77% — has no owner.
+
+That is not a bug and not the bill going missing. It is everything nginx serves that the NJS
+layer never sees, plus everything Nchan multiplies:
+
+| Missing term | Why the ledger misses it | Size in the window |
+| --- | --- | --- |
+| Static files | nginx serves `lobby.html` / `lobby.js`; `noteApiOut` only runs on `/api/*` | ~4.0 MB if each of the 60 `/api/summary` calls was a page load |
+| Fanout | `presence.out` records each publish body once; Nchan writes it once per subscriber | 240 KB × 7 concurrent subscribers ≈ 1.7 MB |
+| Pings, upgrades | the 20 s WebSocket ping and the upgrade response are neither published nor counted | ~0.1 MB over 229 subscriptions |
+| Compression | `api.out` is counted **pre**-gzip, static post-gzip | ~0.9 MB of the "accounted" side is not on the wire |
+
+One lobby page load is 66 KB on the wire — `lobby.html` 8.7 KB plus `lobby.js` 57.5 KB, both
+gzipped, one request each, measured against the running service. The 60 summary calls in the
+window are the best available count of page loads (each load fetches it once, and its
+`max-age=60` stops a reload inside a minute from counting), so page loads alone plausibly carry
+two thirds of the residual. Add seven-way presence fanout and the ping traffic — 7 is the
+concurrent presence subscriber count `/api/net/history` reported at the same time — and the
+three terms reach ~5.8 MB against 6.42 MB.
+
+The last ~0.6 MB is the same order as the pre-gzip slack, which is why this section claims a
+shape rather than a total: no fourth large term is hiding, but the bucket cannot be closed to
+better than ±50% from these counters alone. So do not read "unattributed bytes" as a number to
+optimise — it is a bucket with three known contents of unknown proportion.
+
+The measurement that empties the bucket is cheap, and one of the three is already in a log:
+`log_format` in `docker/nginx.conf` records `bytes=$bytes_sent`, so grouping that by path class
+per minute gives static exactly. Fanout has no such source — `$bytes_sent` on an upgraded
+connection is the handshake, not the frames — so it needs one counter at the subscriber write
+path (`presence.out` × `subscribers.presence` is the estimate until then). Pings can be derived
+from the interval and the subscription count, and gzip can be measured once by serving a
+response twice.
+
+### 6.3 Reconciling the two views
+
+Render's total and `tx_bytes` count the same bytes from opposite ends of one hop, so they must
+agree once the clocks do. What differs, in the order it matters:
+
+- **Clock.** Render's 348 MB is month-to-date and `tx_bytes` restarts with the container. At the
+  §6.1 window's rate a month would be ~1.8 GB, five times the bill — not a discrepancy but the
+  daily shape: the 24-hour curve peaks above 4 MB/h and sits near 0.5 MB/h most of the time, and
+  the bill is the area under that curve, not its peak. Comparing a busy 3.3 hours with a month is
+  how a "5× unexplained" appears where there is none.
+- **Direction.** Both sides are egress only, and inbound is free on both, which is why the 2.0 MB
+  of KV responses in the window appears in neither total. `up.in` appears in both, and that is
+  the whole point of the 58 MB row.
+- **Layer.** nginx compresses before writing, so both sides count gzipped bytes; the client-facing
+  hop then adds TLS record headers, TCP/IP headers and retransmits, so for the same hour Render
+  should read a few percent *above* `tx_bytes`, never below. A reading well below would mean
+  something is being served from outside this container.
+
+The reconciliation that works is one hour compared in both. Render's API returns hourly
+bandwidth for a service broken down by traffic source — HTTP, WebSocket, NAT (service-initiated)
+and PrivateLink — and the local side has per-minute counters in `series` for everything since
+the last restart. For one matched hour:
+
+1. Render HTTP against `api.out` + `api.hdr_out` (+ the static in 6.2): the gap is compression
+   plus page loads, and it is where the static share stops being an estimate.
+2. Render WebSocket against `presence.out` + `table.out`: the ratio is the fanout multiplier, the
+   only direct measurement of it available, and it settles the largest of the three open
+   magnitudes in §6.2.
+3. Render NAT against `up.in`: the gap is request headers and connection setup, i.e. the ~280 B
+   per call §6.1 infers from the bill.
+
+Do it once and every open number in this document stops being an inference. Until then the
+honest reading is §6's: shares compare, totals do not — and an A/B of any fix (usage batching,
+the arena writes) is only valid if both sides are read for the same hour, because one counter
+restarts and the other does not.
 
 ## 7. Further ideas, in the order the bill argues for them
 
