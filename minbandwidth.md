@@ -89,6 +89,13 @@ This is a good change and a small one. It is not where most of the bytes are.
 | KV response-in (`summary` alone: 3.8 MB) | 5.6 MB | more than all presence egress |
 | API + publish response headers | 3.4 MB | 80% of all API response bodies |
 
+Read the API rows as an upper bound on work, not as egress. `noteApiOut` in
+`docker/nchan_meta.js` records **pre-gzip** bytes, and `docker/nginx.conf` already gzips
+`application/json` (`gzip_proxied any`), so those bodies are a fraction of their recorded size
+on the wire; headers are never compressed at all. The API argument below is therefore about the
+**number of calls that reach this server** — which is what a cache, or a conditional request,
+takes away — not about bytes waiting to be compressed.
+
 Two conclusions a reader should take from that table:
 
 - Resume-joins are a subset of the 1.5 MB `p:join` line, so the direct saving is on the order
@@ -119,36 +126,59 @@ Two conclusions a reader should take from that table:
 
 ## 6. Further ideas, in the order the numbers argue for them
 
-1. **Header diet.** 3.4 MB of response headers against 4.2 MB of bodies. Look at what every
-   publish response and every API response carries (CORS, cache, server, dates), and whether
-   the chatty endpoints can answer with fewer. This is the cheapest large number on the page.
-2. **Stop reading the lobby snapshot so often.** 1 460 calls at 1.4 KB with `no-store`:
-   conditional `GET` (ETag or `If-None-Match` on the snapshot `ts`), a `since` parameter that
-   returns only frames newer than the client's watermark, and dropping the resume-side fetch
-   as in §3. Also stop the dashboard polling it when the tab is hidden.
-3. **KV `summary` reads (3.8 MB at 19 KB/call).** Bigger than every presence publish
-   combined. Re-read cadence, cache in NJS shared memory with a short TTL, or return less.
-   `/api/summary` at 6.1 KB × 179 is the same data on the wire again.
-4. **Presence: diff before broadcasting, always.** Make the join path diff too — a "join" for
+WebSocket compression is off the table (see 6.1), so on the fanout side every byte has to come
+from sending **fewer or smaller frames**, not from compressing them.
+
+1. **Push repeated reads off this server.** The snapshot is 1 460 calls at 1.4 KB with
+   `no-store`, the largest API route by bytes. A strong `ETag` on the presence snapshot and on
+   `/api/summary` lets a client revalidate for a 304 (headers only, no body), and a `since`
+   watermark returns only frames newer than what the client already holds. Adding those headers
+   is also the precondition for anything shared in front of this container to answer for us.
+2. **A KV cache in front of the KV cache.** `summary` costs 19 KB per call and `match`
+   4.6 KB, 5.6 MB back from Upstash in the window — more than every presence publish combined.
+   These are the same few keys re-read; keep them in an NJS shared dict behind a short TTL
+   (seconds, not minutes) and the Upstash round trips, latency and bytes all drop together.
+3. **Header diet.** Over half the measured API bytes are headers now that bodies are gzipped:
+   what every publish and API response writes (CORS, cache, server, dates) is the remaining
+   per-call cost on the hot endpoints. Cheapest large number left on the page.
+4. **Cap what a late joiner downloads.** Table subscribers use
+   `nchan_subscriber_first_message oldest` over a 3 000-message / 24 h buffer, in canonical
+   (uncompacted) JSON. One spectator or one reload of a long game can pull far more than any
+   presence frame, and publishing only counts fanout at publish time, so it never appears in
+   `t:total`. Measure one such join before capping or compacting the replay.
+5. **Presence: coalesce instead of broadcasting per event.** Every change is copied to every
+   subscriber; one tick carrying the changes since the previous tick is O(1) per interval
+   instead of O(subscribers) per event. This is the structural answer to the O(N²) fanout the
+   spec already accepts, and the only one left now that compression is unavailable.
+6. **Presence: diff before broadcasting, always.** Make the join path diff too — a "join" for
    a user the registry already holds, with no changed field, is a heartbeat wearing the wrong
    label. That generalises this proposal to every client that re-announces itself (page
    reloads, the game iframe taking over presence, `refreshPresence()` in `topbar.js`).
-5. **One frame, one purpose.** `p:challenge` is 4.2 KB per message and `p:other` 2.6 KB: the
-   enriched `meta` (ua, ip, country, city) rides on every frame whether or not the reader uses
-   it. `p:join`'s 2.0 KB versus `p:change`'s 1.7 KB says meta is a meaningful slice. Send the
-   fields the receiving client actually reads.
-6. **Spread the auto-leave cost.** 683 KB over 669 frames, each 1.0 KB, for a message that is
-   almost always `{t, u}`. Compress the shape before compressing the rate — or let the
-   presence leave be *implied* by heartbeat expiry plus the existing snapshot, instead of a
-   broadcast frame per socket close.
-7. **Keep heartbeats boring.** They already cost 0 B of response body; the remaining cost is
-   headers and round trips. Consider a longer interval with a matching TTL rather than more
-   intelligence per beat.
-8. **Table channels: leave them alone for now.** 2.0 MB total, 9.4 KB of auto-leave, 54
-   subscriptions. The 3 000-message replay to a late spectator is the only large unknown
-   there; measure one before touching it.
-9. **Batch the analytics.** `/api/usage*` is 1 381 calls at 290 B. Coalesce client-side
-    counters into one PUT per session, not per event.
+7. **Stop signalling the same departure twice.** 1 021 client leaves and 669 server
+   auto-leaves cover ~1 362 unsubscribes. When the socket close already publishes the leave,
+   the explicit one is a duplicate broadcast — subject to the shared-userId case `topbar.js`
+   documents, where the leave is doing real work.
+8. **One frame, one purpose.** `p:challenge` is 4.2 KB per message and `p:other` 2.6 KB, while
+   `p:join` is 2.0 KB against `p:change`'s 1.7 KB: whatever rides in `custom`, `options` and
+   `meta` is a meaningful slice of every frame. Measure one real join frame field by field
+   before trimming — per-field cuts beat protocol work if the fields are the bulk.
+9. **Table channels: otherwise leave them alone.** 2.0 MB total, 9.4 KB of auto-leave, 54
+   subscriptions. Apart from the replay in item 4 there is nothing there worth touching.
+10. **Batch the analytics writes.** `/api/usage*` GETs already carry `max-age=3600`, so 1 381
+    calls at 290 B is mostly the per-event PUTs. Coalesce them per session.
+11. **Long term: shard presence.** A per-arena or per-lobby channel turns O(all users) fanout
+    into O(visible users), at the cost of a membership index.
+
+### 6.1 Rejected, so they are not re-proposed
+
+- **`nchan_deflate_message_for_websocket`.** Nchan would deflate each message once at publish
+  for every permessage-deflate subscriber, which is exactly the shape of this fanout — but
+  Cloudflare does not pass the extension header through, so no browser ever negotiates it and
+  the directive would only cost shared memory. Closed at the edge, not by us.
+- **Tuning `nchan_websocket_ping_interval` (20 s).** Deliberately unchanged: it is keepalive,
+  not presence, and moving it trades socket health for bytes nobody asked to save.
+- **Heartbeat interval.** Already 0 B of response body at 2 217 calls; the remaining cost is a
+  round trip and a header set, which item 1 addresses without touching liveness.
 
 ## 7. Where to focus going forward
 
@@ -158,14 +188,18 @@ publishes are the most visible thing on the page and roughly a tenth of the wire
 
 So:
 
-1. **The read path first**, in this order: header overhead, snapshot conditional/delta fetch,
-   then `summary` + KV caching. Together these are ~10 MB of measured traffic and none of
-   them changes the presence protocol or the game.
-2. **Then this proposal**, as the first instance of rule 4 — correct verb on resume, no
+1. **The read path first** — ETag/conditional GET and a `since` delta on the snapshot and
+   `/api/summary`, the NJS cache in front of the KV reads, then the headers themselves. This is
+   the only group that takes work *off this server* rather than moving bytes around on it, and
+   none of it touches the presence protocol or the game.
+2. **Then this proposal** (§1–§5), as the first instance of rule 6 — correct verb on resume, no
    snapshot refetch, and debounce. Small, contained, testable with two existing numbers
    (`p:join` messages, `/api/online/presence` calls).
-3. **Only then** the shape of the frames themselves (`meta` trimming, compact leave).
-4. **Leave the table channels alone** unless a measurement says otherwise.
+3. **Then the table replay** (§6.4), because it is the largest unmeasured burst and a
+   spectator on a long game is one request away from a two-megabyte download.
+4. **Then presence volume** — coalescing (§6.5) and the duplicate leave (§6.7) — since the
+   encoding lever is closed at the edge.
+5. **Only then** the shape of the frames themselves (§6.8).
 
 The one thing to resist is adding a new periodic broadcast to solve a bandwidth problem: on
 this architecture every periodic broadcast is multiplied by the number of subscribers, and
