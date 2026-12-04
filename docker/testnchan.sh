@@ -235,29 +235,42 @@ run_test "CORS: Health check contains Allow-Origin" bash -c '
 	curl -sS -i --max-time 5 "http://localhost/health" | grep -qi "access-control-allow-origin: \*"
 '
 
-# cors.conf echoes the request Origin when one is sent ($cors_origin falls back
-# to "*" only when there is no Origin header), so these assert the echo.
+# cors.conf answers with the wildcard instead of echoing the request Origin,
+# and no longer sends credentials or Vary: Origin with it.
 run_test "CORS: Publisher OPTIONS contains Allow-Origin" bash -c '
-	curl -sS -i --max-time 5 -X OPTIONS -H "Origin: http://test.com" -H "Access-Control-Request-Method: POST" "http://localhost/publish/presence/lobby" | grep -qi "access-control-allow-origin: http://test.com"
+	curl -sS -i --max-time 5 -X OPTIONS -H "Origin: http://test.com" -H "Access-Control-Request-Method: POST" "http://localhost/publish/presence/lobby" | grep -qi "access-control-allow-origin: \*"
 '
 
 run_test "CORS: Publisher POST contains Allow-Origin" bash -c '
-	curl -sS -i --max-time 5 -X POST -H "Origin: http://test.com" -d "{\"messageType\":\"presence\",\"type\":\"join\",\"userId\":\"cors-probe\"}" "http://localhost/publish/presence/lobby" | grep -qi "access-control-allow-origin: http://test.com"
+	curl -sS -i --max-time 5 -X POST -H "Origin: http://test.com" -d "{\"messageType\":\"presence\",\"type\":\"join\",\"userId\":\"cors-probe\"}" "http://localhost/publish/presence/lobby" | grep -qi "access-control-allow-origin: \*"
 '
 
-# nchan does not answer HEAD on a subscriber, so the long-poll GET is captured
-# while a frame is published and the headers are grepped from the capture.
+run_test "CORS: Publisher response carries no credentials or Vary" bash -c '
+	headers=$(curl -sS -i --max-time 5 -X POST -H "Origin: http://test.com" -d "{\"messageType\":\"presence\",\"type\":\"join\",\"userId\":\"cors-probe\"}" "http://localhost/publish/presence/lobby")
+	! grep -qi "access-control-allow-credentials" <<<"$headers" && ! grep -qi "^vary: origin" <<<"$headers"
+'
+
+# nchan-owned locations (/subscribe/*, /publish/arena/*) take their CORS from
+# nchan itself, with the policy pinned in nginx.conf to the same wildcard,
+# no-credentials set as cors.conf. nchan does not answer HEAD on a subscriber,
+# so the long-poll GET is captured while a frame is published.
 run_test "CORS: Subscriber GET contains Allow-Origin" bash -c '
 	curl -sS -i --max-time 5 -H "Origin: http://test.com" "http://localhost/subscribe/presence/lobby" >/tmp/nchan-cors-sub.out &
 	SUB_PID=$!
 	sleep 1
 	curl -sS --max-time 5 -X POST -d "{\"messageType\":\"presence\",\"type\":\"join\",\"userId\":\"cors-probe\"}" "http://localhost/publish/presence/lobby" >/dev/null
 	wait $SUB_PID
-	grep -qi "access-control-allow-origin: http://test.com" /tmp/nchan-cors-sub.out
+	grep -qi "access-control-allow-origin: \*" /tmp/nchan-cors-sub.out && ! grep -qi "access-control-allow-credentials" /tmp/nchan-cors-sub.out
 '
 
 run_test "CORS: Subscriber OPTIONS contains Allow-Origin" bash -c '
-	curl -sS -i --max-time 5 -X OPTIONS -H "Origin: http://test.com" -H "Access-Control-Request-Method: GET" "http://localhost/subscribe/presence/lobby" | grep -qi "access-control-allow-origin: http://test.com"
+	curl -sS -i --max-time 5 -X OPTIONS -H "Origin: http://test.com" -H "Access-Control-Request-Method: GET" "http://localhost/subscribe/presence/lobby" | grep -qi "access-control-allow-origin: \*"
+'
+
+# Arena publishers send JSON, so the browser preflights them: nchan has to answer
+# that itself now that the location carries no nginx CORS include.
+run_test "CORS: Arena publisher OPTIONS contains Allow-Origin" bash -c '
+	curl -sS -i --max-time 5 -X OPTIONS -H "Origin: http://test.com" -H "Access-Control-Request-Method: POST" -H "Access-Control-Request-Headers: content-type" "http://localhost/publish/arena/cors-arena" | grep -qi "access-control-allow-origin: \*"
 '
 
 run_test "CORS: Stats endpoint contains Allow-Origin" bash -c '

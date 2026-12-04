@@ -1,6 +1,6 @@
 import { html } from 'lit'
 
-export const CLIENTVERSION = 1624
+export const CLIENTVERSION = 1625
 export const formatVersion = (v) => `v${Math.floor(v / 100)}.${String(v % 100).padStart(2, '0')}`
 
 export const SCOREBOARD_URL = 'https://scoreboard-tailuge.vercel.app'
