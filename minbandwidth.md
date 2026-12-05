@@ -4,17 +4,20 @@ Numbers are the live figures on
 <https://billiards-network.onrender.com/usage.html> at the time of writing; treat them as
 relative weights for one reporting window, not daily totals.
 
-> **Status (2026-12-05):** implemented. `MessagingClient.resumeSession()` now sends a
-> heartbeat and skips the snapshot on a visibility resume; the snapshot is kept for a
-> reconnect, where frames can have been missed. §2 describes the behaviour before the change.
+> **Status (2026-12-05):** implemented. `MessagingClient.resumeSession(reconnected)` sends one
+> `POST /api/presence/heartbeat` per joined lobby and refetches the snapshot only when
+> `reconnected` is true, where frames can have been missed; `Lobby.join()`'s own `onReconnect`
+> fallback does the same when no orchestrator is attached, and `topbar.refreshPresence()` was
+> already on the heartbeat verb. §2 describes the behaviour before the change. Debounce (§5)
+> was **not** shipped.
 
 ## 1. The proposal
 
-When a backgrounded tab becomes visible again, today's client republishes a **join** and
-refetches the **whole lobby snapshot**. Replace both with one **heartbeat** against
-`/api/presence/heartbeat`.
+When a backgrounded tab becomes visible again, the client used to republish a **join** and
+refetch the **whole lobby snapshot**. Replace both with one **heartbeat** against
+`/api/presence/heartbeat`. That is what shipped (status note above).
 
-## 2. What the code does today
+## 2. What the code did before this change
 
 | Event | Code | On the wire |
 | --- | --- | --- |
@@ -28,7 +31,7 @@ lobby and the online panel. So a resume takes the **`publishPresence` → `/publ
 branch, i.e. a full join frame broadcast to every presence subscriber. Only an explicit
 `type: 'heartbeat'` (as `arena-view.js` sets for arena changes) reaches the HTTP endpoint.
 
-So a hide/resume cycle currently costs:
+So a hide/resume cycle used to cost:
 
 1. one join publish (~2.0 KB as measured under `p:join`), fanned out to **every** lobby subscriber;
 2. one `GET /api/online/presence` (~1.4 KB, the largest API route by bytes, and `no-store`);
@@ -36,6 +39,14 @@ So a hide/resume cycle currently costs:
    calls `resumeSession()` as well;
 4. in the long-hidden case, the `presence_live` entry expires at 130 s, the eventual socket
    close produces `p:auto_leave`, and the next frame re-creates the user from scratch.
+
+**As shipped (2026-12-05).** `resumeSession(reconnected)` performs step 1 as a heartbeat and
+skips steps 2–4: one private POST per joined lobby, no snapshot, no fanout, and a reconnect
+still pays the single snapshot that repaired presence genuinely needs. Because the verb is now
+`heartbeat`, the server-side diff in §3b applies — a tab returning to a user every peer already
+knows sends an elided frame and usually publishes nothing at all. Two existing numbers move if
+this worked: `presence.out.join` falls (resume joins left the line) and the
+`/api/online/presence` call count falls by the resume share of its 1 460 reads.
 
 ## 3. Why a heartbeat is cheaper than a join
 
@@ -75,9 +86,9 @@ so it publishes a full body. Choosing the verb correctly at resume — while the
 holds the live subscription — is what keeps the cycle cheap; choosing it wrongly turns every
 yo-yo of the tab into a delete + create.
 
-**Cost, per hide/resume cycle:** ~1.4 KB snapshot body + ~2.0 KB publish body + ~2.0 KB ×
-subscribers of fanout + two round trips, versus ~0.3 KB request + ~0.25 KB headers + one
-round trip, with fanout usually zero.
+**Cost, per hide/resume cycle — before, and now:** ~1.4 KB snapshot body + ~2.0 KB publish
+body + ~2.0 KB × subscribers of fanout + two round trips, versus ~0.3 KB request + ~0.25 KB
+headers + one round trip, with fanout usually zero.
 
 ## 4. The honest ceiling
 
@@ -102,15 +113,17 @@ takes away — not about bytes waiting to be compressed.
 
 Two conclusions a reader should take from that table:
 
-- Resume-joins are a subset of the 1.5 MB `p:join` line, so the direct saving is on the order
-  of half a megabyte per window of publish bodies plus ~1 MB of snapshot bodies — real, cheap
-  to get, and easy to verify (`presence.out.join` and the snapshot call count should both fall).
-- The change's *principle* is worth more than the change: **anything periodic that goes
+- Resume-joins were a subset of the 1.5 MB `p:join` line, so the direct saving was on the
+  order of half a megabyte per window of publish bodies plus ~1 MB of snapshot bodies. That
+  is now taken; what remains is to read it off the counters (`presence.out.join` and the
+  `/api/online/presence` call count) and to keep the reconnect path honest, since a resume
+  that regressed to the join verb would grow the line straight back.
+- The change's *principle* was worth as much as the change: **anything periodic that goes
   through the broadcast channel is paying N times for information that is usually "nothing
   changed"; anything periodic that goes through a diffing HTTP endpoint pays once.** Every
   idea below is that principle applied somewhere else.
 
-## 5. What to watch before shipping it
+## 5. What to watch with it shipped
 
 - **Hiding must still mean "offline".** Today a hidden tab stops beating and drops out of the
   registry after 130 s, but peers only learn of a departure from a leave frame, so a hidden
@@ -118,12 +131,16 @@ Two conclusions a reader should take from that table:
   That is already the behaviour; do not make it worse by beating from hidden tabs unless you
   want hidden tabs to look online.
 - **The 2-hour cap interacts with this.** `Lobby.syncPresence()` calls `leave()` after 60
-  presence messages (~2 h) and nothing rejoins, so a long-open lobby tab goes invisible while
-  the page is still open. If resume becomes a heartbeat, decide whether that heartbeat
-  resurrects the user; today it would, silently, and the cap stops meaning anything.
-- **Visibility flapping.** Alt-tab or a phone lock/unlock produces bursts. Debounce the
-  resume (e.g. ignore a re-entry within a few seconds of the last one) or the "cheap" verb
-  still fires on every swing.
+  presence messages (~2 h), and `leave()` stops the heartbeat *and* the subscription and fires
+  `onLeave`, which drops the lobby from `MessagingClient.activeLobbies`. `resumeSession()` only
+  walks `activeLobbies`, so the cap still ends the session; a resume heartbeat counts as one of
+  the 60 and cannot outlive it. Resolved, not merely survived — but anyone moving the cap onto a
+  different counter should re-check this.
+- **Visibility flapping.** Alt-tab or a phone lock/unlock produces bursts, and this was **not**
+  addressed: `resumeSession()` collapses *concurrent* calls through `resumePromise`, not two
+  returns a second apart, so each swing still costs its heartbeat. Debounce (ignore a re-entry
+  within a few seconds of the last one) is the follow-up. It is cheap on the wire either way —
+  no fanout, no snapshot — so it is a request-count nit, not a bandwidth one.
 - **Challenge latency while hidden.** Keeping the socket open means offers still arrive; they
   are just not acknowledged while hidden. Nothing here should change that, but check the
   inbox path still works after a long hide.
@@ -207,7 +224,9 @@ settleable by timing two calls in a row from inside the container.
 `ZINCRBY` per logged event (`docker/api.njs`, `usage()`), 73 B of body and a full round trip.
 `arena` is worse than its size suggests: `arenaCreate`, `arenaJoin` and `arenaLeave` each
 write the same arena JSON twice — `SET arena:<id>` then `HSET arena:active` — and `arenaList`
-runs `tidyFinishedArenas`'s unconditional `HGETALL` on every mount, including the quiet ones.
+runs `tidyFinishedArenas`'s unconditional `HGETALL` on every mount, including the quiet ones
+(that one is not waste — the listing is built from the entries it returns — but it is still a
+round trip per mount).
 `summary` is already the well-behaved one: four pipelines per miss, 30 s response cache, 1 h
 ELO cache, a handful of misses in the window.
 
@@ -382,17 +401,32 @@ that sees fanout — and money from Render.
 ## 7. Further ideas, in the order the bill argues for them
 
 WebSocket compression is off the table (see 7.1), so on the fanout side every byte has to come
-from sending **fewer or smaller frames**, not from compressing them.
+from sending **fewer or smaller frames**, not from compressing them. Items 1 and 2 are the KV
+call diet; item 2 is the one to take first if item 1 (deferring writes) is judged too invasive.
 
 1. **Batch the analytics writes.** 231 of the window's 581 KV calls are single-command
-   `ZINCRBY`s, one per logged event, at 73 B of body against ~470 B of billed traffic each.
+   `ZINCRBY`s, one per logged event, at 73 B of body against ~470 B of billed traffic each
+   (§6.1's inference from the monthly total; §6.4's matched hour measures 1.28 KB per call).
    Coalescing per session, or one pipeline per flush, takes about 40% of the KV call count
-   off the 58 MB row — the largest single lever on it, and the client-side change is small.
+   off the 58 MB row — the largest single lever on it, and the client-side change is small,
+   but it defers writes and needs a flush timer.
 2. **Stop writing the same arena twice.** `arenaCreate`/`arenaJoin`/`arenaLeave` send
    `SET arena:<id>` and `HSET arena:active` as two requests carrying the same JSON, and
-   `arenaList` pays an unconditional `HGETALL` tidy on every mount. One pipeline for the pair
-   and a dirty check before the tidy removes a large share of the 236 calls — and half the
-   `arena` body.
+   `arenaGet` reads `GET arena:<id>` then `HGETALL arena:<id>:scores` as two more. Folding each
+   pair into one pipeline makes create one request (from two), join/leave two (from three) and a
+   single-arena read one (from two), with no new state. This is not item 1's batching: nothing
+   is deferred, nothing is coalesced across requests, and the same commands are sent in the same
+   order, so a failure leaves exactly the partial write it leaves today. At §6.4's 1.28 KB per
+   call, one call removed per arena operation is worth roughly half the `arena` row — the
+   largest KV saving available without a flush timer.
+   The one thing *not* worth doing here is "a dirty check before the tidy". `arenaList` builds
+   its listing from the entries `tidyFinishedArenas`'s `HGETALL` already returns, so on a quiet
+   mount the tidy costs no extra call; skipping it would still need that read. Only caching the
+   listing removes it, and that is a different change with its own staleness question.
+   **First step taken (2026-12-05):** `arenaCreate`, `arenaJoin` and `arenaLeave` now write the
+   record and the index entry through one `writeArena()` pipeline in `docker/api.njs`, so a
+   create is one call and a join/leave two (`GET` for the status check, then the pipeline).
+   `arenaGet` still spends two, because it hydrates through `loadArena()`.
 3. **Push repeated reads off this server.** The snapshot is 1 460 calls at 1.4 KB with
    `no-store`, the largest API route by bytes. A strong `ETag` on the presence snapshot and on
    `/api/summary` lets a client revalidate for a 304 (headers only, no body), and a `since`
@@ -419,8 +453,9 @@ from sending **fewer or smaller frames**, not from compressing them.
    spec already accepts, and the only one left now that compression is unavailable.
 8. **Presence: diff before broadcasting, always.** Make the join path diff too — a "join" for
    a user the registry already holds, with no changed field, is a heartbeat wearing the wrong
-   label. That generalises this proposal to every client that re-announces itself (page
-   reloads, the game iframe taking over presence, `refreshPresence()` in `topbar.js`).
+   label. `topbar.refreshPresence()` already sends the heartbeat verb, so what is left is the
+   genuine re-announcers: page reloads, and the game iframe taking over presence from the
+   lobby under the same `userId`.
 9. **Stop signalling the same departure twice.** 1 021 client leaves and 669 server
    auto-leaves cover ~1 362 unsubscribes. When the socket close already publishes the leave,
    the explicit one is a duplicate broadcast — subject to the shared-userId case `topbar.js`
@@ -455,7 +490,10 @@ below treats the presence protocol as the problem.
 1. **Call count on the KV path first** — items 7.1 and 7.2. It is 17% of the bill, it is
    entirely server-side, it is mostly per-call overhead rather than data, and it is measurable
    in two places within the hour (`up.calls`, and Render's Service-Initiated row). Nothing here
-   touches presence or the game.
+   touches presence or the game. If 7.1 (coalescing analytics writes) is judged too invasive,
+   7.2 is the item to take first: it is the only remaining change that removes a call without
+   inventing any state, and it is the larger of the two in *calls* anyway (arena 41% against
+   usage 40%, but arena's calls arrive in pairs and triples that can collapse).
 2. **Then the read path** — ETag/conditional GET and a `since` delta on the snapshot and
    `/api/summary`, then the headers themselves (items 7.3, 7.4). This is the 42% half, and the
    only group that takes work *off this server* rather than moving bytes around on it.
@@ -463,13 +501,13 @@ below treats the presence protocol as the problem.
    table, watched against Render's WebSocket row (item 7.5). §6.4 puts the fanout multiplier
    at ~10 and closes the kernel's residual with it; the measurement still owed is per-interface
    `tx_bytes`, which decides whether that residual is fanout or traffic Render never bills.
-4. **Then this proposal** (§1–§5), as the first instance of rule 8 — correct verb on resume, no
-   snapshot refetch, and debounce. Small, contained, testable with two existing numbers
-   (`p:join` messages, `/api/online/presence` calls). It is worth roughly 1% of the bill, so
-   sequence it as correctness work, not as a bandwidth project.
-5. **Then presence volume** — coalescing (7.7) and the duplicate leave (7.9) — since the
+4. **Then presence volume** — coalescing (7.7) and the duplicate leave (7.9) — since the
    encoding lever is closed at the edge.
-6. **Only then** the shape of the frames themselves (7.10).
+5. **Only then** the shape of the frames themselves (7.10).
+
+Shipped since this list was written: this proposal itself (§1–§5), the first instance of rule 8 —
+correct verb on resume and no snapshot refetch, worth roughly 1% of the bill. Its one open part
+is the resume debounce (§5).
 
 The one thing to resist is adding a new periodic broadcast to solve a bandwidth problem: on
 this architecture every periodic broadcast is multiplied by the number of subscribers, and

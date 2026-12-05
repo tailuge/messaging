@@ -383,6 +383,22 @@ async function loadArena(arenaId) {
     return arena;
 }
 
+// The arena record (`arena:<id>`) and its index entry (`arena:active`) carry the
+// same JSON, and every Upstash call is one billed round trip (minbandwidth.md
+// §6), so the pair goes in one pipeline: three arena handlers used to spend two
+// calls and a TLS handshake on the same payload. A pipeline is not atomic, so a
+// failure can still leave the record written without the index entry — exactly
+// what the two sequential calls could do, and the next write for that arena
+// repairs it.
+function writeArena(arenaId, arena, ifAbsent) {
+    const keys = arenaKeys(arenaId);
+    const payload = JSON.stringify(arena);
+    const set = ifAbsent
+        ? ["SET", keys.arena, payload, "NX"]
+        : ["SET", keys.arena, payload];
+    return kvArena.redisPipeline([set, ["HSET", K_ACTIVE, arenaId, payload]]);
+}
+
 function requireActive(arena) {
     if (!arena) return "No arena found";
     if (arena.status === "scheduled") return "Arena has not started yet";
@@ -455,10 +471,10 @@ async function tidyFinishedArenas() {
     try {
         const raw = await kvArena.redis("HGETALL", K_ACTIVE);
         const entries = parseHashEntries(raw);
-        if (entries.length === 0) {
-            logApi("tidy no active arenas, skipping");
-            return entries;
-        }
+        // No arenas is the normal quiet state, not an event: this used to log on
+        // every /api/arena mount when the index was empty, which was the highest
+        // volume line the arena routes produced and carried no information.
+        if (entries.length === 0) return entries;
 
         const staleIds = [];
         const archiveArgs = [];
@@ -734,9 +750,7 @@ async function arenaCreate(r) {
         })),
         createdAt: start,
     };
-    const keys = arenaKeys(id);
-    await kvArena.redis("SET", keys.arena, JSON.stringify(arena), "NX");
-    await kvArena.redis("HSET", K_ACTIVE, id, JSON.stringify(arena));
+    await writeArena(id, arena, true);
     return json(r, 201, { status: "success", arena });
 }
 
@@ -761,9 +775,7 @@ async function arenaJoin(r, arenaId) {
             active: true,
         });
     }
-    const keys = arenaKeys(arenaId);
-    await kvArena.redis("SET", keys.arena, JSON.stringify(arena));
-    await kvArena.redis("HSET", K_ACTIVE, arenaId, JSON.stringify(arena));
+    await writeArena(arenaId, arena);
     return json(r, 200, { status: "success", arena });
 }
 
@@ -776,8 +788,7 @@ async function arenaLeave(r, arenaId) {
     const rec = arena.players.find((p) => p.playerId === playerId);
     if (!rec) return json(r, 404, { error: "Not a participant" });
     rec.active = false;
-    await kvArena.redis("SET", arenaKeys(arenaId).arena, JSON.stringify(arena));
-    await kvArena.redis("HSET", K_ACTIVE, arenaId, JSON.stringify(arena));
+    await writeArena(arenaId, arena);
     return json(r, 200, { status: "success" });
 }
 
