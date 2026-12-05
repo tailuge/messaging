@@ -126,12 +126,14 @@ export class Lobby {
       if (this.options.onReconnect) {
         this.options.onReconnect()
       } else {
-        // Fallback: Re-broadcast presence state if no external orchestrator is handling it
-        this.nchan
-          .publishPresence(this.presenceFrame())
+        // Fallback: refresh presence through the registry endpoint if no external
+        // orchestrator is handling it. A heartbeat is diffed server-side and is not
+        // broadcast, unlike the join frame this used to send; the snapshot repairs
+        // whatever the dropped socket missed.
+        this.syncPresence({ type: 'heartbeat' })
           .then(() => this.refreshSnapshot())
           .catch((_e) => {
-            console.error('Failed to re-broadcast presence on reconnect:', _e)
+            console.error('Failed to refresh presence on reconnect:', _e)
           })
       }
     }

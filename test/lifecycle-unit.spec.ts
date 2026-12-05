@@ -24,6 +24,7 @@ describe('MessagingClient Lifecycle Unit Tests', () => {
     mockNchan = {
       subscribePresence: jest.fn().mockReturnValue(mockSubscription),
       publishPresence: jest.fn().mockResolvedValue({ ok: true }),
+      publishPresenceHeartbeat: jest.fn().mockResolvedValue(undefined),
       fetchPresenceSnapshot: jest.fn().mockResolvedValue({ ts: 0, users: [], challenges: [] }),
     } as any
 
@@ -187,7 +188,7 @@ describe('MessagingClient Lifecycle Unit Tests', () => {
     expect(snapshots[snapshots.length - 1]).toEqual(['peer-2', 'user1'])
   })
 
-  it('should re-broadcast presence on NchanClient reconnection without redundancy', async () => {
+  it('should refresh presence on NchanClient reconnection with a heartbeat, once', async () => {
     await client.joinLobby(user)
 
     const onReconnect = mockSubscription.onReconnect
@@ -195,11 +196,41 @@ describe('MessagingClient Lifecycle Unit Tests', () => {
 
     // Reset calls to count only reconnection
     mockNchan.publishPresence.mockClear()
+    mockNchan.publishPresenceHeartbeat.mockClear()
+    mockNchan.fetchPresenceSnapshot.mockClear()
 
     await onReconnect()
+    await new Promise((r) => setTimeout(r, 0))
 
     // Should only be called once during reconnection by the orchestrator (via Lobby callback)
-    expect(mockNchan.publishPresence).toHaveBeenCalledTimes(1)
+    expect(mockNchan.publishPresenceHeartbeat).toHaveBeenCalledTimes(1)
+    expect(mockNchan.publishPresenceHeartbeat.mock.calls[0][0]).toMatchObject({ type: 'heartbeat' })
+    expect(mockNchan.publishPresence).not.toHaveBeenCalled()
+    // A dropped socket can have missed frames: presence keeps no replay buffer.
+    expect(mockNchan.fetchPresenceSnapshot).toHaveBeenCalledTimes(1)
+  })
+
+  it('should resume a visible tab with a heartbeat, not a join, and skip the snapshot', async () => {
+    client.start()
+    await client.joinLobby(user)
+
+    const handleVisibilityChange = (document.addEventListener as jest.Mock).mock.calls.find(
+      (call) => call[0] === 'visibilitychange',
+    )[1]
+
+    mockNchan.publishPresence.mockClear()
+    mockNchan.publishPresenceHeartbeat.mockClear()
+    mockNchan.fetchPresenceSnapshot.mockClear()
+
+    ;(document as any).visibilityState = 'visible'
+    await handleVisibilityChange()
+
+    // A resume must not broadcast a join to every presence subscriber.
+    expect(mockNchan.publishPresence).not.toHaveBeenCalled()
+    expect(mockNchan.publishPresenceHeartbeat).toHaveBeenCalledTimes(1)
+    expect(mockNchan.publishPresenceHeartbeat.mock.calls[0][0]).toMatchObject({ type: 'heartbeat' })
+    // The subscription stayed open, so the client already holds the frames.
+    expect(mockNchan.fetchPresenceSnapshot).not.toHaveBeenCalled()
   })
 
   it('should not re-join a lobby that was explicitly left', async () => {
@@ -229,8 +260,9 @@ describe('MessagingClient Lifecycle Unit Tests', () => {
 
     await Promise.all([p1, p2, p3])
 
-    // Initial join + 1 restoration
-    expect(mockNchan.publishPresence).toHaveBeenCalledTimes(2)
+    // Initial join publishes once; the restoration is a heartbeat, not a second join
+    expect(mockNchan.publishPresence).toHaveBeenCalledTimes(1)
+    expect(mockNchan.publishPresenceHeartbeat).toHaveBeenCalledTimes(1)
   })
 
   it('should prevent concurrent lobby joins', async () => {

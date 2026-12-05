@@ -1,8 +1,12 @@
 # Reducing bandwidth: tab resume as a heartbeat, not a join
 
-Analysis only — no code change. Numbers are the live figures on
+Numbers are the live figures on
 <https://billiards-network.onrender.com/usage.html> at the time of writing; treat them as
 relative weights for one reporting window, not daily totals.
+
+> **Status (2026-12-05):** implemented. `MessagingClient.resumeSession()` now sends a
+> heartbeat and skips the snapshot on a visibility resume; the snapshot is kept for a
+> reconnect, where frames can have been missed. §2 describes the behaviour before the change.
 
 ## 1. The proposal
 
@@ -162,7 +166,7 @@ Two things follow that the earlier sections could not see.
 
 The two datasets run on different clocks (Render bills month-to-date; every counter here is
 since the container's last restart, which is what "since uptime" means on the usage page), so
-only shares are comparable — §6.3 turns that into a one-hour procedure. On the side that
+only shares are comparable — §6.3 sets out the procedure and §6.4 does it for one window. On the side that
 matters, that is enough: the KV path is not a rounding error in someone else's budget, it is a
 sixth of this one.
 
@@ -225,7 +229,7 @@ layer never sees, plus everything Nchan multiplies:
 | Missing term | Why the ledger misses it | Size in the window |
 | --- | --- | --- |
 | Static files | nginx serves `lobby.html` / `lobby.js`; `noteApiOut` only runs on `/api/*` | ~4.0 MB if each of the 60 `/api/summary` calls was a page load |
-| Fanout | `presence.out` records each publish body once; Nchan writes it once per subscriber | 240 KB × 7 concurrent subscribers ≈ 1.7 MB |
+| Fanout | `presence.out` counts each publish once; Nchan writes it once per subscriber — the multiplier is ~10, not 7 (§6.4) | ~5 MB at that multiplier, not 1.7 MB |
 | Pings, upgrades | the 20 s WebSocket ping and the upgrade response are neither published nor counted | ~0.1 MB over 229 subscriptions |
 | Compression | `api.out` is counted **pre**-gzip, static post-gzip | ~0.9 MB of the "accounted" side is not on the wire |
 
@@ -235,11 +239,13 @@ window are the best available count of page loads (each load fetches it once, an
 `max-age=60` stops a reload inside a minute from counting), so page loads alone plausibly carry
 two thirds of the residual. Add seven-way presence fanout and the ping traffic — 7 is the
 concurrent presence subscriber count `/api/net/history` reported at the same time — and the
-three terms reach ~5.8 MB against 6.42 MB.
+three terms reach ~5.8 MB against 6.42 MB. §6.4 re-splits them: fanout is the larger term and
+static the smaller.
 
 The last ~0.6 MB is the same order as the pre-gzip slack, which is why this section claims a
 shape rather than a total: no fourth large term is hiding, but the bucket cannot be closed to
-better than ±50% from these counters alone. So do not read "unattributed bytes" as a number to
+better than ±50% from these counters alone. The 15-hour window in §6.4 closes it, to within the
+error of its largest term. So do not read "unattributed bytes" as a number to
 optimise — it is a bucket with three known contents of unknown proportion.
 
 The measurement that empties the bucket is cheap, and one of the three is already in a log:
@@ -266,7 +272,9 @@ agree once the clocks do. What differs, in the order it matters:
 - **Layer.** nginx compresses before writing, so both sides count gzipped bytes; the client-facing
   hop then adds TLS record headers, TCP/IP headers and retransmits, so for the same hour Render
   should read a few percent *above* `tx_bytes`, never below. A reading well below would mean
-  something is being served from outside this container.
+  something is being served from outside this container. §6.4 reads 2.5× *below*, so this is
+  the one rule the matched data breaks; treat the layer term as unsettled until Render's
+  dashboard for the same hour is compared with it.
 
 The reconciliation that works is one hour compared in both. Render's API returns hourly
 bandwidth for a service broken down by traffic source — HTTP, WebSocket, NAT (service-initiated)
@@ -285,6 +293,91 @@ Do it once and every open number in this document stops being an inference. Unti
 honest reading is §6's: shares compare, totals do not — and an A/B of any fix (usage batching,
 the arena writes) is only valid if both sides are read for the same hour, because one counter
 restarts and the other does not.
+
+### 6.4 Three meters on one window (2026-12-04 18:38 → 12-05 10:25 UTC)
+
+One process counted three ways. The container did not restart inside the window
+(`uptime_start` 18:38:24, 948 minutes elapsed), so only the window's two edges need
+correcting, not its middle.
+
+| Source | Elapsed | Out | In | Notes |
+| --- | --- | --- | --- | --- |
+| `/proc/net/dev`, `eth0` only | 15.8 h | 42.65 MB | 55.15 MB | every byte the container wrote, counted once (checked, below) |
+| NJS ledger (`accounted_bytes`) | 15.8 h | 10.74 MB | — | 25% of the above; residual 31.91 MB |
+| Render hourly API | 15.8 h | 17.22 MB | — | HTTP 11.46 + WebSocket 2.33 + NAT 3.43 |
+
+Fifteen full hours (19:00Z to 09:00Z), the part both sides cover completely:
+
+| | Render | In-app | App / Render |
+| --- | --- | --- | --- |
+| HTTP | 6.81 MB | 6.52 MB (pre-gzip) | 0.96 |
+| WebSocket | 1.43 MB | 2.49 MB | 1.74 |
+| NAT | 3.18 MB | 0.49 MB (bodies) | 0.15 |
+| **Total** | **11.43 MB** | **9.50 MB** | **0.83** |
+| Linux `tx_bytes` | — | **40.5 MB** | **3.5× Render** |
+
+So the numbers do not match, and not in one direction: **the kernel counts ~4× what the app
+records and 3.5× what Render bills.** Apportioned at the window's 2.70 MB/h, those fifteen
+hours should have carried 40.5 MB on the wire; Render bills 11.4. The hourly ratio is stable —
+app/Render runs 0.55 to 0.99 across the fifteen hours and never once exceeds 1 — so this is a
+level difference, not one bad hour.
+
+**HTTP: the app lands near the bill for the wrong reasons.** 6.52 against 6.81 pre-gzip hides
+two errors that cancel. Compression is not small: `/api/usage` measures 96,046 B as JSON and
+11,740 B on the wire, 8.2×, so 4.99 MB of `api.out` is roughly 0.8 MB out of the door, and
+with headers and publish acks the app's HTTP share is ~2.4 MB. The remaining ~4.4 MB — 65% of
+Render's HTTP row — is static files, which `noteApiOut` never sees: about 67 lobby page loads
+at 66 KB each. The 18:00 hour excluded above is the same effect at another scale: Render
+4.24 MB against 0.34 MB of app HTTP, 12×, the container restart and the page loads around it.
+
+**WebSocket: the app counts higher than Render, and neither counts deliveries.** `presence.out`
+averages 1,116 B over 2,389 frames in the window, while a join frame alone is 1,707 B and
+`notePublishBytes` multiplies the frame by `channelSubscribers()`. A multiplier of 1 is the only
+way to arrive at 1,116, so the factor is not firing and the ledger is recording publish bodies.
+`/api/stats` reported 15 presence subscribers at the read, 9–10 twenty minutes later, so each
+frame left the box about ten times. Render's WebSocket row is 42% *below* the app's
+single-copy figure, so the bill is not a delivery meter either.
+
+**NAT: Render counts the connection the app cannot see.** 3.18 MB over 2,477 calls is 1.28 KB
+per call against a 197 B request body; 85% of the row is headers, TLS and TCP. §6.1 inferred
+~470 B per call from a monthly total; the direct figure is 1.28 KB. At that rate the month's
+58 MB NAT row is about 45,000 calls — 1,500 a day — which is the budget §7's first two items
+are spending.
+
+**The residual closes on fanout.** 31.9 MB has no owner in the ledger. Charging static 4.4,
+KV per-call overhead 2.7 (billed minus body) and ~1 MB of TCP/TLS framing leaves 23.8 MB, and
+23.8 / 2.49 MB of publish bodies is 9.6 copies — the concurrent subscriber count again. That
+replaces §6.2's three-hypothesis split: fanout is the largest missing term by an order of
+magnitude (~22 MB, not 1.7 MB), static is real but a fifth of it, and pings and compression are
+noise at this resolution. §6.2's own window divides the same way — ~5 MB of fanout at the same
+multiplier plus ~1 MB of static against its 6.42 MB residual — and its accounted bytes are 22%
+of the wire against 25% here.
+
+**Inbound is the larger direction and the least counted.** 55.15 MB came in against 42.65 MB
+out. The app's inbound ledger is 8.3 MB — Upstash response bodies (7.4) plus API, presence and
+table request bodies (0.8) — 15% of the kernel's figure. The rest is request headers and
+connection setup across 34,475 requests and 20,761 accepts. Render does not bill inbound, so
+this matters only as a check: rx > tx is not the shape of a container that only serves.
+
+**What this does not settle.** Render and the kernel measure the same hop and cannot both be
+right. The kernel is the one that can be checked: seven fetches of a 57,501 B file moved
+`tx_bytes` by ~57.4 KB per request, so it counts what nginx wrote, once, with no interface
+doubling. That leaves Render reading ~40% of `tx_bytes` for the same hours, with the WebSocket
+row the largest disagreement (1.43 MB billed against ~22 MB of estimated deliveries). Two
+readings survive: Render's meter does not see what Nchan copies to subscribers, or a large
+share of `eth0` tx never leaves Render's network (health probes, internal metrics) and is not
+billable — in which case the bill is right and the kernel is counting private traffic. Per-
+interface `/proc/net/dev` in `/api/stats` separates them: if the 42.65 MB sits entirely on
+`eth0`, the first reading holds.
+
+Two smaller cautions. Render's value for the current hour is a running total that backfills
+over minutes — a 2.01 MB burst of static fetches moved the 10:00 bucket from 1.30 to 2.14 over
+about two minutes — so the newest row is always short and hour-edge attribution is soft. And
+the units differ by ~5% (the API's "mb" reads as 10^6 bytes, the usage page's byte panel is
+MiB), which is smaller than every ratio above.
+
+Until the interface question is answered, read shares from the kernel — it is the only meter
+that sees fanout — and money from Render.
 
 ## 7. Further ideas, in the order the bill argues for them
 
@@ -367,9 +460,9 @@ below treats the presence protocol as the problem.
    `/api/summary`, then the headers themselves (items 7.3, 7.4). This is the 42% half, and the
    only group that takes work *off this server* rather than moving bytes around on it.
 3. **Then the WebSocket half, starting with a measurement** — one spectator joining a long
-   table, watched against Render's WebSocket row (item 7.5). 41% of the bill is currently
-   attributed locally to publishes that are only a tenth of the wire; that gap is the largest
-   unknown left.
+   table, watched against Render's WebSocket row (item 7.5). §6.4 puts the fanout multiplier
+   at ~10 and closes the kernel's residual with it; the measurement still owed is per-interface
+   `tx_bytes`, which decides whether that residual is fanout or traffic Render never bills.
 4. **Then this proposal** (§1–§5), as the first instance of rule 8 — correct verb on resume, no
    snapshot refetch, and debounce. Small, contained, testable with two existing numbers
    (`p:join` messages, `/api/online/presence` calls). It is worth roughly 1% of the bill, so

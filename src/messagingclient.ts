@@ -110,7 +110,7 @@ export class MessagingClient {
         const lobbyOptions: LobbyOptions = {
           ...options,
           onReconnect: () => {
-            this.resumeSession().catch((e) => console.error('Session resume failed after lobby reconnect:', e))
+            this.resumeSession(true).catch((e) => console.error('Session resume failed after lobby reconnect:', e))
             options?.onReconnect?.()
           },
           onLeave: () => {
@@ -312,8 +312,12 @@ export class MessagingClient {
   /**
    * Central orchestrator for session restoration.
    * Ensures connection, lobby joins, and presence sync after a lifecycle event or reconnect.
+   *
+   * `reconnected` distinguishes a dropped socket from a tab that merely became
+   * visible: only the former can have missed presence frames, and presence keeps
+   * no replay buffer, so only it needs the snapshot.
    */
-  async resumeSession(): Promise<void> {
+  async resumeSession(reconnected = false): Promise<void> {
     if (this.resumePromise) return this.resumePromise
 
     this.resumePromise = (async () => {
@@ -332,10 +336,15 @@ export class MessagingClient {
         await Promise.all(
           this.activeLobbies.map(async (l) => {
             l.resumeHeartbeat()
-            // Proactively re-publish presence to ensure we're seen as online
+            // Re-assert liveness through the registry endpoint: a heartbeat is
+            // private (no presence fanout) and the server drops it when nothing
+            // user-visible changed, where a join broadcasts the whole frame to
+            // every presence subscriber. See minbandwidth.md §3.
             try {
-              await l.syncPresence()
-              await l.refreshSnapshot()
+              await l.syncPresence({ type: 'heartbeat' })
+              // A visibility resume left the subscription open and already holds
+              // the frames, so refetching the snapshot learns nothing.
+              if (reconnected) await l.refreshSnapshot()
             } catch (e) {
               console.error('Failed to refresh presence during session resume:', e)
             }

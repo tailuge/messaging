@@ -285,8 +285,12 @@ class AppTopbar extends LitElement {
   // sharing the same userId (the challenge page's game iframe) publishes its
   // own leave when it unloads, which drops the single `u:<userId>` presence
   // record; this puts ours back without waiting for the next heartbeat.
+  // A heartbeat re-creates a missing record and republishes only on a change,
+  // where a join would broadcast the whole frame to every lobby subscriber.
   refreshPresence() {
-    this._lobby?.syncPresence().catch((err) => console.error('topbar: refreshPresence failed', err))
+    this._lobby
+      ?.syncPresence({ type: 'heartbeat' })
+      .catch((err) => console.error('topbar: refreshPresence failed', err))
   }
 
   // Stop this page's heartbeat while another document owns the shared `u:<userId>`
