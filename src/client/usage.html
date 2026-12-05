@@ -847,10 +847,10 @@
       // dates so a day a page skipped still dips to zero for it.
       function plotBlogCharts(data) {
         plotBlogChart("lang-chart", "LANGUAGE BLOGS", langSeries, data)
-        plotBlogChart("game-chart", "GAME BLOGS", gameSeries, data, { type: "log" })
+        plotBlogChart("game-chart", "GAME BLOGS", gameSeries, data)
       }
 
-      function plotBlogChart(elementId, title, series, data, yaxisOverrides = {}) {
+      function plotBlogChart(elementId, title, series, data) {
         const rows = series.flatMap(([key]) =>
           Array.isArray(data[key]) ? data[key].map((item) => item.date) : []
         )
@@ -873,7 +873,7 @@
           })
         })
 
-        Plotly.newPlot(elementId, traces, chartLayout(title, { yaxis: yaxisOverrides }), PLOT_CONFIG)
+        Plotly.newPlot(elementId, traces, chartLayout(title), PLOT_CONFIG)
       }
 
       // Users online and network bytes share one chart. Both series are

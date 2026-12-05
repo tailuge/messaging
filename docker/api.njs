@@ -8,6 +8,9 @@ import upstash from './upstash.njs';
 // The match-result write path lives in matchresult.njs; the router only
 // dispatches to it, so this file stays a dispatcher.
 import matchresult from './matchresult.njs';
+// Built-in njs module, OpenSSL-backed and synchronous. Only summaryBody() uses
+// it, to derive the response validator.
+import crypto from 'crypto';
 
 const netBucket = upstash.netBucket;
 const estimateResponseHeaderBytes = upstash.estimateResponseHeaderBytes;
@@ -311,6 +314,25 @@ async function summaryTopPlayers(limitElo) {
     return topPlayers;
 }
 
+// Both the cache hit and the miss arrive here with the body already serialised,
+// so the tag is a digest of that string: no extra entry to keep in the zone, and
+// a same-size update (a hiscore going 41 -> 42) still moves the tag. Truncated to
+// eight hex characters because the header rides on every response, 304s included;
+// 32 bits is ample for a cache validator, where a collision costs one stale body.
+// Weak, because gzip weakens a strong tag anyway (the filter rewrites it to W/...
+// when it compresses the body).
+function summaryBody(r, payload) {
+    const etag = 'W/"' + crypto.createHash('md5').update(payload).digest('hex').slice(0, 8) + '"';
+    r.headersOut['ETag'] = etag;
+    if (r.headersIn['if-none-match'] === etag) {
+        // A 304 has no body, so jsonText() would count bytes that were not sent.
+        // An empty payload still records the call and the header estimate.
+        noteApiOut(r, "", 304);
+        return r.return(304);
+    }
+    return jsonText(r, 200, payload);
+}
+
 async function summary(r) {
     // The lobby reads this once per page load, so a minute of staleness costs nothing
     // visible and keeps repeat loads off this handler. Set on both the browser and
@@ -323,7 +345,7 @@ async function summary(r) {
 
     const cached = ngx.shared.summary_cache.get(key);
     if (cached) {
-        return jsonText(r, 200, cached);
+        return summaryBody(r, cached);
     }
 
     const results = await Promise.all([
@@ -333,7 +355,7 @@ async function summary(r) {
     ]);
     const payload = JSON.stringify({ hiscores: results[0], topPlayers: results[1], recentMatches: results[2] });
     ngx.shared.summary_cache.set(key, payload);
-    return jsonText(r, 200, payload);
+    return summaryBody(r, payload);
 }
 
 const K_ACTIVE = "arena:active";

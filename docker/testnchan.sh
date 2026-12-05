@@ -230,6 +230,27 @@ run_test "API: Presence heartbeat publishes meaningful updates" bash -c '
 	[[ "$code" == "204" ]] && grep -q "After Heartbeat" /tmp/nchan-heartbeat-sub.out
 '
 
+# The summary body carries a weak tag derived from its length, so a returning
+# client revalidates after max-age with headers only. Takes the tag from the
+# response rather than hardcoding it: the value moves whenever the lobby data
+# does. Uses $BASE_URL so -p checks the deployed service too.
+run_test "API: summary answers a conditional GET with 304" bash -c '
+	first=$(curl -sS --max-time 10 -D - -o /dev/null "$1/api/summary")
+	tag=$(printf "%s\n" "$first" | grep -i "^etag:" | tr -d "\r" | cut -d" " -f2-)
+	if [ -z "$tag" ]; then echo "no ETag on the summary response"; exit 1; fi
+	body=$(mktemp)
+	code=$(curl -sS --max-time 10 -o "$body" -w "%{http_code}" -H "If-None-Match: $tag" "$1/api/summary")
+	bytes=$(wc -c < "$body" | tr -d "[:space:]")
+	rm -f "$body"
+	echo "tag=$tag status=$code body_bytes=$bytes"
+	[ "$code" = "304" ] || exit 1
+	[ "$bytes" = "0" ] || { echo "304 carried a body"; exit 1; }
+	# A tag the server did not issue must still get the full response.
+	code=$(curl -sS --max-time 10 -o /dev/null -w "%{http_code}" -H "If-None-Match: W/\"0\"" "$1/api/summary")
+	echo "unmatched tag status=$code"
+	[ "$code" = "200" ]
+' _ "$BASE_URL"
+
 # CORS Tests
 run_test "CORS: Health check contains Allow-Origin" bash -c '
 	curl -sS -i --max-time 5 "http://localhost/health" | grep -qi "access-control-allow-origin: \*"
