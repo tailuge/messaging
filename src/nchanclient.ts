@@ -8,6 +8,9 @@ const PATHS = {
   TABLE_SUBSCRIBE: (tableId: string) => `/subscribe/table/${tableId}`,
 } as const
 
+/** Nchan subprotocol that prefixes each frame with its message id and content type. */
+const WS_META_SUBPROTOCOL = 'ws+meta.nchan'
+
 export type Subscription = {
   stop: () => void
   ready: Promise<void>
@@ -233,10 +236,13 @@ export class NchanClient {
     if (options?.isSpectator) {
       path += '&spectator=1'
     }
-    return this.subscribe(path, onMessage)
+    // Table frames are the only ones eligible for cursor-based resume (their
+    // channel has a replay buffer), so only table subscriptions ask Nchan for
+    // message ids. Presence stays on the plain ws subprotocol.
+    return this.subscribe(path, onMessage, { wsMeta: true })
   }
 
-  private subscribe(path: string, onMessage: (data: string) => void): Subscription {
+  private subscribe(path: string, onMessage: (data: string) => void, options?: { wsMeta?: boolean }): Subscription {
     const url = this.getWsUrl(path)
     const ts = () => new Date().toISOString().slice(11, 23) // HH:MM:SS.mmm
     let ws: WebSocket | null = null
@@ -281,7 +287,10 @@ export class NchanClient {
       }
 
       //console.log(`[NchanClient ${ts()}] Connecting to ${url} (attempt ${reconnectAttempts + 1})`);
-      ws = new globalThis.WebSocket(url)
+      const socket = options?.wsMeta
+        ? new globalThis.WebSocket(url, WS_META_SUBPROTOCOL)
+        : new globalThis.WebSocket(url)
+      ws = socket
 
       if (connectionTimeoutTimer) {
         clearTimeout(connectionTimeoutTimer)
@@ -294,13 +303,21 @@ export class NchanClient {
       }, CONNECTION_TIMEOUT_MS)
       connectionTimeoutTimer.unref?.()
 
-      ws.onmessage = (event) => {
-        const raw = event.data as string
+      socket.onmessage = (event) => {
+        let raw = event.data as string
+        // ws+meta.nchan prefixes the body with `id: ...` and an optional
+        // `content-type: ...` line, then a blank line. Only strip when the
+        // server actually negotiated the subprotocol; a stripped body is
+        // identical to the plain-ws frame.
+        if (options?.wsMeta && socket.protocol === WS_META_SUBPROTOCOL) {
+          const headerEnd = raw.indexOf('\n\n')
+          if (headerEnd !== -1) raw = raw.slice(headerEnd + 2)
+        }
         this.record(raw)
         onMessage(decodeWire(raw))
       }
 
-      ws.onopen = () => {
+      socket.onopen = () => {
         const isReconnect = !firstConnection
         firstConnection = false
         reconnectAttempts = 0
@@ -319,7 +336,7 @@ export class NchanClient {
         }
       }
 
-      ws.onclose = (_event) => {
+      socket.onclose = (_event) => {
         //console.log(`[NchanClient ${ts()}] Connection closed: ${url} (code=${event.code}, reason="${event.reason}", wasClean=${event.wasClean})`);
         if (connectionTimeoutTimer) {
           clearTimeout(connectionTimeoutTimer)
@@ -338,12 +355,10 @@ export class NchanClient {
         }
       }
 
-      ws.onerror = (event) => {
+      socket.onerror = (event) => {
         console.error(`[NchanClient ${ts()}] WebSocket error on ${url}:`, event)
-        if (ws) {
-          ws.onerror = null
-          ws?.close()
-        }
+        socket.onerror = null
+        socket.close()
       }
     }
 
