@@ -16,3 +16,6 @@ docker/html/*
 !docker/html/assets/
 docker/html/assets/*
 .env
+
+# Local issue tracker (docs/agents/issue-tracker.md)
+.scratch/
