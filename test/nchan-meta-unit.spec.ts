@@ -1120,14 +1120,19 @@ describe('nchan net_stats breakdown and reconciliation', () => {
 
     meta.table_sub(makeReq('/sub/table/t1', '', { 'X-User-Id': 'p1', 'X-Nchan-Channel-Id': 't1' }))
     meta.table_sub(makeReq('/sub/table/t1', '', { 'X-User-Id': 's1', 'X-Nchan-Channel-Id': 't1' }, { spectator: '1' }))
+    // A replacement connection carries the cursor the client last saw.
+    meta.table_sub(
+      makeReq('/sub/table/t1', '', { 'X-User-Id': 'p1', 'X-Nchan-Channel-Id': 't1' }, { last_event_id: '1796549244:0' }),
+    )
     await meta.table_unsub(makeReq('/unsub/table/t1', '', { 'X-User-Id': 'p1', 'X-Nchan-Channel-Id': 't1' }))
 
     const historyReq = makeReq('/api/net/history')
     meta.net_history_api(historyReq)
     const history = JSON.parse(historyReq.responseBody)
 
-    expect(history.totals['table.subs']).toBe(2)
+    expect(history.totals['table.subs']).toBe(3)
     expect(history.totals['table.spectator_subs']).toBe(1)
+    expect(history.totals['table.reconnects']).toBe(1)
     expect(history.totals['table.unsubs']).toBe(1)
     expect(history.totals['table.msg.auto_leave']).toBe(1)
     expect(history.totals['table.out.auto_leave']).toBe(history.totals['table.out'])

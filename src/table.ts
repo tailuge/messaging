@@ -54,8 +54,9 @@ export class Table<T = any> {
   private seenIds = new Set<string>()
   private preJoinQueue: TableMessage<T>[] = []
   /**
-   * Reconnect replay dedup. Nchan replays the channel buffer from `oldest` on
-   * reconnect, so messages already processed are re-delivered. Preferred key:
+   * Reconnect replay dedup. A reconnect resumes from the last message id, but
+   * any overlap at the resume point — or a replay from `oldest` when no cursor
+   * was available — re-delivers messages already processed. Preferred key:
    * the server-generated per-message `msgId`, which survives the server
    * round-trip (the server stamps it; src/wire.ts restores its compact key). Server `meta.ts` has millisecond
    * granularity, so two DISTINCT messages can share a ts — a ts-only dedup
@@ -397,8 +398,9 @@ export class Table<T = any> {
     const msg = parseMessage<TableMessage<T>>(data)
     if (!msg || !msg.type) return
 
-    // Internal replay dedup: on reconnect Nchan replays the channel buffer from
-    // `oldest`, so messages already processed are re-delivered. Dedup by the
+    // Internal replay dedup: a reconnect resumes from the last message id, so
+    // the overlap at the resume point (or a replay from `oldest` when there was
+    // no cursor) re-delivers messages already processed. Dedup by the
     // per-message msgId, robust against same-millisecond ts collisions. This
     // runs before system-message handling so replayed `joined`/`table:leave`
     // cannot re-trigger opponent-left/rejoin notifications. Messages without

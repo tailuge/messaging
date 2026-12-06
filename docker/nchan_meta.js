@@ -1332,6 +1332,11 @@ function table_sub(r) {
     noteSubscriber(tableId, 1);
     noteNetMetric("table.subs", 1);
     if (r.args && r.args.spectator === '1') noteNetMetric("table.spectator_subs", 1);
+    // A resume subscribe carries the id of the last message the client saw
+    // (`last_event_id`, appended by src/nchanclient.ts on a replacement
+    // connection only). This hook is the one place the server can tell a
+    // reconnect from a fresh join, and it runs at connect time.
+    if (r.args && r.args.last_event_id) noteNetMetric("table.reconnects", 1);
     // Remember the table for /api/tables/recent. A failed set (zone full) must
     // not fail the subscribe, so it is caught and ignored.
     // Spectators (active.html) are not players, so they are not listed.

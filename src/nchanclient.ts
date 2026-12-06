@@ -15,6 +15,8 @@ export type Subscription = {
   stop: () => void
   ready: Promise<void>
   onReconnect?: () => void
+  /** Last `id:` Nchan sent on this subscription; the resume cursor. */
+  readonly lastEventId?: string
 }
 
 export class NchanClient {
@@ -238,7 +240,9 @@ export class NchanClient {
     }
     // Table frames are the only ones eligible for cursor-based resume (their
     // channel has a replay buffer), so only table subscriptions ask Nchan for
-    // message ids. Presence stays on the plain ws subprotocol.
+    // message ids. The id on each frame is kept and sent back as
+    // `last_event_id` on a reconnect, so only the gap is replayed. Presence
+    // stays on the plain ws subprotocol.
     return this.subscribe(path, onMessage, { wsMeta: true })
   }
 
@@ -252,6 +256,8 @@ export class NchanClient {
     const maxReconnectDelay = 60000
     let reconnectTimer: any = null
     let firstConnection = true
+    /** Opaque Nchan message id from the last ws+meta frame; the resume cursor. */
+    let lastEventId: string | undefined
     const CONNECTION_TIMEOUT_MS = 20000
     let connectionTimeoutTimer: any = null
 
@@ -272,6 +278,9 @@ export class NchanClient {
         }
       },
       ready: null as any,
+      get lastEventId() {
+        return lastEventId
+      },
     }
 
     let resolveReady: () => void
@@ -286,10 +295,18 @@ export class NchanClient {
         return
       }
 
-      //console.log(`[NchanClient ${ts()}] Connecting to ${url} (attempt ${reconnectAttempts + 1})`);
+      // Resume from the last id Nchan sent, so a dropped connection replays only
+      // the gap. The id is opaque (whatever followed `id: `) and is only sent on
+      // a replacement connection: the first one must still get full history.
+      const resumeAt = options?.wsMeta && !firstConnection && lastEventId ? lastEventId : undefined
+      if (resumeAt) {
+        console.log(`reconnecting at ${resumeAt}`)
+      }
+      const socketUrl = resumeAt ? withResumeCursor(url, resumeAt) : url
+      //console.log(`[NchanClient ${ts()}] Connecting to ${socketUrl} (attempt ${reconnectAttempts + 1})`);
       const socket = options?.wsMeta
-        ? new globalThis.WebSocket(url, WS_META_SUBPROTOCOL)
-        : new globalThis.WebSocket(url)
+        ? new globalThis.WebSocket(socketUrl, WS_META_SUBPROTOCOL)
+        : new globalThis.WebSocket(socketUrl)
       ws = socket
 
       if (connectionTimeoutTimer) {
@@ -311,7 +328,11 @@ export class NchanClient {
         // identical to the plain-ws frame.
         if (options?.wsMeta && socket.protocol === WS_META_SUBPROTOCOL) {
           const headerEnd = raw.indexOf('\n\n')
-          if (headerEnd !== -1) raw = raw.slice(headerEnd + 2)
+          if (headerEnd !== -1) {
+            const id = readHeader(raw.slice(0, headerEnd), 'id')
+            if (id) lastEventId = id
+            raw = raw.slice(headerEnd + 2)
+          }
         }
         this.record(raw)
         onMessage(decodeWire(raw))
@@ -366,4 +387,22 @@ export class NchanClient {
 
     return subscription
   }
+}
+
+/** Reads one `name: value` line out of a ws+meta.nchan header block. */
+function readHeader(block: string, name: string): string | undefined {
+  for (const line of block.split('\n')) {
+    const colon = line.indexOf(':')
+    if (colon === -1) continue
+    if (line.slice(0, colon).trim() !== name) continue
+    const value = line.slice(colon + 1).trim()
+    if (value) return value
+  }
+  return undefined
+}
+
+/** Adds the opaque Nchan resume cursor to a WebSocket subscribe URL. */
+function withResumeCursor(url: string, lastEventId: string): string {
+  const separator = url.includes('?') ? '&' : '?'
+  return `${url}${separator}last_event_id=${encodeURIComponent(lastEventId)}`
 }

@@ -100,6 +100,10 @@ The client uses an exponential backoff strategy for reconnections:
 2.  After a disconnect, retry with exponential backoff starting at 8 seconds.
 3.  Maximum reconnect delay: 60 seconds, with at most 10 attempts.
 4.  Reset: the reconnect counter resets to 0 after a successful `onopen`.
+5.  Table resume: a retry sends the last message id Nchan delivered back as
+    `last_event_id`, so the server replays only the gap instead of the whole
+    channel buffer. The first connection never sends a cursor, so a fresh
+    joiner still receives the retained history.
 
 ## Data Models
 

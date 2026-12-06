@@ -7,6 +7,15 @@ import { NchanClient } from '../src/nchanclient'
  * Asserts that meta exists, ts is a valid ISO date,
  * and country is present.
  */
+/** Splits a ws+meta.nchan frame into its `id:` header and body. */
+function splitFrame(raw: string): { id?: string; body: string } {
+  const headerEnd = raw.indexOf('\n\n')
+  if (headerEnd === -1) return { body: raw }
+  const headers = raw.slice(0, headerEnd)
+  const idLine = headers.split('\n').find((line) => line.startsWith('id:'))
+  return { id: idLine?.slice(3).trim(), body: raw.slice(headerEnd + 2) }
+}
+
 function expectMeta(parsed: Record<string, unknown>) {
   expect(parsed.meta).toBeDefined()
   const meta = parsed.meta as Record<string, unknown>
@@ -172,6 +181,9 @@ describe('NchanClient', () => {
 
       await waitUntil(() => messages.some((m) => JSON.parse(m).senderId === 'user456'))
 
+      // The resume cursor comes from the ws+meta `id:` header, not from meta.
+      expect(subscription.lastEventId).toMatch(/^\d+:\d+$/)
+
       subscription.stop()
 
       expect(messages.length).toBeGreaterThan(0)
@@ -258,6 +270,42 @@ describe('NchanClient', () => {
       expect(leaveMessage).toBeDefined()
       const parsed = JSON.parse(leaveMessage!)
       expect(parsed.data.isSpectator).toBe(true)
+    })
+
+    it('should replay only messages after last_event_id, not the whole buffer', async () => {
+      const tableId = 'testtable-resume-' + Date.now()
+      const url = `ws://localhost:${port}/subscribe/table/${tableId}`
+      const first: { id?: string; body: string }[] = []
+
+      const socketA = new WebSocket(`${url}?uid=userA`, 'ws+meta.nchan')
+      socketA.on('message', (data) => first.push(splitFrame(data.toString())))
+      await new Promise<void>((resolve) => socketA.on('open', () => resolve()))
+
+      const client = new NchanClient(server)
+      await client.publishTable(tableId, { type: 'M1', data: {} }, 'userA')
+      await client.publishTable(tableId, { type: 'M2', data: {} }, 'userA')
+      await waitUntil(() => first.some((f) => f.body.includes('"M2"')), 4000)
+
+      const cursor = first.find((f) => f.body.includes('"M2"'))!.id
+      expect(cursor).toBeDefined()
+      socketA.close()
+      await new Promise((r) => setTimeout(r, 200))
+      await client.publishTable(tableId, { type: 'M3', data: {} }, 'userA')
+
+      const resumed: { id?: string; body: string }[] = []
+      const socketB = new WebSocket(
+        `${url}?uid=userB&last_event_id=${encodeURIComponent(cursor!)}`,
+        'ws+meta.nchan',
+      )
+      socketB.on('message', (data) => resumed.push(splitFrame(data.toString())))
+      await new Promise<void>((resolve) => socketB.on('open', () => resolve()))
+      await waitUntil(() => resumed.some((f) => f.body.includes('"M3"')), 4000)
+      socketB.close()
+
+      const resumedTypes = resumed.map((f) => (JSON.parse(f.body) as { type: string }).type)
+      expect(resumedTypes).not.toContain('M1')
+      expect(resumedTypes).not.toContain('M2')
+      expect(resumedTypes).toContain('M3')
     })
 
     it('should NOT generate spurious leave event for Client A when Client B joins', async () => {

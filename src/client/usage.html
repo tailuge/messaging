@@ -1400,6 +1400,7 @@
             `${totals["table.subs"] || 0}/${totals["table.unsubs"] || 0}`,
           ],
           ["table spectator subs", String(totals["table.spectator_subs"] || 0)],
+          ["table reconnects", String(totals["table.reconnects"] || 0)],
         ]
         if (typeof net.tx_bytes === "number") {
           summaryRows.push(
