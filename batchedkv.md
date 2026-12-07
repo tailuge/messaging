@@ -1,7 +1,7 @@
 # Batched usage writes to KV
 
-Design for cutting the KV writes caused by `PUT /api/usage/{metric}`. Nothing here is
-implemented yet.
+Design for cutting the KV writes caused by `PUT /api/usage/{metric}`. Implemented in
+`docker/api.njs` (`usage()`).
 
 ## Goal
 

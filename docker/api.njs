@@ -92,9 +92,29 @@ const TEN_MINUTES_MS = 10 * 60 * 1000;
 const ONE_HOUR_MS = 60 * 60 * 1000;
 const USAGE_CACHE_TTL_MS = TEN_MINUTES_MS;
 
+// One in-memory entry of pending usage counts, in the net_stats zone beside the
+// minute buckets: `u:pending` holds a JSON object of `<metric>Usage` -> count.
+// readNet() only ever reads `n:<minute>` keys, so /api/net/history never sees
+// it, and the zone's 7d default TTL is the only lifetime it needs (losing it
+// loses just the pending batch). Restart-lossy by design, like every other
+// counter in that zone.
+const USAGE_PENDING_KEY = "u:pending";
+// Counted across all metrics, not per metric, so ten calls to one metric flush
+// whatever the others have accumulated too.
+const USAGE_FLUSH_AT = 10;
+
 // Records one occurrence of `metric` for today (UTC). Counters live in the same
 // Upstash sorted sets the scoreboard's usage dashboard reads: key
 // `<metric>Usage`, member `{"date":"YYYY-MM-DD"}`, score = running daily count.
+//
+// Counted in memory and written in batches: only the call that reaches the
+// threshold reaches Upstash, and it sends ONE pipeline with one ZINCRBY per
+// distinct metric carrying that metric's accumulated amount (typically 1-3
+// commands, at most USAGE_FLUSH_AT). Two known holes, both accepted: the two
+// nginx workers can lose an increment when they race on the shared dict's
+// get/set pair, and a failed flush is logged and its batch dropped. The member
+// date is read at flush time, so the batch is attributed to the UTC day it
+// flushes on.
 async function usage(r) {
     const match = r.uri.match(/^\/api\/usage\/(.+)$/);
     if (!match) return json(r, 400, { error: "Missing key" });
@@ -107,16 +127,41 @@ async function usage(r) {
     if (!USAGE_METRIC_RE.test(metric)) return json(r, 400, { error: "Invalid metric name" });
 
     const key = metric.endsWith("Usage") ? metric : metric + "Usage";
-    const date = new Date().toISOString().split("T")[0];
-    try {
-        await kvUsage.redis("ZINCRBY", key, "1", JSON.stringify({ date: date }));
-    } catch (e) {
-        logApi("usage increment failed key=" + metric + ": " + (e && e.message ? e.message : e));
-        return json(r, 502, { error: "Upstream error", message: e && e.message ? e.message : String(e) });
+    const dict = ngx.shared.net_stats;
+    const raw = dict.get(USAGE_PENDING_KEY);
+    let pending = {};
+    if (raw) {
+        try { pending = JSON.parse(raw) || {}; } catch (e) { pending = {}; }
     }
+    pending[key] = (parseInt(pending[key], 10) || 0) + 1;
+
+    const keys = Object.keys(pending);
+    let total = 0;
+    for (let i = 0; i < keys.length; i += 1) total += pending[keys[i]];
+
+    if (total < USAGE_FLUSH_AT) {
+        dict.set(USAGE_PENDING_KEY, JSON.stringify(pending));
+    } else {
+        // Reset before awaiting: calls arriving during the round trip start a
+        // fresh batch instead of being wiped out with this one.
+        dict.set(USAGE_PENDING_KEY, "{}");
+        const date = new Date().toISOString().split("T")[0];
+        const member = JSON.stringify({ date: date });
+        const commands = [];
+        for (let i = 0; i < keys.length; i += 1) {
+            commands.push(["ZINCRBY", keys[i], String(pending[keys[i]]), member]);
+        }
+        try {
+            await kvUsage.redisPipeline(commands);
+        } catch (e) {
+            logApi("usage flush failed keys=" + keys.join(",") + ": " + (e && e.message ? e.message : e));
+        }
+    }
+
     // Nothing reads this response: src/client/logusage.js only checks r.ok.
     // Answer with an empty body so a counter write sends no payload, and record
-    // the call (zero response bytes) before returning.
+    // the call (zero response bytes) before returning. Every call answers 200,
+    // including one whose flush failed.
     noteApiOut(r, "");
     return r.return(200);
 }
@@ -276,8 +321,12 @@ async function readHiscores() {
 // recent matches (no sagu hiscores); a page that shows one rule should not pay
 // for the other four. No TTL argument, so the entry lives for the
 // summary_cache zone's 30s default, the same lifetime the summary response gets.
+// The browser and shared-cache window matches /api/summary's 60s, so the whole
+// summary family has one staleness budget; the challenge page reads this feed
+// once per load and folds a run it just uploaded into its own copy, so it never
+// depends on a refetch returning the new row.
 async function saguHiscores(r) {
-    r.headersOut['Cache-Control'] = 'public, max-age=0, s-maxage=10';
+    r.headersOut['Cache-Control'] = 'public, max-age=60, s-maxage=60';
     const rule = "sagu";
     const limit = Math.min(Math.max(positiveInt(r.args.limit, 40), 1), 100);
     const cacheKey = "hiscores:" + rule + ":" + limit;

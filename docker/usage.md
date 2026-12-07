@@ -42,17 +42,18 @@ Routed through the existing handler at `location /api/` (`docker/nchan.conf:165`
 Records one occurrence of `metric` today.
 
 1. Validate metric against `^[a-zA-Z0-9_-]+$` → else `400 {"error":"Invalid metric name"}`.
-2. Compute UTC day: `new Date().toISOString().split("T")[0]`.
-3. Call Upstash REST:
+2. Accumulate in memory: `u:pending` in the `net_stats` shared dict holds a JSON object of `<metric>Usage` -> count. See [batchedkv.md](../batchedkv.md).
+3. When the total across all metrics reaches 10, reset the entry and send ONE Upstash pipeline, one command per distinct metric with its accumulated amount (the date member is computed at flush time, so a batch is attributed to the UTC day it flushes on):
 
 ```
-POST {UPSTASH_REDIS_REST_URL}/zincrby/{metric}Usage/1/{encodeURIComponent('{"date":"YYYY-MM-DD"}')}
+POST {UPSTASH_REDIS_REST_URL}/pipeline
+[["ZINCRBY","<metric>Usage","<count>","{\"date\":\"YYYY-MM-DD\"}"], ...]
 Authorization: Bearer {UPSTASH_REDIS_REST_TOKEN}
 ```
 
 4. Respond `200` with an empty body. The only caller (`src/client/logusage.js`) checks `r.ok` and never reads the body, so there is no payload to send. The call is still counted in the network stats (`noteApiOut(r, "")`).
 
-Errors from Upstash → `502 {"error":"Upstream error", ...}`; never block longer than ~5s (`ngx.fetch` rejects on its own; wrap with a timeout signal like the existing publish code).
+A failed flush is logged and its batch dropped, and the request that triggered it still answers `200`: the counter is fire-and-forget, and the client would only log an error. The in-memory batch is lost on restart, and the two nginx workers can lose an increment when they race on the shared dict — both accepted.
 
 ### `GET /api/usage/{metric}`
 
