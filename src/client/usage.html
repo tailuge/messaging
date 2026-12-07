@@ -70,6 +70,33 @@
         text-transform: uppercase;
         letter-spacing: 0.05em;
       }
+      /* The dotted world map is an SVG produced by a library rather than by
+       Plotly, so it has no Plotly title: the title is laid over the top-left
+       corner of the panel instead. */
+      .geo-map-panel {
+        position: relative;
+        overflow: hidden;
+      }
+      .geo-map-title {
+        position: absolute;
+        top: 8px;
+        left: 10px;
+        z-index: 1;
+      }
+      .geo-map-canvas {
+        width: 100%;
+        height: 100%;
+      }
+      .geo-map-canvas svg {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      /* The invisible hover target over each pin, so the pointer shows a label
+       without needing to land on the pin's few screen pixels. */
+      .geo-pin-hit {
+        cursor: pointer;
+      }
       /* The tables under the charts at the end of the page. They reuse the chart
        panel's fill and border so a table reads as another panel rather than as
        text floating on the page background. */
@@ -286,6 +313,21 @@
         role="group"
         aria-label="Nchan WebSocket bytes by message type"
       ></div>
+      <div
+        id="geo-chart"
+        class="chart-container"
+        role="group"
+        aria-label="New geo lookups per hour"
+      ></div>
+      <div
+        id="geo-map"
+        class="chart-container geo-map-panel"
+        role="group"
+        aria-label="Visitors by country"
+      >
+        <h2 class="chart-panel-title geo-map-title">VISITORS BY COUNTRY</h2>
+        <div id="geo-map-canvas" class="geo-map-canvas"></div>
+      </div>
       <div id="games-completed" class="chart-container"></div>
       <div
         id="lang-chart"
@@ -1027,9 +1069,10 @@
       const NET_BUCKET_MS = 60 * 60 * 1000
 
       // `data.start` is the first minute of the window, one slot per minute.
-      // Values arrive one per minute; they are plotted as hourly sums in MB, the
-      // unit the byte panels' axes are in.
-      function hourlyBuckets(data, values) {
+      // Values arrive one per minute; they are plotted as hourly sums, scaled to
+      // MB by default because that is the unit the byte panels' axes are in. A
+      // count series passes a divisor of 1 to stay in whole units.
+      function hourlyBuckets(data, values, divisor = 1024 * 1024) {
         const buckets = new Map()
         values.forEach((value, index) => {
           const minute = data.start + index * 60000
@@ -1039,7 +1082,7 @@
 
         return [...buckets.entries()]
           .sort((a, b) => a[0] - b[0])
-          .map(([x, bytes]) => ({ x, y: bytes / (1024 * 1024) }))
+          .map(([x, value]) => ({ x, y: value / divisor }))
       }
 
       function netSeries(data, key) {
@@ -1138,6 +1181,195 @@
           }),
           PLOT_CONFIG
         )
+      }
+
+      // Country lookups are counted only on a cache miss (noteGeoFetch in
+      // docker/nchan_meta.js), so `geo.calls` is new lookups rather than every
+      // request the server geolocated. Same hourly buckets as the byte panels,
+      // with a divisor of 1 so the axis holds whole lookups.
+      function renderGeoChart(net) {
+        const container = document.getElementById("geo-chart")
+        if (!container || !net) return
+        const series = net.series || {}
+        const values = series["geo.calls"] || new Array(net.minutes).fill(0)
+        const points = hourlyBuckets(net, values, 1)
+        const spanMs = (net.minutes || 0) * 60000
+        Plotly.newPlot(
+          "geo-chart",
+          [barTrace({ label: "GEO LOOKUPS", color: "#3fb950", points })],
+          chartLayout("NEW GEO LOOKUPS (PER HR)", {
+            xaxis: {
+              nticks: 8,
+              tickformat: spanMs > DAY_MS ? "%b %d %H:%M" : "%H:%M",
+            },
+            yaxis: {
+              tickformat: "d",
+              hoverformat: "d",
+              tickfont: { family: SANS_FONT, size: 8, color: "#999" },
+            },
+            extra: {
+              hovermode: "x unified",
+              bargap: 0.05,
+            },
+          }),
+          PLOT_CONFIG
+        )
+      }
+
+      // The dotted world map, drawn in the browser by dotted-map from a CDN: the
+      // library carries the country outlines, so it is kept out of the bundle and
+      // loaded only after the charts above have rendered. Pins come from
+      // /api/stats, whose ip_cache holds one entry per client address
+      // ("country|city|hits|origins|os|browser"); counting those entries per
+      // country counts unique visitors, the same figure the lobby's stats panel
+      // shows, rather than request volume.
+      const DOTTED_MAP_URL =
+        "https://cdn.jsdelivr.net/npm/dotted-map@3.1.0/+esm"
+      // Country centroids as alpha2/latitude/longitude, from a small public
+      // dataset. Cached in localStorage because it never changes and the map is
+      // only useful with it.
+      const CENTROIDS_URL =
+        "https://cdn.jsdelivr.net/gh/komsitr/country-centroid@master/country-centroids.json"
+      const CENTROIDS_CACHE_KEY = "usage-geo-centroids-v1"
+
+      // Country codes the ip_cache values start with. "XX" is an unknown country
+      // and has no centroid, so it is dropped the same way as an empty entry.
+      function visitorCountries(ipCache) {
+        const counts = new Map()
+        Object.values(ipCache || {}).forEach((value) => {
+          const code = String(value).split("|")[0]
+          if (!/^[A-Z]{2}$/.test(code)) return
+          counts.set(code, (counts.get(code) || 0) + 1)
+        })
+        return counts
+      }
+
+      async function loadCentroids() {
+        try {
+          const cached = localStorage.getItem(CENTROIDS_CACHE_KEY)
+          if (cached) return JSON.parse(cached)
+        } catch (error) {
+          // Storage disabled or full: fall through to the network fetch.
+        }
+        const rows = await getData(CENTROIDS_URL)
+        const coords = {}
+        rows.forEach((row) => {
+          if (row && row.alpha2)
+            coords[row.alpha2] = [row.latitude, row.longitude]
+        })
+        try {
+          localStorage.setItem(CENTROIDS_CACHE_KEY, JSON.stringify(coords))
+        } catch (error) {
+          // Not cacheable here; the map still renders from this fetch.
+        }
+        return coords
+      }
+
+      // Region names for the pin tooltips come from the browser's own locale
+      // data, so a country code like SE can read "Sweden" without shipping a
+      // name table.
+      let regionNames
+      function countryName(code) {
+        try {
+          regionNames =
+            regionNames || new Intl.DisplayNames(["en"], { type: "region" })
+          return regionNames.of(code) || code
+        } catch (error) {
+          return code
+        }
+      }
+
+      // dotted-map draws the base dots first and the pins last, in the order
+      // they were added, so the last pins.length circles in the SVG are the
+      // pins. Each gets a transparent circle on top that is at least 1.5 map
+      // units across (a pin is only a couple of screen pixels wide) carrying
+      // the native SVG tooltip: country name and visitor count.
+      function addPinTooltips(canvas, pins) {
+        const svg = canvas.querySelector("svg")
+        if (!svg || !pins.length) return
+        const circles = svg.querySelectorAll("circle")
+        if (circles.length < pins.length) return
+        const drawn = Array.from(circles).slice(circles.length - pins.length)
+        drawn.forEach((pin, index) => {
+          const { code, count } = pins[index]
+          const hit = document.createElementNS(
+            "http://www.w3.org/2000/svg",
+            "circle"
+          )
+          const radius = Number(pin.getAttribute("r")) || 0.5
+          hit.setAttribute("cx", pin.getAttribute("cx"))
+          hit.setAttribute("cy", pin.getAttribute("cy"))
+          hit.setAttribute("r", String(Math.max(1.5, radius + 0.6)))
+          hit.setAttribute("fill", "transparent")
+          hit.setAttribute("pointer-events", "all")
+          hit.setAttribute("class", "geo-pin-hit")
+          const title = document.createElementNS(
+            "http://www.w3.org/2000/svg",
+            "title"
+          )
+          title.textContent = `${countryName(code)} · ${count} ${
+            count === 1 ? "visitor" : "visitors"
+          }`
+          hit.appendChild(title)
+          // After the pin, not before: the hit circle must be the topmost
+          // element or the pin underneath would swallow the hover.
+          pin.parentNode.insertBefore(hit, pin.nextSibling)
+        })
+      }
+
+      async function loadGeoMap() {
+        const canvas = document.getElementById("geo-map-canvas")
+        if (!canvas) return
+        let DottedMap
+        try {
+          DottedMap = (await import(DOTTED_MAP_URL)).default
+        } catch (error) {
+          console.error(`Could not load the world map: ${error.message}`)
+          canvas.textContent = "map unavailable"
+          return
+        }
+        const [stats, coords] = await Promise.all([
+          getData("/api/stats").catch((error) => {
+            console.error(`Could not load visitor countries: ${error.message}`)
+            return null
+          }),
+          loadCentroids().catch((error) => {
+            console.error(`Could not load country centroids: ${error.message}`)
+            return {}
+          }),
+        ])
+        const counts = visitorCountries(stats && stats.ip_cache)
+        const max = Math.max(1, ...counts.values())
+        // Robinson keeps the poles from stretching; the diagonal grid gives the
+        // dotted texture, and a brighter pin marks each country that sent
+        // visitors. The radius grows with the square root of the count so one
+        // busy country does not shrink every other pin to a single dot.
+        const map = new DottedMap({
+          height: 60,
+          grid: "diagonal",
+          projection: { name: "robinson" },
+        })
+        const pins = []
+        counts.forEach((count, code) => {
+          const position = coords[code]
+          if (!position) return
+          pins.push({ code, count })
+          map.addPin({
+            lat: position[0],
+            lng: position[1],
+            svgOptions: {
+              color: "#7cffb2",
+              radius: 0.45 + Math.sqrt(count / max) * 0.55,
+            },
+          })
+        })
+        canvas.innerHTML = map.getSVG({
+          radius: 0.2,
+          color: "#35404b",
+          shape: "circle",
+          backgroundColor: "transparent",
+        })
+        addPinTooltips(canvas, pins)
       }
 
       // Every route the server recorded, as four columns: route, bytes, calls,
@@ -1477,6 +1709,7 @@
           renderRoutes(net.value)
           renderNchanBreakdown(net.value)
           renderNchanChart(net.value)
+          renderGeoChart(net.value)
           renderKv(net.value)
         }
       }
@@ -1649,6 +1882,7 @@
       loadActivity()
       loadReferrers()
       loadPageReferrers()
+      loadGeoMap()
     </script>
   </body>
 </html>
