@@ -438,7 +438,7 @@ async function flushExpiredLeaves(r) {
     if (!leavingAt || now - leavingAt < LEAVE_GRACE_MS) continue;
 
     // A join or heartbeat on another worker may have refreshed presence after
-    // this worker read the pending leave. The registry value is firstSeen|body.
+    // this worker read the pending leave.
     grace.delete(userId);
     const entry = decodePresenceEntry(ngx.shared.presence_live.get(PRESENCE_KEY_PREFIX + userId));
     const lastSeen = entry ? presenceBodyTs(entry.body) : null;
@@ -452,30 +452,15 @@ async function flushExpiredLeaves(r) {
   }
 }
 
-// Dashboard-only first-join tracking. The dict value is "<firstSeen ms>|<body>"
-// (legacy "{f:<firstSeen ms>,b:<enriched body>}" and plain bodies still decode)
-// so heartbeats refresh the frame and its 130 s TTL without resetting the join
-// time or escaping/double-parsing the JSON body. Leaves delete the key, so the
-// next join starts a new clock; TTL expiry does the same implicitly. The
-// published channel body is untouched — only the snapshot reader unwraps this.
+// The dict value is the enriched presence body exactly as published, so a
+// heartbeat refreshes both the frame and its 130 s TTL by replacing the entry.
+// Anything else in the zone (a body from before this format, a half-written
+// value) is not a frame and is skipped rather than guessed at.
 function decodePresenceEntry(raw) {
   if (!raw || typeof raw !== "string") return null;
-  const pipeIdx = raw.indexOf("|");
-  if (pipeIdx > 0 && raw.charCodeAt(0) >= 48 && raw.charCodeAt(0) <= 57) {
-    const firstSeen = parseInt(raw.substring(0, pipeIdx), 10);
-    const body = raw.substring(pipeIdx + 1);
-    if (!isNaN(firstSeen) && body.length > 0) {
-      return { firstSeen: firstSeen, body: body, parsed: null };
-    }
-  }
   try {
     const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed.f === "number" && typeof parsed.b === "string") {
-      return { firstSeen: parsed.f, body: parsed.b, parsed: null };
-    }
-    const meta = (parsed && parsed.meta) || {};
-    const ts = typeof meta.t === "number" ? meta.t : meta.ts;
-    return { firstSeen: typeof ts === "number" ? ts : null, body: raw, parsed: parsed };
+    return parsed && typeof parsed === "object" ? { body: raw, parsed: parsed } : null;
   } catch (e) { return null; }
 }
 
@@ -488,20 +473,10 @@ function presenceBodyTs(body) {
   } catch (e) { return null; }
 }
 
-function presenceStoredFirstSeen(raw) {
-  const entry = decodePresenceEntry(raw);
-  return entry ? entry.firstSeen : null;
-}
-
 // The full frame stored for a user, or null. Read before updatePresenceRegistry
 // overwrites the entry: it is the base for the elided fanout.
 function parsePresenceEntryFrame(entry) {
-  if (!entry) return null;
-  if (entry.parsed && typeof entry.parsed === "object") return entry.parsed;
-  try {
-    const parsed = JSON.parse(entry.body);
-    return parsed && typeof parsed === "object" ? parsed : null;
-  } catch (e) { return null; }
+  return entry && entry.parsed && typeof entry.parsed === "object" ? entry.parsed : null;
 }
 
 function presencePreviousBody(userId) {
@@ -601,7 +576,7 @@ function elidePresence(previous, next) {
 // Called after the enriched body is built and before it is forwarded. Must never
 // affect the publish: the caller wraps it in try/catch and the request continues
 // unchanged whichever way this goes.
-function updatePresenceRegistry(r, reqText, body, parsedPayload, storedRaw, metaTs) {
+function updatePresenceRegistry(r, reqText, body, parsedPayload) {
   if (!isPresenceLobbyChannel(r)) return;
   const payload = parsedPayload || JSON.parse(reqText);
   const userId = presenceUserId(payload);
@@ -613,15 +588,7 @@ function updatePresenceRegistry(r, reqText, body, parsedPayload, storedRaw, meta
     dict.delete(key);
     clearChallengesFrom(userId);
   } else if (type === "join" || type === "heartbeat" || type === "j" || type === "h") {
-    // Preserve the first-join time across heartbeats; a missing/invalid entry
-    // (fresh join, leave, TTL expiry) starts the clock at this frame's time.
-    const existingRaw = typeof storedRaw !== "undefined" ? storedRaw : dict.get(key);
-    var firstSeen = presenceStoredFirstSeen(existingRaw);
-    if (firstSeen === null) {
-      var ts = typeof metaTs === "number" ? metaTs : presenceBodyTs(body);
-      firstSeen = ts === null ? Date.now() : ts;
-    }
-    dict.set(key, firstSeen + "|" + body, PRESENCE_TTL_MS);
+    dict.set(key, body, PRESENCE_TTL_MS);
     // Present again: a later departure is a new one, not the repeat of the
     // leave that preceded this join.
     dict.delete(LEAVE_SEEN_PREFIX + userId);
@@ -1191,7 +1158,7 @@ async function publish(r) {
   if (isPresence) clearDeferredLeave(uid);
   if (!isTable) await flushExpiredLeaves(r);
   try {
-    await updatePresenceRegistry(r, reqText, body, incoming, existingRaw, meta.t);
+    await updatePresenceRegistry(r, reqText, body, incoming);
     updateChallengeRegistry(r, body);
   } catch (e) {
     ngx.log(ngx.WARN, `presence registry error: ${e && e.message ? e.message : e}`);
@@ -1658,8 +1625,6 @@ function page_referrers_api(r) {
 // Every live presence frame, sorted by display name. Entries carry their own
 // 130 s TTL; the meta timestamp check here is the backstop for entries whose
 // per-entry TTL could not be applied (the zone timeout is 10 minutes).
-// Values are {f:firstSeen,b:body} wrappers (legacy plain bodies still decode);
-// the join time is exposed as compact meta.f for the dashboard only.
 function getPresenceFrames() {
   const dict = ngx.shared.presence_live;
   const now = Date.now();
@@ -1677,16 +1642,10 @@ function getPresenceFrames() {
     try {
       const entry = decodePresenceEntry(raw);
       if (!entry) continue;
-      var firstSeen = entry.firstSeen;
-      var frame = entry.parsed || JSON.parse(entry.body);
+      const frame = entry.parsed;
       const meta = frame && frame.meta ? frame.meta : {};
       const ts = typeof meta.t === "number" ? meta.t : (typeof meta.ts === "number" ? meta.ts : null);
       if (ts !== null && now - ts > PRESENCE_TTL_MS) continue;
-      if (firstSeen === null) firstSeen = ts;
-      if (firstSeen !== null) {
-        frame.meta = meta;
-        frame.meta.f = firstSeen;
-      }
       frames.push(frame);
     } catch (e) {
       ngx.log(ngx.WARN, `presence snapshot skipped ${key}: ${e.message}`);
@@ -2184,7 +2143,7 @@ async function presence_heartbeat(r) {
     const meta = await buildMeta(r, { touch: false });
     presence.meta = meta;
     const body = JSON.stringify(presence);
-    await updatePresenceRegistry({ uri: "/publish/presence/lobby" }, r.requestText, body, presence, previousRaw, meta.t);
+    await updatePresenceRegistry({ uri: "/publish/presence/lobby" }, r.requestText, body, presence);
     // With the switch on, the same diff that suppresses unchanged heartbeats
     // also trims the ones that do change. With it off, the full frame goes out
     // whenever a meaningful field moved, exactly as before.

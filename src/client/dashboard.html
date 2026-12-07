@@ -614,30 +614,7 @@
         return `${Math.round(seconds / 3600)}h ago`
       }
 
-      // Time since firstseen as compact 2h34m (dashboard-only firstSeen in
-      // meta.f; falls back to the frame time for legacy entries without one).
-      function presenceJoinDur(meta, nowMs) {
-        const now = typeof nowMs === "number" ? nowMs : Date.now()
-        const first =
-          meta &&
-          (typeof meta.f === "number"
-            ? meta.f
-            : typeof meta.firstSeen === "number"
-              ? meta.firstSeen
-              : null)
-        const base =
-          first !== null
-            ? first
-            : meta && (typeof meta.t === "number" ? meta.t : meta.ts)
-        if (typeof base !== "number") return "?"
-        const mins = Math.max(0, Math.floor((now - base) / 60000))
-        const hours = Math.floor(mins / 60)
-        const mm = mins % 60
-        if (hours === 0) return `${mm}m`
-        return `${hours}h${mm < 10 ? "0" + mm : mm}m`
-      }
-
-      function presenceRow(user, nowMs) {
+      function presenceRow(user) {
         const name = user.n || user.userName || "(no name)"
         const id = user.u || user.userId || "?"
         const meta = user.meta || {}
@@ -646,7 +623,7 @@
         const place = [country, city].filter(Boolean).join(" ")
         const li = document.createElement("li")
         li.textContent =
-          `${name} (${id}) — ${presenceState(user)} — ${presenceAge(meta)} — ${presenceJoinDur(meta, nowMs)}` +
+          `${name} (${id}) — ${presenceState(user)} — ${presenceAge(meta)}` +
           (place ? ` — ${place}` : "")
         return li
       }
@@ -677,8 +654,7 @@
             list.appendChild(empty)
             return
           }
-          const nowMs = typeof data.ts === "number" ? data.ts : Date.now()
-          users.forEach((user) => list.appendChild(presenceRow(user, nowMs)))
+          users.forEach((user) => list.appendChild(presenceRow(user)))
         } catch (error) {
           meta.textContent = `Presence fetch failed: ${error.message}`
           list.textContent = ""
