@@ -1,7 +1,9 @@
 # Slimming the presence snapshot
 
-Idea, not implemented. Candidate field trims for `GET /api/online/presence`
-(`online_presence_api` in `docker/nchan_meta.js`, `getPresenceFrames()` for the array).
+Candidate field trims for `GET /api/online/presence` (`online_presence_api` in
+`docker/nchan_meta.js`, `getPresenceFrames()` for the array). Only `meta.i` is
+implemented so far, dropped by `presenceSnapshotFrame()` at the response
+boundary; the other rows below are not.
 
 ## The shape
 
@@ -23,10 +25,10 @@ main consumer; `docker/html/dashboard.html` is the other.
 | Field | Verdict | Why |
 | --- | --- | --- |
 | `m` | Keep | Semantically redundant (the array is all presence), but `src/wire.ts` `decodeWire` picks the role table from `parsed.m`; without it `u`/`n`/`e` stay compact and `setUsers` keys the map on `undefined.userId`. |
-| `t` | **Drop** | Nothing reads it on a snapshot. `applyPresence` only tests `type === 'leave'`, and a leave never reaches the registry. Join-vs-heartbeat is a transport event, not state. Must stay on the stored body and on live frames (`PRESENCE_REQUIRED`). |
+| `t` | **Drop** (implemented) | Nothing reads it on a snapshot. `applyPresence` only tests `type === 'leave'`, and a leave never reaches the registry. Join-vs-heartbeat is a transport event, not state. Must stay on the stored body and on live frames (`PRESENCE_REQUIRED`). Dropped with the canonical `type` spelling by `presenceSnapshotFrame()`. |
 | `T` / `A` when `""` | **Drop when empty** | Required in the *publish* protocol: `Lobby.presenceFrame()` always carries them, because `presenceEmpty()` treats `null`/`undefined`/`false` as the same nothing and a `null` clear gets swallowed. Every snapshot reader is truthiness-based, so an omitted key reads identically. |
 | `o` when `{}` | **Drop when empty** | Same as above: read only when it has content (`getEmoji`, spectate URL, `activeGames` does not touch it). |
-| `meta.i` | **Drop** | Already excluded from fanout by `elidePresence()` ("nothing on the presence path reads it") and absent from `PRESENCE_REQUIRED`. It is in the snapshot only because the registry stores the full enriched body. Counter values carry no information. |
+| `meta.i` | **Drop** (implemented) | Already excluded from fanout by `elidePresence()` ("nothing on the presence path reads it") and absent from `PRESENCE_REQUIRED`. It was in the snapshot only because the registry stores the full enriched body. Counter values carry no information. Dropped by `presenceSnapshotFrame()`. |
 | `meta.t` | Drop, with one exception | See below. |
 | `u`, `n` | Keep | Map key and sort key. |
 | `r` | Keep | Rule icon. |

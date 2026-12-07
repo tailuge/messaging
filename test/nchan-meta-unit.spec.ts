@@ -59,7 +59,7 @@ function loadNchanMeta(fsImpl: any = null, redisImpl: any = null, elide = false)
     'require',
     'upstash',
     `${source}
-     return { parseUA, reduceUA, cacheSafeUA, classifyForCache, formatCacheValue, geoForRequest, summariseCpuThrottling, publish, presence_sub, presence_unsub, table_sub, table_unsub, presence_heartbeat, presence_history_api, net_history_api, getOnlineUsers, getPresenceFrames, flushExpiredLeaves, recordPresenceCount, isPresenceHeartbeat, readLogTail, aggregateReferrers, elidePresence, presencePreviousBody, LOG_TAIL_LINES, LOG_TAIL_BYTES, LOG_TAIL_NOISE, ngx };`,
+     return { parseUA, reduceUA, cacheSafeUA, classifyForCache, formatCacheValue, geoForRequest, summariseCpuThrottling, publish, presence_sub, presence_unsub, table_sub, table_unsub, presence_heartbeat, presence_history_api, net_history_api, getOnlineUsers, getPresenceFrames, online_presence_api, flushExpiredLeaves, recordPresenceCount, isPresenceHeartbeat, readLogTail, aggregateReferrers, elidePresence, presencePreviousBody, LOG_TAIL_LINES, LOG_TAIL_BYTES, LOG_TAIL_NOISE, ngx };`,
   )(ngx, requireStub, upstash)
 }
 
@@ -559,6 +559,39 @@ describe('nchan_meta online users derived from presence_live', () => {
 
     // Sorted by display name, so the dashboard list is stable between polls.
     expect(meta.getOnlineUsers()).toEqual(['user-a', 'user-b'])
+  })
+
+  test('snapshot drops transport-only fields but the stored frame keeps them', () => {
+    const now = Date.now()
+    const meta = load({
+      'user-a': { m: 'p', t: 'h', u: 'user-a', n: 'Alice', meta: { t: now, i: '7', c: 'GB' } },
+      'user-b': { messageType: 'presence', type: 'join', userId: 'user-b', userName: 'Bob', meta: { t: now, i: '8' } },
+    })
+    const r: any = {
+      uri: '/api/online/presence',
+      method: 'GET',
+      args: {},
+      headersIn: {},
+      headersOut: {},
+      return: (status: number, text = '') => {
+        r.status = status
+        r.responseBody = text
+      },
+    }
+
+    meta.online_presence_api(r)
+
+    // Sorted by display name: Alice (compact frame), then Bob (canonical frame).
+    const body = JSON.parse(r.responseBody)
+    expect(body.users).toHaveLength(2)
+    expect(body.users[0].meta).toEqual({ t: now, c: 'GB' })
+    expect(body.users[0].t).toBeUndefined()
+    expect(body.users[1].meta).toEqual({ t: now })
+    expect(body.users[1].type).toBeUndefined()
+    // The registry keeps what the projection drops: the id is the elision base,
+    // and the type must stay for every later fanout frame.
+    expect(JSON.parse(meta.ngx.shared.presence_live.get('u:user-a')).meta.i).toBe('7')
+    expect(JSON.parse(meta.ngx.shared.presence_live.get('u:user-b')).type).toBe('join')
   })
 
   test('drops frames older than the presence TTL', () => {
