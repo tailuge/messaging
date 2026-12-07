@@ -722,7 +722,7 @@ describe('nchan_meta daily online peak', () => {
 
   afterEach(() => jest.useRealTimers())
 
-  test("seeds the in-memory maximum from Upstash, then writes a new peak", async () => {
+  test('seeds the in-memory maximum from Upstash, then writes a new peak', async () => {
     jest.useFakeTimers().setSystemTime(new Date('2026-10-21T10:00:00Z'))
     const calls: any[][] = []
     const { meta } = load(7, (...args: any[]) => {
@@ -781,9 +781,7 @@ describe('nchan_meta daily online peak', () => {
     const calls: any[][] = []
     const { meta } = load(4, (...args: any[]) => {
       calls.push(args)
-      return args[0] === 'ZSCORE'
-        ? Promise.reject(new Error('upstash down'))
-        : Promise.resolve(1)
+      return args[0] === 'ZSCORE' ? Promise.reject(new Error('upstash down')) : Promise.resolve(1)
     })
 
     await meta.recordPresenceCount()
@@ -811,9 +809,7 @@ describe('nchan_meta daily online peak', () => {
     await b.meta.recordPresenceCount()
 
     expect(calls.filter(([cmd]) => cmd === 'ZSCORE')).toHaveLength(1)
-    expect(calls.filter(([cmd]) => cmd === 'ZADD')).toEqual([
-      ['ZADD', 'onlinePeakUsage', 'GT', '7', DAY],
-    ])
+    expect(calls.filter(([cmd]) => cmd === 'ZADD')).toEqual([['ZADD', 'onlinePeakUsage', 'GT', '7', DAY]])
 
     b.setCount(9)
     await b.meta.recordPresenceCount()
@@ -1077,8 +1073,12 @@ describe('nchan net_stats breakdown and reconciliation', () => {
     await meta.publish(makeReq('/publish/presence/lobby', JSON.stringify({ m: 'p', t: 'l', u: 'u1' })))
 
     // /api/presence/heartbeat: first seeds u2 ("change"), second identical is silent, third with tableId fans out ("change")
-    await meta.presence_heartbeat(makeReq('/api/presence/heartbeat', JSON.stringify({ m: 'p', t: 'h', u: 'u2', n: 'Bob' })))
-    await meta.presence_heartbeat(makeReq('/api/presence/heartbeat', JSON.stringify({ m: 'p', t: 'h', u: 'u2', n: 'Bob' })))
+    await meta.presence_heartbeat(
+      makeReq('/api/presence/heartbeat', JSON.stringify({ m: 'p', t: 'h', u: 'u2', n: 'Bob' })),
+    )
+    await meta.presence_heartbeat(
+      makeReq('/api/presence/heartbeat', JSON.stringify({ m: 'p', t: 'h', u: 'u2', n: 'Bob' })),
+    )
     await meta.presence_heartbeat(
       makeReq('/api/presence/heartbeat', JSON.stringify({ m: 'p', t: 'h', u: 'u2', n: 'Bob', T: 'tbl-1' })),
     )
@@ -1122,7 +1122,12 @@ describe('nchan net_stats breakdown and reconciliation', () => {
     meta.table_sub(makeReq('/sub/table/t1', '', { 'X-User-Id': 's1', 'X-Nchan-Channel-Id': 't1' }, { spectator: '1' }))
     // A replacement connection carries the cursor the client last saw.
     meta.table_sub(
-      makeReq('/sub/table/t1', '', { 'X-User-Id': 'p1', 'X-Nchan-Channel-Id': 't1' }, { last_event_id: '1796549244:0' }),
+      makeReq(
+        '/sub/table/t1',
+        '',
+        { 'X-User-Id': 'p1', 'X-Nchan-Channel-Id': 't1' },
+        { last_event_id: '1796549244:0' },
+      ),
     )
     await meta.table_unsub(makeReq('/unsub/table/t1', '', { 'X-User-Id': 'p1', 'X-Nchan-Channel-Id': 't1' }))
 
@@ -1162,9 +1167,7 @@ describe('nchan net_stats breakdown and reconciliation', () => {
     // Header bytes are counted now, so the publish that ran above leaves a
     // publish.hdr_out slice in accounted egress next to the fan-out.
     expect(history.totals['publish.hdr_out']).toBeGreaterThan(0)
-    expect(history.accounted_bytes).toBe(
-      history.totals['presence.out'] + history.totals['publish.hdr_out'],
-    )
+    expect(history.accounted_bytes).toBe(history.totals['presence.out'] + history.totals['publish.hdr_out'])
     expect(history.unaccounted_bytes).toBe(10000 - history.accounted_bytes)
   })
 
@@ -1201,9 +1204,7 @@ describe('nchan net_stats breakdown and reconciliation', () => {
     expect(history.totals['up.out']).toBe(9000)
     // up.in is added to accounted egress, so it leaves the residual; up.out is
     // inbound and must not be added, or accounted would claim bytes tx never sent.
-    expect(history.accounted_bytes).toBe(
-      history.totals['presence.out'] + history.totals['publish.hdr_out'] + 400,
-    )
+    expect(history.accounted_bytes).toBe(history.totals['presence.out'] + history.totals['publish.hdr_out'] + 400)
     expect(history.unaccounted_bytes).toBe(10000 - history.accounted_bytes)
   })
 })
@@ -1639,8 +1640,7 @@ describe('nchan_meta duplicate leave suppression', () => {
       meta,
       published,
       request: (payload: unknown) => handler(meta.publish, '/publish/presence/lobby', JSON.stringify(payload)),
-      unsubscribe: (userId: string) =>
-        handler(meta.presence_unsub, '/unsub/presence', '', { 'X-User-Id': userId }),
+      unsubscribe: (userId: string) => handler(meta.presence_unsub, '/unsub/presence', '', { 'X-User-Id': userId }),
     }
   }
 
@@ -1705,7 +1705,9 @@ describe('nchan_meta duplicate leave suppression', () => {
     const { meta, unsubscribe, published } = setup()
     await unsubscribe('autoprobe')
     meta.ngx.shared.leave_grace.set('autoprobe', String(Date.now() - 6000))
-    await meta.flushExpiredLeaves({ subrequest: async (_path: string, opts: { body: string }) => published.push(opts.body) })
+    await meta.flushExpiredLeaves({
+      subrequest: async (_path: string, opts: { body: string }) => published.push(opts.body),
+    })
 
     expect(published).toHaveLength(1)
     expect(JSON.parse(published[0])).toMatchObject({ m: 'p', t: 'l', u: 'autoprobe' })

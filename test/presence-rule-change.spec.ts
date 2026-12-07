@@ -18,19 +18,25 @@ describe('live Nchan presence ruleType changes', () => {
     const userId = `iframe-rule-${Date.now()}`
     const clientPage = createTestClient()
     const clientObserver = createTestClient()
-    const pageLobby = await clientPage.joinLobby({
-      messageType: 'presence',
-      type: 'join',
-      userId,
-      userName: 'Alice',
-      ruleType: 'eat',
-    }, { heartbeatInterval: 60000 })
-    const observerLobby = await clientObserver.joinLobby({
-      messageType: 'presence',
-      type: 'join',
-      userId: `${userId}-observer`,
-      userName: 'Bob',
-    }, { heartbeatInterval: 60000 })
+    const pageLobby = await clientPage.joinLobby(
+      {
+        messageType: 'presence',
+        type: 'join',
+        userId,
+        userName: 'Alice',
+        ruleType: 'eat',
+      },
+      { heartbeatInterval: 60000 },
+    )
+    const observerLobby = await clientObserver.joinLobby(
+      {
+        messageType: 'presence',
+        type: 'join',
+        userId: `${userId}-observer`,
+        userName: 'Bob',
+      },
+      { heartbeatInterval: 60000 },
+    )
 
     let observed: PresenceMessage[] = []
     observerLobby.onUsersChange((users) => {
@@ -39,13 +45,16 @@ describe('live Nchan presence ruleType changes', () => {
     await waitUntil(() => observed.some((user) => user.userId === userId && user.ruleType === 'eat'))
 
     const clientIframe = createTestClient()
-    const iframeLobby = await clientIframe.joinLobby({
-      messageType: 'presence',
-      type: 'join',
-      userId,
-      userName: 'Alice',
-      ruleType: 'sagu',
-    }, { heartbeatInterval: 60000 })
+    const iframeLobby = await clientIframe.joinLobby(
+      {
+        messageType: 'presence',
+        type: 'join',
+        userId,
+        userName: 'Alice',
+        ruleType: 'sagu',
+      },
+      { heartbeatInterval: 60000 },
+    )
 
     await waitUntil(() => observed.some((user) => user.userId === userId && user.ruleType === 'sagu'))
     await iframeLobby.updatePresence({ ruleType: 'sagu-eat' })
@@ -55,5 +64,4 @@ describe('live Nchan presence ruleType changes', () => {
     // the real iframe flow rather than a page navigation between game clients.
     expect(pageLobby).toBeDefined()
   }, 15000)
-
 })

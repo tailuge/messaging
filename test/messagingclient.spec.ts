@@ -54,12 +54,19 @@ describe('MessagingClient - Phase 1', () => {
 
       // 4. Both clients should see both users
       await waitUntil(
-        () => ['presence-multi-a', 'presence-multi-b'].every((id) => usersA.some((u) => u.userId === id)) &&
+        () =>
+          ['presence-multi-a', 'presence-multi-b'].every((id) => usersA.some((u) => u.userId === id)) &&
           ['presence-multi-a', 'presence-multi-b'].every((id) => usersB.some((u) => u.userId === id)),
       )
 
-      const userIdsA = usersA.map((u) => u.userId).filter((id) => id.startsWith('presence-multi-')).sort()
-      const userIdsB = usersB.map((u) => u.userId).filter((id) => id.startsWith('presence-multi-')).sort()
+      const userIdsA = usersA
+        .map((u) => u.userId)
+        .filter((id) => id.startsWith('presence-multi-'))
+        .sort()
+      const userIdsB = usersB
+        .map((u) => u.userId)
+        .filter((id) => id.startsWith('presence-multi-'))
+        .sort()
       expect(userIdsA).toEqual(['presence-multi-a', 'presence-multi-b'])
       expect(userIdsB).toEqual(['presence-multi-a', 'presence-multi-b'])
 
@@ -109,12 +116,14 @@ describe('MessagingClient - Phase 1', () => {
       lobbyA.onUsersChange((u) => (usersA = u))
 
       // Wait for all three to see each other
-      await waitUntil(() => ['presence-sorted-a', 'presence-sorted-b', 'presence-sorted-c'].every((id) => usersA.some((u) => u.userId === id)))
+      await waitUntil(() =>
+        ['presence-sorted-a', 'presence-sorted-b', 'presence-sorted-c'].every((id) =>
+          usersA.some((u) => u.userId === id),
+        ),
+      )
 
       // Verify alphabetical sorting by userName
-      const userNames = usersA
-        .filter((u) => u.userId.startsWith('presence-sorted-'))
-        .map((u) => u.userName)
+      const userNames = usersA.filter((u) => u.userId.startsWith('presence-sorted-')).map((u) => u.userName)
       expect(userNames).toEqual(['Alice', 'Bob', 'Charlie'])
     })
 
@@ -209,18 +218,23 @@ describe('MessagingClient - Phase 1', () => {
 
       // Wait for both to see each other
       await waitUntil(
-        () => ['presence-reconnect-a', 'presence-reconnect-b'].every((id) => usersA.some((u) => u.userId === id)) &&
+        () =>
+          ['presence-reconnect-a', 'presence-reconnect-b'].every((id) => usersA.some((u) => u.userId === id)) &&
           ['presence-reconnect-a', 'presence-reconnect-b'].every((id) => usersB.some((u) => u.userId === id)),
       )
 
-      expect(usersA.filter((u) => u.userId.startsWith('presence-reconnect-')).map((u) => u.userId).sort()).toEqual([
-        'presence-reconnect-a',
-        'presence-reconnect-b',
-      ])
-      expect(usersB.filter((u) => u.userId.startsWith('presence-reconnect-')).map((u) => u.userId).sort()).toEqual([
-        'presence-reconnect-a',
-        'presence-reconnect-b',
-      ])
+      expect(
+        usersA
+          .filter((u) => u.userId.startsWith('presence-reconnect-'))
+          .map((u) => u.userId)
+          .sort(),
+      ).toEqual(['presence-reconnect-a', 'presence-reconnect-b'])
+      expect(
+        usersB
+          .filter((u) => u.userId.startsWith('presence-reconnect-'))
+          .map((u) => u.userId)
+          .sort(),
+      ).toEqual(['presence-reconnect-a', 'presence-reconnect-b'])
 
       // 3. A disconnects and reconnects
       await clientA.stop()

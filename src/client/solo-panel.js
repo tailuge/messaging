@@ -39,7 +39,7 @@ const GAMES = [
   {
     label: 'Speedrun',
     img: 'assets/speedrun.png',
-    url: 'speedrun/index.html',
+    url: 'speedrun/',
   },
   {
     label: '3-Cushion analysis',
@@ -84,7 +84,7 @@ const GAMES = [
   {
     label: 'Exam',
     img: 'assets/cert.png',
-    url: 'exam/index.html',
+    url: 'exam/',
     absolute: true,
   },
 ]

@@ -1069,8 +1069,16 @@
         { key: "presence.out.join", label: "p:join", color: "#0055ff" },
         { key: "presence.out.change", label: "p:change", color: "#4d8dff" },
         { key: "presence.out.leave", label: "p:leave", color: "#80b0ff" },
-        { key: "presence.out.auto_leave", label: "p:auto_leave", color: "#b3ccff" },
-        { key: "presence.out.challenge", label: "p:challenge", color: "#ff3e00" },
+        {
+          key: "presence.out.auto_leave",
+          label: "p:auto_leave",
+          color: "#b3ccff",
+        },
+        {
+          key: "presence.out.challenge",
+          label: "p:challenge",
+          color: "#ff3e00",
+        },
         { key: "presence.out.other", label: "p:other", color: "#ff9800" },
         { key: "table.auto_leave", label: "t:auto_leave", color: "#9c27b0" },
         { key: "table.rest", label: "t:other", color: "#ce93d8" },
@@ -1361,14 +1369,42 @@
         body.textContent = ""
         const totals = net.totals || {}
         const rows = [
-          ["p:join", totals["presence.out.join"] || 0, totals["presence.msg.join"] || 0],
-          ["p:change", totals["presence.out.change"] || 0, totals["presence.msg.change"] || 0],
-          ["p:leave", totals["presence.out.leave"] || 0, totals["presence.msg.leave"] || 0],
-          ["p:auto_leave", totals["presence.out.auto_leave"] || 0, totals["presence.msg.auto_leave"] || 0],
-          ["p:challenge", totals["presence.out.challenge"] || 0, totals["presence.msg.challenge"] || 0],
-          ["p:other", totals["presence.out.other"] || 0, totals["presence.msg.other"] || 0],
+          [
+            "p:join",
+            totals["presence.out.join"] || 0,
+            totals["presence.msg.join"] || 0,
+          ],
+          [
+            "p:change",
+            totals["presence.out.change"] || 0,
+            totals["presence.msg.change"] || 0,
+          ],
+          [
+            "p:leave",
+            totals["presence.out.leave"] || 0,
+            totals["presence.msg.leave"] || 0,
+          ],
+          [
+            "p:auto_leave",
+            totals["presence.out.auto_leave"] || 0,
+            totals["presence.msg.auto_leave"] || 0,
+          ],
+          [
+            "p:challenge",
+            totals["presence.out.challenge"] || 0,
+            totals["presence.msg.challenge"] || 0,
+          ],
+          [
+            "p:other",
+            totals["presence.out.other"] || 0,
+            totals["presence.msg.other"] || 0,
+          ],
           ["p:legacy_hb", 0, totals["presence.msg.legacy_hb"] || 0],
-          ["t:auto_leave", totals["table.out.auto_leave"] || 0, totals["table.msg.auto_leave"] || 0],
+          [
+            "t:auto_leave",
+            totals["table.out.auto_leave"] || 0,
+            totals["table.msg.auto_leave"] || 0,
+          ],
           ["t:total", totals["table.out"] || 0, 0],
         ].filter((entry) => entry[1] > 0 || entry[2] > 0)
 
@@ -1383,7 +1419,8 @@
             name.className = "net-route-name"
             name.textContent = label
             row.insertCell().appendChild(name)
-            row.insertCell().textContent = bytes > 0 ? formatBytes(bytes) : "0 B"
+            row.insertCell().textContent =
+              bytes > 0 ? formatBytes(bytes) : "0 B"
             row.insertCell().textContent = msgs > 0 ? String(msgs) : "–"
             row.insertCell().textContent =
               bytes > 0 && msgs > 0 ? formatBytes(bytes / msgs) : "–"
@@ -1408,8 +1445,7 @@
             [
               "response headers (api + pub)",
               formatBytes(
-                (totals["api.hdr_out"] || 0) +
-                  (totals["publish.hdr_out"] || 0)
+                (totals["api.hdr_out"] || 0) + (totals["publish.hdr_out"] || 0)
               ),
             ],
             ["accounted (incl. KV)", formatBytes(net.accounted_bytes || 0)],

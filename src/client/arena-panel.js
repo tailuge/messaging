@@ -127,7 +127,7 @@ export class ArenaPanel extends LitElement {
     return html`
       <div class="panel-bar">
         <div class="arena-title">${this._arenaName || html`<span class="loading">Loading...</span>`}</div>
-        <a class="manage-link" href="arena.html">Manage Arenas ↗</a>
+        <a class="manage-link" href="arena">Manage Arenas ↗</a>
         <button type="button" class="btn-close" @click=${this._close} aria-label="Close Arena">✕ Close</button>
       </div>
       <div class="content">

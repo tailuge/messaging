@@ -293,10 +293,7 @@ describe('NchanClient', () => {
       await client.publishTable(tableId, { type: 'M3', data: {} }, 'userA')
 
       const resumed: { id?: string; body: string }[] = []
-      const socketB = new WebSocket(
-        `${url}?uid=userB&last_event_id=${encodeURIComponent(cursor!)}`,
-        'ws+meta.nchan',
-      )
+      const socketB = new WebSocket(`${url}?uid=userB&last_event_id=${encodeURIComponent(cursor!)}`, 'ws+meta.nchan')
       socketB.on('message', (data) => resumed.push(splitFrame(data.toString())))
       await new Promise<void>((resolve) => socketB.on('open', () => resolve()))
       await waitUntil(() => resumed.some((f) => f.body.includes('"M3"')), 4000)

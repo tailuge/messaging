@@ -459,7 +459,7 @@ class SettingsModal extends I18nElement {
                       Share ${this._copied ? html`<span class="copied-badge">Copied!</span>` : ''}
                     </a>
                   </div>
-                  <div class="row"><a href="./arena.html">Arenas</a></div>
+                  <div class="row"><a href="./arena">Arenas</a></div>
                   <div class="row">
                     <a href="https://github.com/tailuge/billiards/issues" target="_blank" rel="noopener">Support</a>
                   </div>
@@ -487,9 +487,9 @@ class SettingsModal extends I18nElement {
                         <div class="picker-frame">
                           ${
                             this._picker === 'cue'
-                              ? html`<iframe src="./cue.html" title="Cue"></iframe>`
+                              ? html`<iframe src="./cue" title="Cue"></iframe>`
                               : html`<iframe
-                                  src="./wall.html?userName=${encodeURIComponent(userStore.userName)}"
+                                  src="./wall?userName=${encodeURIComponent(userStore.userName)}"
                                   title="Wall"
                                 ></iframe>`
                           }

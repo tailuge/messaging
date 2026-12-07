@@ -9,11 +9,10 @@ import './settings-modal.js'
 
 // The pages that use this top bar (reveal, map) are served one level below the site root
 // (`/reveal/`, `/map/`), so the logo and the lobby link are written for that depth. The
-// canonical `lobby.html` is emitted by the same build in both the Docker image and
-// `../billiards/dist`, so it resolves in either deployment. (reveal.html used the shorter
-// `../lobby` for its centre link; `../lobby.html` is used everywhere here because `/lobby`
-// is a Cloudflare redirect in `../billiards` that does not exist under the local nginx.)
-const LOBBY_HREF = '../lobby.html'
+// lobby link uses the canonical extensionless URL, which Cloudflare Workers and GitHub
+// Pages serve; the local Docker nginx has no extensionless fallback and serves only
+// `lobby.html`.
+const LOBBY_HREF = '../lobby'
 const LOGO_SRC = '../assets/threecushion.png'
 
 const storedTheme = () => {

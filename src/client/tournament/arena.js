@@ -155,7 +155,7 @@ class ArenaApp extends LitElement {
     const params = new URLSearchParams(window.location.search)
     const id = params.get('id') || params.get('tournamentId')
     if (id) {
-      const target = new URL('./lobby.html', window.location.href)
+      const target = new URL('./lobby', window.location.href)
       target.searchParams.set('tournamentId', id)
       window.location.replace(target.href)
       return
@@ -219,7 +219,7 @@ class ArenaApp extends LitElement {
   }
 
   _backToLobby() {
-    window.location.href = './lobby.html'
+    window.location.href = './lobby'
   }
 
   _renderHeader() {
@@ -242,7 +242,7 @@ class ArenaApp extends LitElement {
   _arenaUrl() {
     if (!this._createdArena) return ''
     const origin = window.location.origin
-    const basePath = window.location.pathname.replace(/\/tournament\/[^/]*$/, '/lobby.html')
+    const basePath = window.location.pathname.replace(/\/tournament\/[^/]*$/, '/lobby')
     return `${origin}${basePath}?tournamentId=${encodeURIComponent(this._createdArena.id)}`
   }
 

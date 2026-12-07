@@ -195,7 +195,7 @@ class RemoteInbox extends LitElement {
   _accept() {
     const c = this._challenge
     if (!c) return
-    const url = new URL('../lobby.html', location.href)
+    const url = new URL('../lobby', location.href)
     url.searchParams.set('action', 'join')
     url.searchParams.set('acceptTableId', c.tableId)
     url.searchParams.set('ruletype', c.ruleType)
