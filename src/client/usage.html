@@ -9,6 +9,22 @@
       name="description"
       content="A dashboard for monitoring usage metrics."
     />
+    <!-- Plotly below, and the world map and country centroids the lazy map
+         import fetches later, all come from jsDelivr: open the connection (DNS,
+         TCP, TLS) while the page is still being parsed instead of when the
+         first of those three requests is made. -->
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+    <!-- Plotly is the biggest request on the page by far (~445 KiB gzipped), so
+         it is discovered and downloaded from the head, in parallel with parsing,
+         and the tag itself is deferred so it does not block the first paint. It
+         is the same bytes cdn.plot.ly serves (same SRI hash) but jsDelivr sends
+         a one-year immutable cache lifetime, so repeat visits skip the download. -->
+    <link
+      rel="preload"
+      as="script"
+      crossorigin="anonymous"
+      href="https://cdn.jsdelivr.net/npm/plotly.js-cartesian-dist-min@3.0.0-rc.0/plotly-cartesian.min.js"
+    />
     <style>
       body {
         background-color: #000;
@@ -548,8 +564,11 @@
       >
     </footer>
 
+    <!-- Deferred, not blocking: the module script below is deferred too and runs
+         after this tag in document order, so `Plotly` is defined by then. -->
     <script
-      src="https://cdn.plot.ly/plotly-cartesian-3.0.0-rc.0.min.js"
+      defer
+      src="https://cdn.jsdelivr.net/npm/plotly.js-cartesian-dist-min@3.0.0-rc.0/plotly-cartesian.min.js"
       integrity="sha384-k9BNvphELWyBtQVTUBS5YYM9SAb3H4NoA6hxg6YARuWJqdp+yp8F3mJN405LN+KC"
       crossorigin="anonymous"
     ></script>
@@ -608,7 +627,16 @@
       async function loadUsage() {
         try {
           const data = await getData("/api/usage")
-          GROUPS.forEach((group) => plotGroup(group, data))
+          // Each split panel needs its container's rendered width. Measured in one
+          // pass here, before anything is plotted: read from inside the plotting
+          // loop, every lookup lands after the previous Plotly.newPlot() has just
+          // written to the DOM and forces a layout flush on each panel.
+          const widths = new Map()
+          GROUPS.forEach((group) => {
+            const container = document.getElementById(group.id)
+            if (container) widths.set(group.id, container.clientWidth)
+          })
+          GROUPS.forEach((group) => plotGroup(group, data, widths.get(group.id)))
           plotBlogCharts(data)
         } catch (error) {
           console.error(`Could not load usage charts: ${error.message}`)
@@ -769,10 +797,11 @@
         return { earliest, cutoff, latest }
       }
 
-      function splitLayout(id, { earliest, cutoff, latest }) {
-        const container = document.getElementById(id)
-        const plotWidth = container
-          ? container.clientWidth - CHART_MARGIN.l - CHART_MARGIN.r
+      function splitLayout({ earliest, cutoff, latest }, containerWidth) {
+        // The width is measured once by loadUsage(), before the first plot writes
+        // to the DOM; without a measurement the gap falls back to its fraction.
+        const plotWidth = containerWidth
+          ? containerWidth - CHART_MARGIN.l - CHART_MARGIN.r
           : 0
         // Domains are fractions of the plot area, so the pixel gap is converted
         // from the width rendered at load; a responsive resize scales it with the
@@ -803,7 +832,7 @@
         }
       }
 
-      function plotGroup(groupConfig, usage) {
+      function plotGroup(groupConfig, usage, containerWidth) {
         const series = groupConfig.metrics.map((metric) => {
           const key = `${metric.id}Usage`
           return {
@@ -856,7 +885,7 @@
           traces,
           chartLayout(
             groupConfig.label,
-            split ? splitLayout(groupConfig.id, split) : {}
+            split ? splitLayout(split, containerWidth) : {}
           ),
           PLOT_CONFIG
         )
