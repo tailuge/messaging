@@ -2100,19 +2100,36 @@ function heldOffersFor(userId) {
 // was a join or a heartbeat, and `meta.t` is server-side only (`presenceBodyTs()`
 // feeds the leave sweep and elision diffs against the stored body). Nothing on the
 // presence snapshot path reads any of them, so the served copy drops them. The
-// copy is shallow-cloned rather than mutated: the registry parse is already a
-// throwaway object, but the projection stays at the response boundary so the
-// stored body (elision base, TTL timestamp, required keys) is untouched by
-// construction.
+// empty table/arena clear (`""`) and empty options (`{}`) every publish carries
+// are dropped too: every snapshot reader tests them for truthiness, so an absent
+// key reads identically. Both key spellings are trimmed because the registry
+// stores whatever the publisher sent. The copy is shallow-cloned rather than
+// mutated: the registry parse is already a throwaway object, but the projection
+// stays at the response boundary so the stored body (elision base, TTL timestamp,
+// required keys, the `""` explicit-clear spelling) is untouched by construction.
+const SNAPSHOT_EMPTY_TRIM_KEYS = ["T", "tableId", "A", "arenaId", "o", "options"];
+
 function presenceSnapshotFrame(frame) {
   if (!frame || typeof frame !== "object") return frame;
   const meta = frame.meta;
   const hasMeta = meta && typeof meta === "object";
   const dropType = "t" in frame || "type" in frame;
-  if (!hasMeta && !dropType) return frame;
+  let dropEmpty = false;
+  for (let i = 0; i < SNAPSHOT_EMPTY_TRIM_KEYS.length; i++) {
+    const key = SNAPSHOT_EMPTY_TRIM_KEYS[i];
+    if (key in frame && presenceEmpty(frame[key])) {
+      dropEmpty = true;
+      break;
+    }
+  }
+  if (!hasMeta && !dropType && !dropEmpty) return frame;
   const copy = Object.assign({}, frame);
   delete copy.t;
   delete copy.type;
+  for (let i = 0; i < SNAPSHOT_EMPTY_TRIM_KEYS.length; i++) {
+    const key = SNAPSHOT_EMPTY_TRIM_KEYS[i];
+    if (key in copy && presenceEmpty(copy[key])) delete copy[key];
+  }
   if (hasMeta) {
     const trimmed = Object.assign({}, meta);
     delete trimmed.i;

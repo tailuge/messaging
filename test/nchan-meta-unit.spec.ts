@@ -708,6 +708,83 @@ describe("nchan_meta online users derived from presence_live", () => {
     )
   })
 
+  test("snapshot drops empty table, arena and options but the stored frame keeps them", () => {
+    const now = Date.now()
+    const meta = load({
+      "user-a": {
+        m: "p",
+        t: "h",
+        u: "user-a",
+        n: "Alice",
+        r: "sagu",
+        T: "",
+        A: "",
+        o: {},
+        meta: { t: now, c: "GB" },
+      },
+      "user-b": {
+        m: "p",
+        t: "h",
+        u: "user-b",
+        n: "Bob",
+        r: "sagu",
+        T: "tbl-1",
+        A: "arena-1",
+        o: { tableSize: "5" },
+        meta: { t: now },
+      },
+      "user-c": {
+        messageType: "presence",
+        type: "heartbeat",
+        userId: "user-c",
+        userName: "Cara",
+        tableId: "",
+        arenaId: "",
+        options: {},
+        meta: { t: now },
+      },
+    })
+    const r: any = {
+      uri: "/api/online/presence",
+      method: "GET",
+      args: {},
+      headersIn: {},
+      headersOut: {},
+      return: (status: number, text = "") => {
+        r.status = status
+        r.responseBody = text
+      },
+    }
+
+    meta.online_presence_api(r)
+
+    const body = JSON.parse(r.responseBody)
+    // Sorted by display name: Alice (compact), Bob (compact, real values), Cara
+    // (canonical). Empty values are omitted in either spelling; real ones stay.
+    expect(body.users[0]).toMatchObject({ u: "user-a", n: "Alice" })
+    expect(body.users[0].T).toBeUndefined()
+    expect(body.users[0].A).toBeUndefined()
+    expect(body.users[0].o).toBeUndefined()
+    expect(body.users[1]).toMatchObject({
+      T: "tbl-1",
+      A: "arena-1",
+      o: { tableSize: "5" },
+    })
+    expect(body.users[2].tableId).toBeUndefined()
+    expect(body.users[2].arenaId).toBeUndefined()
+    expect(body.users[2].options).toBeUndefined()
+    // The registry keeps the empties: it is the elision diff base, and `""` is
+    // the explicit-clear spelling the publish path relies on.
+    const storedA = JSON.parse(meta.ngx.shared.presence_live.get("u:user-a"))
+    expect(storedA.T).toBe("")
+    expect(storedA.A).toBe("")
+    expect(storedA.o).toEqual({})
+    const storedC = JSON.parse(meta.ngx.shared.presence_live.get("u:user-c"))
+    expect(storedC.tableId).toBe("")
+    expect(storedC.arenaId).toBe("")
+    expect(storedC.options).toEqual({})
+  })
+
   test("drops frames older than the presence TTL", () => {
     const now = Date.now()
     const meta = load({
