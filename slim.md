@@ -1,13 +1,13 @@
 # Slimming the presence snapshot
 
 Candidate field trims for `GET /api/online/presence` (`online_presence_api` in
-`docker/nchan_meta.js`, `getPresenceFrames()` for the array). Only `meta.i` is
-implemented so far, dropped by `presenceSnapshotFrame()` at the response
-boundary; the other rows below are not.
+`docker/nchan_meta.js`, `getPresenceFrames()` for the array). `t`, `meta.i`,
+`meta.t` and `ttl` are implemented, dropped by `presenceSnapshotFrame()` (and the
+handler's envelope) at the response boundary; the other rows below are not.
 
 ## The shape
 
-One response is `{ ts, ttl, users[], challenges[] }`; each entry in `users` is the user's last
+One response is `{ ts, users[], challenges[] }`; each entry in `users` is the user's last
 published presence frame, stored verbatim in the `presence_live` dict. Two small users:
 
 ```json
@@ -17,8 +17,9 @@ published presence frame, stored verbatim in the `presence_live` dict. Two small
  "meta":{"t":1796629386937,"i":"l","u":"Chr Chr","o":"/","c":"KR","y":"Incheon"}}
 ```
 
-The lobby (`src/lobby.ts` `setUsers` → `src/client/user-slot-manager.js` → `user-list.js`) is the
-main consumer; `docker/html/dashboard.html` is the other.
+The examples are the stored form; the served copy drops `meta.t` and `meta.i`. The lobby
+(`src/lobby.ts` `setUsers` → `src/client/user-slot-manager.js` → `user-list.js`) is the main
+consumer; `docker/html/dashboard.html` is the other.
 
 ## Per field
 
@@ -29,30 +30,27 @@ main consumer; `docker/html/dashboard.html` is the other.
 | `T` / `A` when `""` | **Drop when empty** | Required in the *publish* protocol: `Lobby.presenceFrame()` always carries them, because `presenceEmpty()` treats `null`/`undefined`/`false` as the same nothing and a `null` clear gets swallowed. Every snapshot reader is truthiness-based, so an omitted key reads identically. |
 | `o` when `{}` | **Drop when empty** | Same as above: read only when it has content (`getEmoji`, spectate URL, `activeGames` does not touch it). |
 | `meta.i` | **Drop** (implemented) | Already excluded from fanout by `elidePresence()` ("nothing on the presence path reads it") and absent from `PRESENCE_REQUIRED`. It was in the snapshot only because the registry stores the full enriched body. Counter values carry no information. Dropped by `presenceSnapshotFrame()`. |
-| `meta.t` | Drop, with one exception | See below. |
+| `meta.t` | **Drop** (implemented) | Server-side only: `presenceBodyTs()` feeds the leave sweep's `lastSeen > leavingAt` check and the stored body is the elision diff base. Live fanout frames still carry it (`PRESENCE_REQUIRED`). The dashboard's per-user age was the last client consumer and no longer renders it. |
 | `u`, `n` | Keep | Map key and sort key. |
 | `r` | Keep | Rule icon. |
 | `meta.c` | Keep | Flag emoji, `BOT` filtering. |
 | `meta.y`, `meta.u`, `meta.o`, `meta.v` | Keep | `user-list.js` renders city, UA, version and derives the emoji from origin. `v` rides join frames only. |
-| `ts`, `ttl` (top level) | Keep | `ts` is the join-buffer cutoff (`(msg.meta?.ts ?? 0) <= snapshot.ts`); `ttl` is one scalar per response and the dashboard shows it. |
+| `ts` (top level) | Keep | The join-buffer cutoff (`(msg.meta?.ts ?? 0) <= snapshot.ts`). |
+| `ttl` (top level) | **Drop** (implemented) | Nothing consumed it: `fetchPresenceSnapshot()` never copied it, and the dashboard only printed it. The registry uses `PRESENCE_TTL_MS` directly, so the response does not need to carry it. |
 
 ## `meta.t`
 
 For the roster it is redundant: `getPresenceFrames()` already drops any entry where
 `now - meta.t > PRESENCE_TTL_MS` (130 s), so everything in the array is fresh by construction,
-and top-level `ts` + `ttl` describe the whole array. Client-side expiry buys nothing — the client
+and top-level `ts` describes the whole array. Client-side expiry buys nothing — the client
 never ages users out, it replaces the map on join/reconnect and applies live frames after that.
-A client clock would only add skew.
 
-The exception is `Lobby.shouldIgnoreAutoLeave()`. It compares a live leave's `meta.ts` against
-`existing.meta.ts`, and `existing` can be a record first learned from the snapshot. Strip the
-per-user stamp and `existingTs` is `undefined` for those users, so the 5 s grace guard stops
-covering the case it exists for: a stale auto-leave from the previous socket landing just after
-a fresh join removes a user who just arrived, until their next heartbeat. Substituting
-`snapshot.ts` is not equivalent — it widens the ignore window for the whole roster for 5 s after
-a load.
-
-`presenceAge()` in the dashboard is the only place a per-user age is rendered.
+It is now dropped by `presenceSnapshotFrame()`. Both client consumers are gone: the dashboard
+no longer renders a per-user age, and `Lobby.shouldIgnoreAutoLeave()` — a 250 ms guard against an
+in-flight auto-leave from the previous socket landing just after a fresh join — has been removed.
+The accepted consequence is that such a leave can briefly remove a connected user until their
+next heartbeat or a fresh snapshot. The registry keeps the stamp for the server sweep and the
+elision diff base, and live fanout frames still carry it.
 
 ## Constraint: project at build time, never at write time
 
@@ -64,8 +62,8 @@ frames for every user. Any trim has to be a projection onto a copy at snapshot b
 
 ## Size reality
 
-Dropping `i`, `t`, and empty `T`/`A`/`o` saves roughly 45 bytes of ~340 per user — ~0.5 KB on an
-11-user sample, ~14% raw. `noteApiOut()` counts pre-gzip bytes and nginx gzips JSON at
+Dropping `i`, `t`, `meta.t`, and empty `T`/`A`/`o` saves roughly 65 bytes of ~340 per user —
+~0.7 KB on an 11-user sample, ~19% raw. `noteApiOut()` counts pre-gzip bytes and nginx gzips JSON at
 `gzip_comp_level 6` over near-identical objects, so the wire saving is much smaller than the raw
 figure and `/api/net/history` + `usage.html` would overstate it.
 

@@ -1,13 +1,6 @@
 import { ChallengeMessage } from "./types"
 
 /**
- * Grace window (ms) during which an internal Nchan auto-leave arriving after
- * a user join/heartbeat is treated as stale cleanup for the previous connection
- * rather than proof that the new presence is gone.
- */
-export const AUTO_LEAVE_REJOIN_GRACE_MS = 250
-
-/**
  * Pure logic for deduplicating buffered challenge messages.
  *
  * All methods are static and have no side effects. The Lobby owns the buffer

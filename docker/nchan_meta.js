@@ -573,24 +573,6 @@ function elidePresence(previous, next) {
   return null;
 }
 
-// Presence stamps are rounded down to the second as the registry entry is
-// written. The snapshot is the only presence body nginx gzips — one array of
-// near-identical objects at gzip_comp_level 6 — and uniform trailing digits
-// deflate better than per-request milliseconds, worth a few percent of the
-// response. Only the stored copy is rounded: live frames keep their millisecond
-// stamps, so the client's join-buffer cutoff (snapshot ts vs frame meta ts) is
-// unchanged, and the 130 s TTL and the dashboard's per-user age are both far
-// coarser than one second.
-function storedPresenceBody(body, payload) {
-  const meta = payload && payload.meta;
-  if (!meta || typeof meta.t !== "number") return body;
-  return JSON.stringify(
-    Object.assign({}, payload, {
-      meta: Object.assign({}, meta, { t: Math.floor(meta.t / 1000) * 1000 }),
-    }),
-  );
-}
-
 // Called after the enriched body is built and before it is forwarded. Must never
 // affect the publish: the caller wraps it in try/catch and the request continues
 // unchanged whichever way this goes.
@@ -606,7 +588,7 @@ function updatePresenceRegistry(r, reqText, body, parsedPayload) {
     dict.delete(key);
     clearChallengesFrom(userId);
   } else if (type === "join" || type === "heartbeat" || type === "j" || type === "h") {
-    dict.set(key, storedPresenceBody(body, payload), PRESENCE_TTL_MS);
+    dict.set(key, body, PRESENCE_TTL_MS);
     // Present again: a later departure is a new one, not the repeat of the
     // leave that preceded this join.
     dict.delete(LEAVE_SEEN_PREFIX + userId);
@@ -2113,25 +2095,34 @@ function heldOffersFor(userId) {
   return offers;
 }
 
-// Snapshot projection (slim.md): `meta.i` is the table replay-dedup key, and the
+// Snapshot projection (slim.md): `meta.i` is the table replay-dedup key, the
 // top-level type (`t` compact, `type` canonical) only says whether the last frame
-// was a join or a heartbeat. Nothing on the presence snapshot path reads any of
-// them, so the served copy drops them. The copy is shallow-cloned rather than
-// mutated: the registry parse is already a throwaway object, but the projection
-// stays at the response boundary so the stored body (elision base, TTL timestamp,
-// required keys) is untouched by construction.
+// was a join or a heartbeat, and `meta.t` is server-side only (`presenceBodyTs()`
+// feeds the leave sweep and elision diffs against the stored body). Nothing on the
+// presence snapshot path reads any of them, so the served copy drops them. The
+// copy is shallow-cloned rather than mutated: the registry parse is already a
+// throwaway object, but the projection stays at the response boundary so the
+// stored body (elision base, TTL timestamp, required keys) is untouched by
+// construction.
 function presenceSnapshotFrame(frame) {
   if (!frame || typeof frame !== "object") return frame;
   const meta = frame.meta;
-  const dropId = meta && typeof meta === "object" && "i" in meta;
+  const hasMeta = meta && typeof meta === "object";
   const dropType = "t" in frame || "type" in frame;
-  if (!dropId && !dropType) return frame;
+  if (!hasMeta && !dropType) return frame;
   const copy = Object.assign({}, frame);
   delete copy.t;
   delete copy.type;
-  if (dropId) {
-    copy.meta = Object.assign({}, meta);
-    delete copy.meta.i;
+  if (hasMeta) {
+    const trimmed = Object.assign({}, meta);
+    delete trimmed.i;
+    delete trimmed.t;
+    delete trimmed.ts;
+    if (Object.keys(trimmed).length > 0) {
+      copy.meta = trimmed;
+    } else {
+      delete copy.meta;
+    }
   }
   return copy;
 }
@@ -2143,7 +2134,7 @@ function online_presence_api(r) {
   const uid = r.args.uid;
   const challenges = uid ? heldOffersFor(uid) : [];
   const users = getPresenceFrames().map(presenceSnapshotFrame);
-  const payload = JSON.stringify({ ts: Date.now(), ttl: PRESENCE_TTL_MS, users: users, challenges: challenges });
+  const payload = JSON.stringify({ ts: Date.now(), users: users, challenges: challenges });
   noteApiOut(r, payload);
   r.headersOut["Content-Type"] = "application/json";
   r.headersOut["Cache-Control"] = "no-store";

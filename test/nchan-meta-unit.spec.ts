@@ -655,7 +655,7 @@ describe("nchan_meta online users derived from presence_live", () => {
     expect(meta.getOnlineUsers()).toEqual(["user-a", "user-b"])
   })
 
-  test("snapshot drops transport-only fields but the stored frame keeps them", () => {
+  test("snapshot drops transport-only and server-only fields but the stored frame keeps them", () => {
     const now = Date.now()
     const meta = load({
       "user-a": {
@@ -690,15 +690,19 @@ describe("nchan_meta online users derived from presence_live", () => {
     // Sorted by display name: Alice (compact frame), then Bob (canonical frame).
     const body = JSON.parse(r.responseBody)
     expect(body.users).toHaveLength(2)
-    expect(body.users[0].meta).toEqual({ t: now, c: "GB" })
+    expect(body.users[0].meta).toEqual({ c: "GB" })
     expect(body.users[0].t).toBeUndefined()
-    expect(body.users[1].meta).toEqual({ t: now })
+    expect(body.users[1].meta).toBeUndefined()
     expect(body.users[1].type).toBeUndefined()
     // The registry keeps what the projection drops: the id is the elision base,
-    // and the type must stay for every later fanout frame.
+    // the timestamp feeds the sweep and TTL checks, and the type must stay for
+    // every later fanout frame.
     expect(
       JSON.parse(meta.ngx.shared.presence_live.get("u:user-a")).meta.i
     ).toBe("7")
+    expect(
+      JSON.parse(meta.ngx.shared.presence_live.get("u:user-a")).meta.t
+    ).toBe(now)
     expect(JSON.parse(meta.ngx.shared.presence_live.get("u:user-b")).type).toBe(
       "join"
     )

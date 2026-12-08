@@ -267,9 +267,11 @@ describe("MessagingClient - Phase 1", () => {
       // 3. A disconnects and reconnects
       await clientA.stop()
 
-      // Wait for B to see A leave
+      // Wait for B to see A leave. The server defers the leave for a grace
+      // period and flushes only one expired leave per presence publish, so a
+      // snapshot refresh is the deterministic way to observe it.
       await wait(5100)
-      await lobbyB.updatePresence({})
+      await lobbyB.refreshSnapshot()
       await waitUntil(
         () => !usersB.some((u) => u.userId === "presence-reconnect-a")
       )

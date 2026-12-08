@@ -117,12 +117,12 @@ describe("Dashboard UI Unit Tests", () => {
       n: "Alice",
       T: "table-3",
       r: "nineball",
-      meta: { t: Date.now() - 8000, c: "GB", y: "London" },
+      meta: { c: "GB", y: "London" },
     })
 
-    expect(row.textContent).toContain("Alice (alice) — nineball @ table-3 — ")
-    expect(row.textContent).toMatch(/8s ago/)
-    expect(row.textContent).toContain("— GB London")
+    expect(row.textContent).toBe(
+      "Alice (alice) — nineball @ table-3 — GB London"
+    )
   })
 
   test("presence rows distinguish spectating and arena states", () => {
@@ -151,14 +151,13 @@ describe("Dashboard UI Unit Tests", () => {
         ok: true,
         json: async () => ({
           ts: Date.now(),
-          ttl: 70000,
           users: [
             {
               m: "p",
               t: "h",
               u: "a",
               n: "A",
-              meta: { t: Date.now(), c: "GB" },
+              meta: { c: "GB" },
             },
           ],
         }),

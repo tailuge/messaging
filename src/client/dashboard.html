@@ -605,15 +605,6 @@
         return "available"
       }
 
-      function presenceAge(meta) {
-        const ts = meta && (typeof meta.t === "number" ? meta.t : meta.ts)
-        if (typeof ts !== "number") return "unknown age"
-        const seconds = Math.max(0, Math.round((Date.now() - ts) / 1000))
-        if (seconds < 60) return `${seconds}s ago`
-        if (seconds < 3600) return `${Math.round(seconds / 60)}m ago`
-        return `${Math.round(seconds / 3600)}h ago`
-      }
-
       function presenceRow(user) {
         const name = user.n || user.userName || "(no name)"
         const id = user.u || user.userId || "?"
@@ -623,7 +614,7 @@
         const place = [country, city].filter(Boolean).join(" ")
         const li = document.createElement("li")
         li.textContent =
-          `${name} (${id}) — ${presenceState(user)} — ${presenceAge(meta)}` +
+          `${name} (${id}) — ${presenceState(user)}` +
           (place ? ` — ${place}` : "")
         return li
       }
@@ -644,9 +635,7 @@
             typeof data.ts === "number"
               ? new Date(data.ts).toLocaleTimeString()
               : new Date().toLocaleTimeString()
-          const ttl =
-            typeof data.ttl === "number" ? Math.round(data.ttl / 1000) : 0
-          meta.textContent = `${users.length} online at ${stamp} (ttl ${ttl}s)`
+          meta.textContent = `${users.length} online at ${stamp}`
           list.textContent = ""
           if (users.length === 0) {
             const empty = document.createElement("li")
