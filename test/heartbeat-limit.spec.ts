@@ -1,7 +1,13 @@
-import { PresenceMessage } from '../src/types'
-import { startContainer, stopContainer, createTestClient, waitUntil, cleanupClients } from './utils'
+import { PresenceMessage } from "../src/types"
+import {
+  startContainer,
+  stopContainer,
+  createTestClient,
+  waitUntil,
+  cleanupClients,
+} from "./utils"
 
-describe('Lobby Heartbeat Limit', () => {
+describe("Lobby Heartbeat Limit", () => {
   beforeAll(async () => {
     await startContainer()
   }, 20000)
@@ -14,13 +20,13 @@ describe('Lobby Heartbeat Limit', () => {
     await cleanupClients()
   })
 
-  it('should disconnect after 60 heartbeats', async () => {
+  it("should disconnect after 60 heartbeats", async () => {
     const client = createTestClient()
     const user: PresenceMessage = {
-      messageType: 'presence',
-      type: 'join',
-      userId: 'test-user',
-      userName: 'Tester',
+      messageType: "presence",
+      type: "join",
+      userId: "test-user",
+      userName: "Tester",
     }
 
     // Join with a very fast heartbeat interval
@@ -32,8 +38,8 @@ describe('Lobby Heartbeat Limit', () => {
     lobby.onUsersChange((u) => (users = u))
 
     // Initially we should be in the lobby
-    await waitUntil(() => users.some((u) => u.userId === 'test-user'))
-    expect(users.some((u) => u.userId === 'test-user')).toBe(true)
+    await waitUntil(() => users.some((u) => u.userId === "test-user"))
+    expect(users.some((u) => u.userId === "test-user")).toBe(true)
 
     // Wait for 60 heartbeats (at 10ms each, this should take ~0.6s plus some overhead)
     // We expect the user to be removed from the lobby list when they "leave" automatically

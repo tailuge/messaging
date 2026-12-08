@@ -1,26 +1,26 @@
-import { html } from 'lit'
-import { I18nElement, i18n } from './i18n.js'
-import { LOBBY_APP_STYLES } from './styles.js'
-import './solo-panel.js'
-import './info-panel.js'
-import './online-panel.js'
-import './user-badge.js'
-import './trophy.js'
-import './settings-modal.js'
-import './active-arenas.js'
-import './arena-panel.js'
-import { CLIENTVERSION, formatVersion } from './utils.js'
-import { logUsage } from './logusage.js'
+import { html } from "lit"
+import { I18nElement, i18n } from "./i18n.js"
+import { LOBBY_APP_STYLES } from "./styles.js"
+import "./solo-panel.js"
+import "./info-panel.js"
+import "./online-panel.js"
+import "./user-badge.js"
+import "./trophy.js"
+import "./settings-modal.js"
+import "./active-arenas.js"
+import "./arena-panel.js"
+import { CLIENTVERSION, formatVersion } from "./utils.js"
+import { logUsage } from "./logusage.js"
 
 // One page view per load, recorded from the module's top level the way the map and
 // reveal pages do, so every way into the lobby (a bare visit, a reload, a tournament
 // deep link) counts once for "lobby". This replaces the server-side increment that
 // used to sit in /api/summary, where a cached response skipped the count entirely.
-logUsage('lobby')
+logUsage("lobby")
 
 class LobbyApp extends I18nElement {
   static properties = {
-    _theme: { type: String, reflect: true, attribute: 'theme' },
+    _theme: { type: String, reflect: true, attribute: "theme" },
     _sidebarOpen: { type: Boolean },
     _activeArenaId: { state: true },
     _lobby: { state: true },
@@ -29,29 +29,37 @@ class LobbyApp extends I18nElement {
 
   constructor() {
     super()
-    console.log('URL:', window.location.href)
-    console.log('Search params:', Object.fromEntries(new URLSearchParams(window.location.search)))
-    this._theme = document.documentElement.getAttribute('theme') || 'light'
+    console.log("URL:", window.location.href)
+    console.log(
+      "Search params:",
+      Object.fromEntries(new URLSearchParams(window.location.search))
+    )
+    this._theme = document.documentElement.getAttribute("theme") || "light"
     this._sidebarOpen = false
     const params = new URLSearchParams(window.location.search)
-    this._activeArenaId = params.get('tournamentId') || params.get('arenaId') || params.get('arena') || null
+    this._activeArenaId =
+      params.get("tournamentId") ||
+      params.get("arenaId") ||
+      params.get("arena") ||
+      null
     this._lobby = null
-    this.addEventListener('user-list-toggle', (e) => {
+    this.addEventListener("user-list-toggle", (e) => {
       this._sidebarOpen = e.detail.expanded
     })
-    this.addEventListener('arena-select', (e) => {
+    this.addEventListener("arena-select", (e) => {
       this._activeArenaId = e.detail.arenaId
       const url = new URL(window.location.href)
-      url.searchParams.set('tournamentId', e.detail.arenaId)
-      window.history.replaceState({}, '', url.pathname + url.search)
-      this._scrollToArenaPanel('nearest')
+      url.searchParams.set("tournamentId", e.detail.arenaId)
+      window.history.replaceState({}, "", url.pathname + url.search)
+      this._scrollToArenaPanel("nearest")
     })
-    this.addEventListener('lobby-ready', (e) => {
+    this.addEventListener("lobby-ready", (e) => {
       this._lobby = e.detail
     })
-    window.addEventListener('popstate', () => {
+    window.addEventListener("popstate", () => {
       const p = new URLSearchParams(window.location.search)
-      const id = p.get('tournamentId') || p.get('arenaId') || p.get('arena') || null
+      const id =
+        p.get("tournamentId") || p.get("arenaId") || p.get("arena") || null
       if (id !== this._activeArenaId) {
         this._activeArenaId = id
       }
@@ -61,7 +69,7 @@ class LobbyApp extends I18nElement {
   firstUpdated() {
     super.firstUpdated()
     if (this._activeArenaId) {
-      this._scrollToArenaPanel('start')
+      this._scrollToArenaPanel("start")
     }
   }
 
@@ -69,43 +77,60 @@ class LobbyApp extends I18nElement {
     // Defer to the next frame so the browser has finished laying out the
     // new DOM before we query geometry — avoids a forced reflow.
     requestAnimationFrame(() => {
-      this.shadowRoot.querySelector('.arenas-row')?.scrollIntoView({ behavior: 'smooth', block })
+      this.shadowRoot
+        .querySelector(".arenas-row")
+        ?.scrollIntoView({ behavior: "smooth", block })
     })
   }
 
   _closeArenaPanel = () => {
     this._activeArenaId = null
     const url = new URL(window.location.href)
-    if (url.searchParams.has('tournamentId') || url.searchParams.has('arenaId') || url.searchParams.has('arena')) {
-      url.searchParams.delete('tournamentId')
-      url.searchParams.delete('arenaId')
-      url.searchParams.delete('arena')
+    if (
+      url.searchParams.has("tournamentId") ||
+      url.searchParams.has("arenaId") ||
+      url.searchParams.has("arena")
+    ) {
+      url.searchParams.delete("tournamentId")
+      url.searchParams.delete("arenaId")
+      url.searchParams.delete("arena")
       // Drop the accept-in-game handoff params too (an active regular-challenge
       // redirect never coexists with an arena param — online-panel consumes and
       // strips those immediately), so a later reload cannot be misread as a
       // fresh non-arena challenge.
-      url.searchParams.delete('opponent.userId')
-      url.searchParams.delete('opponent.userName')
-      url.searchParams.delete('ruletype')
-      url.searchParams.delete('nextTurnId')
-      window.history.replaceState({}, '', url.pathname + (url.search ? url.search : ''))
+      url.searchParams.delete("opponent.userId")
+      url.searchParams.delete("opponent.userName")
+      url.searchParams.delete("ruletype")
+      url.searchParams.delete("nextTurnId")
+      window.history.replaceState(
+        {},
+        "",
+        url.pathname + (url.search ? url.search : "")
+      )
     }
   }
 
   get _ctrl() {
-    return this.shadowRoot.querySelector('online-panel')
+    return this.shadowRoot.querySelector("online-panel")
   }
 
   render() {
     return html`
       <div class="container">
         <header class="topbar">
-          <a href="https://billiards.tailuge.workers.dev/lobby" class="topbrand" aria-label="Billiards lobby"
+          <a
+            href="https://billiards.tailuge.workers.dev/lobby"
+            class="topbrand"
+            aria-label="Billiards lobby"
             ><img src="assets/threecushion.png" class="logo" alt=""
           /></a>
           <h1>
             <a href="https://billiards.tailuge.workers.dev/lobby">Billiards</a
-            ><a href="https://github.com/tailuge/billiards" target="_blank" rel="noopener" class="version"
+            ><a
+              href="https://github.com/tailuge/billiards"
+              target="_blank"
+              rel="noopener"
+              class="version"
               >${formatVersion(CLIENTVERSION)}</a
             >
           </h1>
@@ -117,10 +142,10 @@ class LobbyApp extends I18nElement {
             }}
           ></settings-modal>
         </header>
-        <main class="${this._sidebarOpen ? 'has-sidebar' : ''}">
+        <main class="${this._sidebarOpen ? "has-sidebar" : ""}">
           <div class="solo">
             <div class="panel">
-              <div class="panel-title">${i18n.t('Solo Practice')}</div>
+              <div class="panel-title">${i18n.t("Solo Practice")}</div>
               <solo-panel></solo-panel>
             </div>
           </div>
@@ -146,4 +171,4 @@ class LobbyApp extends I18nElement {
   }
 }
 
-customElements.define('lobby-app', LobbyApp)
+customElements.define("lobby-app", LobbyApp)

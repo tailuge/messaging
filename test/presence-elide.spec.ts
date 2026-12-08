@@ -1,7 +1,7 @@
-import { Lobby } from '../src/lobby'
-import { PresenceMessage } from '../src/types'
+import { Lobby } from "../src/lobby"
+import { PresenceMessage } from "../src/types"
 
-describe('Lobby - elided presence frames (tune.md)', () => {
+describe("Lobby - elided presence frames (tune.md)", () => {
   const mockNchan: any = {
     subscribePresence: jest.fn().mockReturnValue({
       ready: Promise.resolve(),
@@ -11,55 +11,61 @@ describe('Lobby - elided presence frames (tune.md)', () => {
   }
 
   const currentUser: PresenceMessage = {
-    messageType: 'presence',
-    type: 'join',
-    userId: 'me',
-    userName: 'Me',
+    messageType: "presence",
+    type: "join",
+    userId: "me",
+    userName: "Me",
   }
 
   // A diffed frame only guarantees the required fields plus meta.ts; everything
   // else is absent when unchanged and null when cleared.
   const elided = (fields: Record<string, unknown> = {}) =>
     JSON.stringify({
-      messageType: 'presence',
-      type: 'heartbeat',
-      userId: 'peer',
-      userName: 'Peer',
+      messageType: "presence",
+      type: "heartbeat",
+      userId: "peer",
+      userName: "Peer",
       meta: { ts: 2000 },
       ...fields,
     })
 
   const full = JSON.stringify({
-    messageType: 'presence',
-    type: 'join',
-    userId: 'peer',
-    userName: 'Peer',
-    ruleType: 'eightball',
-    tableId: 'table-1',
+    messageType: "presence",
+    type: "join",
+    userId: "peer",
+    userName: "Peer",
+    ruleType: "eightball",
+    tableId: "table-1",
     isSpectator: true,
-    meta: { ts: 1000, ua: 'browser', country: 'GB', origin: 'https://example.test' },
+    meta: {
+      ts: 1000,
+      ua: "browser",
+      country: "GB",
+      origin: "https://example.test",
+    },
   })
 
-  const receive = (lobby: Lobby, raw: string) => (lobby as any).handleIncomingMessage(raw)
+  const receive = (lobby: Lobby, raw: string) =>
+    (lobby as any).handleIncomingMessage(raw)
 
-  it('keeps fields the diffed frame omits', () => {
+  it("keeps fields the diffed frame omits", () => {
     const lobby = new Lobby(mockNchan, currentUser)
     receive(lobby, full)
     receive(lobby, elided())
 
     const peer = lobby.getUsers()[0]
     expect(peer).toMatchObject({
-      userId: 'peer',
-      userName: 'Peer',
-      ruleType: 'eightball',
-      tableId: 'table-1',
+      userId: "peer",
+      userName: "Peer",
+      ruleType: "eightball",
+      tableId: "table-1",
       isSpectator: true,
     })
     // meta advances but the unchanged keys survive
-    expect(peer.meta).toMatchObject({ ts: 2000, ua: 'browser', country: 'GB' })
+    expect(peer.meta).toMatchObject({ ts: 2000, ua: "browser", country: "GB" })
   })
 
-  it('deletes a field the publisher cleared with null', () => {
+  it("deletes a field the publisher cleared with null", () => {
     const lobby = new Lobby(mockNchan, currentUser)
     const listener = jest.fn()
     receive(lobby, full)
@@ -71,11 +77,11 @@ describe('Lobby - elided presence frames (tune.md)', () => {
     const peer = lobby.getUsers()[0]
     expect(peer.tableId).toBeUndefined()
     expect(peer.isSpectator).toBeUndefined()
-    expect('tableId' in peer).toBe(false)
+    expect("tableId" in peer).toBe(false)
     expect(listener).toHaveBeenCalledTimes(2)
   })
 
-  it('does not notify when the diffed frame changes nothing meaningful', () => {
+  it("does not notify when the diffed frame changes nothing meaningful", () => {
     const lobby = new Lobby(mockNchan, currentUser)
     const listener = jest.fn()
     receive(lobby, full)
@@ -84,19 +90,23 @@ describe('Lobby - elided presence frames (tune.md)', () => {
     receive(lobby, elided())
     expect(listener).toHaveBeenCalledTimes(1)
 
-    receive(lobby, elided({ userName: 'Renamed' }))
+    receive(lobby, elided({ userName: "Renamed" }))
     expect(listener).toHaveBeenCalledTimes(2)
-    expect(lobby.getUsers()[0].userName).toBe('Renamed')
+    expect(lobby.getUsers()[0].userName).toBe("Renamed")
   })
 
-  it('uses a diffed frame as-is when the user was not seen before', () => {
+  it("uses a diffed frame as-is when the user was not seen before", () => {
     const lobby = new Lobby(mockNchan, currentUser)
-    receive(lobby, elided({ tableId: 'table-1' }))
+    receive(lobby, elided({ tableId: "table-1" }))
 
-    expect(lobby.getUsers()[0]).toMatchObject({ userId: 'peer', userName: 'Peer', tableId: 'table-1' })
+    expect(lobby.getUsers()[0]).toMatchObject({
+      userId: "peer",
+      userName: "Peer",
+      tableId: "table-1",
+    })
   })
 
-  it('notifies when only isSpectator changes', () => {
+  it("notifies when only isSpectator changes", () => {
     const lobby = new Lobby(mockNchan, currentUser)
     receive(lobby, full)
     const listener = jest.fn()

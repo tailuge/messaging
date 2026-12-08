@@ -1,9 +1,9 @@
-import { html, css } from 'lit'
-import { userStore } from './user-store.js'
-import { I18nElement, i18n } from './i18n.js'
-import { SHARED_STYLES, CHALLENGE_MODAL_STYLES } from './styles.js'
-import { PING_URL } from './utils.js'
-import './stats-panel.js'
+import { html, css } from "lit"
+import { userStore } from "./user-store.js"
+import { I18nElement, i18n } from "./i18n.js"
+import { SHARED_STYLES, CHALLENGE_MODAL_STYLES } from "./styles.js"
+import { PING_URL } from "./utils.js"
+import "./stats-panel.js"
 
 class SettingsModal extends I18nElement {
   static properties = {
@@ -13,7 +13,13 @@ class SettingsModal extends I18nElement {
     _picker: { state: true },
     _ping: { state: true },
   }
-  static LOD_LABELS = ['pixelated', 'polygons', 'high poly', 'shaders', 'antialiased']
+  static LOD_LABELS = [
+    "pixelated",
+    "polygons",
+    "high poly",
+    "shaders",
+    "antialiased",
+  ]
   static styles = [
     SHARED_STYLES,
     CHALLENGE_MODAL_STYLES,
@@ -132,7 +138,7 @@ class SettingsModal extends I18nElement {
       }
       .slider:before {
         position: absolute;
-        content: '';
+        content: "";
         height: 10px;
         width: 10px;
         left: 3px;
@@ -149,7 +155,7 @@ class SettingsModal extends I18nElement {
       }
 
       /* Styled Quality Range Slider */
-      input[type='range'] {
+      input[type="range"] {
         -webkit-appearance: none;
         appearance: none;
         width: 100%;
@@ -159,7 +165,7 @@ class SettingsModal extends I18nElement {
         outline: none;
         margin: 0.15rem 0;
       }
-      input[type='range']::-webkit-slider-thumb {
+      input[type="range"]::-webkit-slider-thumb {
         -webkit-appearance: none;
         appearance: none;
         width: 14px;
@@ -169,10 +175,10 @@ class SettingsModal extends I18nElement {
         cursor: pointer;
         transition: transform 0.1s;
       }
-      input[type='range']::-webkit-slider-thumb:hover {
+      input[type="range"]::-webkit-slider-thumb:hover {
         transform: scale(1.2);
       }
-      input[type='range']::-moz-range-thumb {
+      input[type="range"]::-moz-range-thumb {
         width: 14px;
         height: 14px;
         border: none;
@@ -181,7 +187,7 @@ class SettingsModal extends I18nElement {
         cursor: pointer;
         transition: transform 0.1s;
       }
-      input[type='range']::-moz-range-thumb:hover {
+      input[type="range"]::-moz-range-thumb:hover {
         transform: scale(1.2);
       }
 
@@ -221,8 +227,10 @@ class SettingsModal extends I18nElement {
     this._open = false
     this._copied = false
     this._picker = null
-    this._theme = document.documentElement.getAttribute('theme') || 'light'
-    this._notifEnabled = typeof Notification !== 'undefined' && Notification.permission === 'granted'
+    this._theme = document.documentElement.getAttribute("theme") || "light"
+    this._notifEnabled =
+      typeof Notification !== "undefined" &&
+      Notification.permission === "granted"
     this._ping = null
     this._pingTimer = null
     this._pingSamples = 0
@@ -232,23 +240,23 @@ class SettingsModal extends I18nElement {
 
   connectedCallback() {
     super.connectedCallback()
-    window.addEventListener('keydown', this._onKeydown)
-    window.addEventListener('message', this._onMessage)
+    window.addEventListener("keydown", this._onKeydown)
+    window.addEventListener("message", this._onMessage)
   }
 
   disconnectedCallback() {
     this._stopPing()
     super.disconnectedCallback()
-    window.removeEventListener('keydown', this._onKeydown)
-    window.removeEventListener('message', this._onMessage)
+    window.removeEventListener("keydown", this._onKeydown)
+    window.removeEventListener("message", this._onMessage)
   }
 
   _onMessage(e) {
-    if (e.data?.type === 'done') this._picker = null
+    if (e.data?.type === "done") this._picker = null
   }
 
   _onKeydown(e) {
-    if (e.key === 'Escape') {
+    if (e.key === "Escape") {
       if (this._picker) {
         this._picker = null
       } else if (this._open) {
@@ -291,13 +299,16 @@ class SettingsModal extends I18nElement {
     const timer = setTimeout(() => controller.abort(), 2000)
     const started = performance.now()
     try {
-      const response = await fetch(PING_URL, { cache: 'no-store', signal: controller.signal })
+      const response = await fetch(PING_URL, {
+        cache: "no-store",
+        signal: controller.signal,
+      })
       if (!response.ok) throw new Error(`Ping failed: ${response.status}`)
       this._ping = `${((performance.now() - started) / 1000).toFixed(2)} sec`
     } catch {
       // A failed sample shows a dash and the next tick tries again; a
       // latency readout must never surface an error of its own.
-      this._ping = '—'
+      this._ping = "—"
     } finally {
       clearTimeout(timer)
     }
@@ -313,15 +324,24 @@ class SettingsModal extends I18nElement {
   }
 
   _setTheme(e) {
-    const theme = e.target.checked ? 'dark' : 'light'
+    const theme = e.target.checked ? "dark" : "light"
     this._theme = theme
-    document.documentElement.setAttribute('theme', theme)
-    localStorage.setItem('theme', theme)
-    this.dispatchEvent(new CustomEvent('theme-changed', { detail: theme, bubbles: true, composed: true }))
+    document.documentElement.setAttribute("theme", theme)
+    localStorage.setItem("theme", theme)
+    this.dispatchEvent(
+      new CustomEvent("theme-changed", {
+        detail: theme,
+        bubbles: true,
+        composed: true,
+      })
+    )
   }
 
   _share() {
-    if (navigator.share && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) {
+    if (
+      navigator.share &&
+      /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+    ) {
       navigator.share({ title: document.title, url: location.href })
     } else {
       navigator.clipboard.writeText(location.href).then(() => {
@@ -334,9 +354,9 @@ class SettingsModal extends I18nElement {
   }
 
   async _toggleNotifications(e) {
-    if (e.target.checked && typeof Notification !== 'undefined') {
+    if (e.target.checked && typeof Notification !== "undefined") {
       const result = await Notification.requestPermission()
-      this._notifEnabled = result === 'granted'
+      this._notifEnabled = result === "granted"
     } else {
       this._notifEnabled = false
     }
@@ -347,8 +367,8 @@ class SettingsModal extends I18nElement {
     return html`
       <button
         class="burger"
-        aria-label=${i18n.t('Customise settings')}
-        title=${i18n.t('Customise settings')}
+        aria-label=${i18n.t("Customise settings")}
+        title=${i18n.t("Customise settings")}
         aria-expanded="${this._open}"
         @click=${this._toggle}
       >
@@ -356,18 +376,26 @@ class SettingsModal extends I18nElement {
       </button>
       ${
         this._open
-          ? html` <div class="backdrop" @click=${(e) => e.target === e.currentTarget && this._close()}>
-                <div class="modal" role="dialog" aria-modal="true" aria-label=${i18n.t('Settings')}>
-                  <h3>${i18n.t('Settings')}</h3>
+          ? html` <div
+                class="backdrop"
+                @click=${(e) => e.target === e.currentTarget && this._close()}
+              >
+                <div
+                  class="modal"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label=${i18n.t("Settings")}
+                >
+                  <h3>${i18n.t("Settings")}</h3>
 
-                  <div class="section-title">${i18n.t('Preferences')}</div>
+                  <div class="section-title">${i18n.t("Preferences")}</div>
                   <div class="row">
                     <label for="pref-dark-mode">Dark mode</label>
                     <label class="switch">
                       <input
                         id="pref-dark-mode"
                         type="checkbox"
-                        .checked=${this._theme === 'dark'}
+                        .checked=${this._theme === "dark"}
                         @change=${this._setTheme}
                       />
                       <span class="slider"></span>
@@ -411,14 +439,19 @@ class SettingsModal extends I18nElement {
                   </div>
                   <div class="row">
                     <span>Ping</span>
-                    <span class="ping">${this._ping ?? '—'}</span>
+                    <span class="ping">${this._ping ?? "—"}</span>
                   </div>
 
-                  <div class="section-title">${i18n.t('Graphics')}</div>
-                  <div class="row" style="flex-direction: column; align-items: flex-start; gap: 2px;">
+                  <div class="section-title">${i18n.t("Graphics")}</div>
+                  <div
+                    class="row"
+                    style="flex-direction: column; align-items: flex-start; gap: 2px;"
+                  >
                     <label for="quality-range" style="font-size: 0.75rem;"
                       >Quality:
-                      <span class="lod-label">${SettingsModal.LOD_LABELS[userStore.lod] || userStore.lod}</span></label
+                      <span class="lod-label"
+                        >${SettingsModal.LOD_LABELS[userStore.lod] || userStore.lod}</span
+                      ></label
                     >
                     <input
                       id="quality-range"
@@ -431,20 +464,36 @@ class SettingsModal extends I18nElement {
                     />
                   </div>
 
-                  <div class="section-title">${i18n.t('Customise')}</div>
+                  <div class="section-title">${i18n.t("Customise")}</div>
                   <div class="row">
-                    <button class="customise-btn" @click=${() => (this._picker = 'cue')}>Cue</button>
-                    <button class="customise-btn" @click=${() => (this._picker = 'wall')}>Wall</button>
+                    <button
+                      class="customise-btn"
+                      @click=${() => (this._picker = "cue")}
+                    >
+                      Cue
+                    </button>
+                    <button
+                      class="customise-btn"
+                      @click=${() => (this._picker = "wall")}
+                    >
+                      Wall
+                    </button>
                   </div>
 
-                  <div class="section-title">${i18n.t('Links')}</div>
+                  <div class="section-title">${i18n.t("Links")}</div>
                   <div class="row">
-                    <a href="https://github.com/tailuge/wbilliards/releases/latest" target="_blank" rel="noopener"
+                    <a
+                      href="https://github.com/tailuge/wbilliards/releases/latest"
+                      target="_blank"
+                      rel="noopener"
                       >Download for Android</a
                     >
                   </div>
                   <div class="row">
-                    <a href="https://github.com/tailuge/tbilliards/releases/latest" target="_blank" rel="noopener"
+                    <a
+                      href="https://github.com/tailuge/tbilliards/releases/latest"
+                      target="_blank"
+                      rel="noopener"
                       >Download for Mac / Windows / Linux</a
                     >
                   </div>
@@ -456,25 +505,49 @@ class SettingsModal extends I18nElement {
                         this._share()
                       }}
                     >
-                      Share ${this._copied ? html`<span class="copied-badge">Copied!</span>` : ''}
+                      Share
+                      ${this._copied ? html`<span class="copied-badge">Copied!</span>` : ""}
                     </a>
                   </div>
                   <div class="row"><a href="./arena">Arenas</a></div>
                   <div class="row">
-                    <a href="https://github.com/tailuge/billiards/issues" target="_blank" rel="noopener">Support</a>
+                    <a
+                      href="https://github.com/tailuge/billiards/issues"
+                      target="_blank"
+                      rel="noopener"
+                      >Support</a
+                    >
                   </div>
                   <div class="row">
-                    <a href="https://github.com/tailuge/billiards" target="_blank" rel="noopener">Contribute</a>
+                    <a
+                      href="https://github.com/tailuge/billiards"
+                      target="_blank"
+                      rel="noopener"
+                      >Contribute</a
+                    >
                   </div>
                   <div class="row">
-                    <a href="https://billiards-network.onrender.com/usage.html" target="_blank" rel="noopener">Usage</a>
+                    <a
+                      href="https://billiards-network.onrender.com/usage.html"
+                      target="_blank"
+                      rel="noopener"
+                      >Usage</a
+                    >
                   </div>
 
                   <div>
-                    <strong style="font-size:0.82rem">${i18n.t('Recent visitors')}</strong><stats-panel></stats-panel>
+                    <strong style="font-size:0.82rem"
+                      >${i18n.t("Recent visitors")}</strong
+                    ><stats-panel></stats-panel>
                   </div>
 
-                  <button class="cancel" @click=${this._close} style="margin-top: 0.4rem;">Close</button>
+                  <button
+                    class="cancel"
+                    @click=${this._close}
+                    style="margin-top: 0.4rem;"
+                  >
+                    Close
+                  </button>
                 </div>
               </div>
               ${
@@ -486,7 +559,7 @@ class SettingsModal extends I18nElement {
                       >
                         <div class="picker-frame">
                           ${
-                            this._picker === 'cue'
+                            this._picker === "cue"
                               ? html`<iframe src="./cue" title="Cue"></iframe>`
                               : html`<iframe
                                   src="./wall?userName=${encodeURIComponent(userStore.userName)}"
@@ -496,12 +569,12 @@ class SettingsModal extends I18nElement {
                         </div>
                       </div>
                     `
-                  : ''
+                  : ""
               }`
-          : ''
+          : ""
       }
     `
   }
 }
 
-customElements.define('settings-modal', SettingsModal)
+customElements.define("settings-modal", SettingsModal)

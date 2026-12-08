@@ -50,8 +50,8 @@ export class UserSlotManager {
 
     // Phase 1 — Process departures (users who left)
     for (const slot of this.#slots) {
-      if (slot.status === 'online' && !incomingIds.has(slot.userId)) {
-        slot.status = 'offline'
+      if (slot.status === "online" && !incomingIds.has(slot.userId)) {
+        slot.status = "offline"
         slot.offlineSince = this.#clock()
         // slot.user retained as snapshot for grey-out display
       }
@@ -61,7 +61,9 @@ export class UserSlotManager {
     // Keep an existing user's slot stable, but always replace its snapshot so
     // live presence fields such as tableId and ruleType do not become stale.
     for (const user of users) {
-      const existingOnline = this.#slots.find((slot) => slot.status === 'online' && slot.userId === user.userId)
+      const existingOnline = this.#slots.find(
+        (slot) => slot.status === "online" && slot.userId === user.userId
+      )
       if (existingOnline) {
         existingOnline.user = user
       } else {
@@ -98,7 +100,7 @@ export class UserSlotManager {
     // Step 1 — Reservation check: same userId reclaims their slot
     const existing = this.#slots.find((s) => s.userId === user.userId)
     if (existing) {
-      existing.status = 'online'
+      existing.status = "online"
       existing.offlineSince = null
       existing.user = user
       return
@@ -109,7 +111,7 @@ export class UserSlotManager {
     let oldestElapsed = 0
 
     for (const slot of this.#slots) {
-      if (slot.status === 'offline') {
+      if (slot.status === "offline") {
         const elapsed = now - slot.offlineSince
         if (elapsed > this.#gracePeriodMs && elapsed > oldestElapsed) {
           oldestExpired = slot
@@ -120,7 +122,7 @@ export class UserSlotManager {
 
     if (oldestExpired) {
       oldestExpired.userId = user.userId
-      oldestExpired.status = 'online'
+      oldestExpired.status = "online"
       oldestExpired.offlineSince = null
       oldestExpired.user = user
       return
@@ -129,7 +131,7 @@ export class UserSlotManager {
     // Step 3 — No slot available: push a new one
     this.#slots.push({
       userId: user.userId,
-      status: 'online',
+      status: "online",
       offlineSince: null,
       user: user,
     })

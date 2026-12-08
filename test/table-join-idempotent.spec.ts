@@ -1,5 +1,5 @@
-import { Table } from '../src/table'
-import { MessagingClient } from '../src/messagingclient'
+import { Table } from "../src/table"
+import { MessagingClient } from "../src/messagingclient"
 
 /**
  * Unit tests for Work Item A (idempotent join + single creation path).
@@ -30,26 +30,26 @@ function createMockNchan(overrides: { subscribeTable?: jest.Mock } = {}): any {
 }
 
 function createClient(nchan: any): MessagingClient {
-  return new MessagingClient({ baseUrl: 'http://nchan.test', nchan })
+  return new MessagingClient({ baseUrl: "http://nchan.test", nchan })
 }
 
-describe('Table.join idempotency', () => {
-  it('concurrent join() calls share one subscription and one joined handshake', async () => {
+describe("Table.join idempotency", () => {
+  it("concurrent join() calls share one subscription and one joined handshake", async () => {
     const nchan = createMockNchan()
-    const table = new Table(nchan, 'table-a', 'user-a')
+    const table = new Table(nchan, "table-a", "user-a")
 
     await Promise.all([table.join(), table.join(), table.join()])
 
     expect(nchan.subscribeTable).toHaveBeenCalledTimes(1)
     expect(nchan.publishTable).toHaveBeenCalledTimes(1)
     const message = nchan.publishTable.mock.calls[0][1]
-    expect(message.type).toBe('joined')
-    expect(message.data.id).toBe('user-a')
+    expect(message.type).toBe("joined")
+    expect(message.data.id).toBe("user-a")
   })
 
-  it('repeated join() after readiness is a no-op', async () => {
+  it("repeated join() after readiness is a no-op", async () => {
     const nchan = createMockNchan()
-    const table = new Table(nchan, 'table-a', 'user-a')
+    const table = new Table(nchan, "table-a", "user-a")
 
     await table.join()
     await table.join()
@@ -59,14 +59,14 @@ describe('Table.join idempotency', () => {
     expect(nchan.publishTable).toHaveBeenCalledTimes(1)
   })
 
-  it('concurrent join() while the subscription is connecting shares one in-flight promise', () => {
+  it("concurrent join() while the subscription is connecting shares one in-flight promise", () => {
     const nchan = createMockNchan({
       subscribeTable: jest.fn().mockReturnValue({
         stop: jest.fn(),
         ready: new Promise(() => {}), // never resolves
       }),
     })
-    const table = new Table(nchan, 'table-a', 'user-a')
+    const table = new Table(nchan, "table-a", "user-a")
 
     const p1 = table.join()
     const p2 = table.join()
@@ -75,9 +75,9 @@ describe('Table.join idempotency', () => {
     expect(nchan.subscribeTable).toHaveBeenCalledTimes(1)
   })
 
-  it('join() rejects after leave() (closed)', async () => {
+  it("join() rejects after leave() (closed)", async () => {
     const nchan = createMockNchan()
-    const table = new Table(nchan, 'table-a', 'user-a')
+    const table = new Table(nchan, "table-a", "user-a")
 
     await table.join()
     await table.leave()
@@ -86,7 +86,7 @@ describe('Table.join idempotency', () => {
     expect(nchan.subscribeTable).toHaveBeenCalledTimes(1)
   })
 
-  it('leave() during a connecting join defers the close so the server-side leave fires', async () => {
+  it("leave() during a connecting join defers the close so the server-side leave fires", async () => {
     // Simulates the early-resolve joinTable race: the consumer calls leave()
     // while the subscription's socket is still connecting. Closing a
     // connecting socket would abort the server-side subscription before it
@@ -102,7 +102,7 @@ describe('Table.join idempotency', () => {
         }),
       }),
     })
-    const table = new Table(nchan, 'table-a', 'user-a')
+    const table = new Table(nchan, "table-a", "user-a")
 
     const joinPromise = table.join()
     // leave() (teardown) while the socket is still connecting
@@ -120,14 +120,27 @@ describe('Table.join idempotency', () => {
     expect(stop).toHaveBeenCalledTimes(1)
   })
 
-  it('a failed joined handshake is retried by the control path until accepted', async () => {
-    const publishTable = jest.fn().mockRejectedValueOnce(new Error('server down')).mockResolvedValue(undefined)
+  it("a failed joined handshake is retried by the control path until accepted", async () => {
+    const publishTable = jest
+      .fn()
+      .mockRejectedValueOnce(new Error("server down"))
+      .mockResolvedValue(undefined)
     const nchan = createMockNchan()
     nchan.publishTable = publishTable
-    const table = new Table(nchan, 'table-a', 'user-a', undefined, false, undefined, undefined, undefined, {
-      initialRetryDelayMs: 10,
-      maxRetryDelayMs: 50,
-    })
+    const table = new Table(
+      nchan,
+      "table-a",
+      "user-a",
+      undefined,
+      false,
+      undefined,
+      undefined,
+      undefined,
+      {
+        initialRetryDelayMs: 10,
+        maxRetryDelayMs: 50,
+      }
+    )
 
     // The control path retries the handshake (it does not reject on a
     // transient failure), so join() completes once the server accepts.
@@ -136,9 +149,9 @@ describe('Table.join idempotency', () => {
     expect((table as any).isJoined).toBe(true)
   })
 
-  it('spectators do not publish a joined handshake', async () => {
+  it("spectators do not publish a joined handshake", async () => {
     const nchan = createMockNchan()
-    const table = new Table(nchan, 'table-a', 'user-s', undefined, true)
+    const table = new Table(nchan, "table-a", "user-s", undefined, true)
 
     await table.join()
 
@@ -148,8 +161,8 @@ describe('Table.join idempotency', () => {
   })
 })
 
-describe('MessagingClient.joinTable session management', () => {
-  it('resolves as soon as the session exists, before the subscription handshake completes', async () => {
+describe("MessagingClient.joinTable session management", () => {
+  it("resolves as soon as the session exists, before the subscription handshake completes", async () => {
     const nchan = createMockNchan({
       subscribeTable: jest.fn().mockReturnValue({
         stop: jest.fn(),
@@ -158,10 +171,10 @@ describe('MessagingClient.joinTable session management', () => {
     })
     const client = createClient(nchan)
 
-    const table = await client.joinTable('table-a', 'user-a')
+    const table = await client.joinTable("table-a", "user-a")
 
     expect(table).toBeDefined()
-    expect(table.tableId).toBe('table-a')
+    expect(table.tableId).toBe("table-a")
     // The background handshake was kicked off (subscription initiated) even
     // though joinTable itself did not wait for readiness.
     expect(nchan.subscribeTable).toHaveBeenCalledTimes(1)
@@ -169,11 +182,14 @@ describe('MessagingClient.joinTable session management', () => {
     await client.stop()
   })
 
-  it('concurrent joinTable() calls share one in-flight promise and one table instance', async () => {
+  it("concurrent joinTable() calls share one in-flight promise and one table instance", async () => {
     const nchan = createMockNchan()
     const client = createClient(nchan)
 
-    const [t1, t2] = await Promise.all([client.joinTable('table-a', 'user-a'), client.joinTable('table-a', 'user-a')])
+    const [t1, t2] = await Promise.all([
+      client.joinTable("table-a", "user-a"),
+      client.joinTable("table-a", "user-a"),
+    ])
 
     expect(t1).toBe(t2)
     expect(nchan.subscribeTable).toHaveBeenCalledTimes(1)
@@ -181,12 +197,12 @@ describe('MessagingClient.joinTable session management', () => {
     await client.stop()
   })
 
-  it('returns the existing table instance for a later same-identity call', async () => {
+  it("returns the existing table instance for a later same-identity call", async () => {
     const nchan = createMockNchan()
     const client = createClient(nchan)
 
-    const t1 = await client.joinTable('table-a', 'user-a')
-    const t2 = await client.joinTable('table-a', 'user-a')
+    const t1 = await client.joinTable("table-a", "user-a")
+    const t2 = await client.joinTable("table-a", "user-a")
 
     expect(t1).toBe(t2)
     expect(nchan.subscribeTable).toHaveBeenCalledTimes(1)
@@ -194,45 +210,49 @@ describe('MessagingClient.joinTable session management', () => {
     await client.stop()
   })
 
-  it('later joinTable calls do not add listeners to an existing table', async () => {
+  it("later joinTable calls do not add listeners to an existing table", async () => {
     const nchan = createMockNchan()
     const client = createClient(nchan)
 
     const onMessage = jest.fn()
-    const t1 = await client.joinTable('table-a', 'user-a', { onMessage })
-    await client.joinTable('table-a', 'user-a', { onMessage: jest.fn() })
+    const t1 = await client.joinTable("table-a", "user-a", { onMessage })
+    await client.joinTable("table-a", "user-a", { onMessage: jest.fn() })
 
     expect((t1 as any).messageListeners).toHaveLength(1)
     await client.stop()
   })
 
-  it('same-tableId with a different user rejects', async () => {
+  it("same-tableId with a different user rejects", async () => {
     const nchan = createMockNchan()
     const client = createClient(nchan)
 
-    await client.joinTable('table-a', 'user-a')
-    await expect(client.joinTable('table-a', 'user-b')).rejects.toThrow(/already/)
+    await client.joinTable("table-a", "user-a")
+    await expect(client.joinTable("table-a", "user-b")).rejects.toThrow(
+      /already/
+    )
 
     await client.stop()
   })
 
-  it('same-tableId with a different role (spectator vs player) rejects', async () => {
+  it("same-tableId with a different role (spectator vs player) rejects", async () => {
     const nchan = createMockNchan()
     const client = createClient(nchan)
 
-    await client.joinTable('table-a', 'user-a')
-    await expect(client.spectateTable('table-a', 'user-a')).rejects.toThrow(/already/)
+    await client.joinTable("table-a", "user-a")
+    await expect(client.spectateTable("table-a", "user-a")).rejects.toThrow(
+      /already/
+    )
 
     await client.stop()
   })
 
-  it('joins after leave() create a fresh session', async () => {
+  it("joins after leave() create a fresh session", async () => {
     const nchan = createMockNchan()
     const client = createClient(nchan)
 
-    const t1 = await client.joinTable('table-a', 'user-a')
+    const t1 = await client.joinTable("table-a", "user-a")
     await t1.leave()
-    const t2 = await client.joinTable('table-a', 'user-a')
+    const t2 = await client.joinTable("table-a", "user-a")
 
     expect(t1).not.toBe(t2)
     expect(t1.closed).toBe(true)

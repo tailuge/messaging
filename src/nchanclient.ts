@@ -1,15 +1,20 @@
-import type { PresenceMessage, ChallengeMessage, TableMessage, ChatMessage } from './types'
-import { encodeWire, decodeWire } from './wire'
+import type {
+  PresenceMessage,
+  ChallengeMessage,
+  TableMessage,
+  ChatMessage,
+} from "./types"
+import { encodeWire, decodeWire } from "./wire"
 
 const PATHS = {
-  PRESENCE_PUBLISH: '/publish/presence/lobby',
-  PRESENCE_SUBSCRIBE: '/subscribe/presence/lobby',
+  PRESENCE_PUBLISH: "/publish/presence/lobby",
+  PRESENCE_SUBSCRIBE: "/subscribe/presence/lobby",
   TABLE_PUBLISH: (tableId: string) => `/publish/table/${tableId}`,
   TABLE_SUBSCRIBE: (tableId: string) => `/subscribe/table/${tableId}`,
 } as const
 
 /** Nchan subprotocol that prefixes each frame with its message id and content type. */
-const WS_META_SUBPROTOCOL = 'ws+meta.nchan'
+const WS_META_SUBPROTOCOL = "ws+meta.nchan"
 
 export type Subscription = {
   stop: () => void
@@ -26,11 +31,11 @@ export class NchanClient {
 
   constructor(server: string) {
     // Ensure server string doesn't end with a slash
-    this.server = server.replace(/\/$/, '')
+    this.server = server.replace(/\/$/, "")
 
     // If no protocol is provided, determine it based on the environment
-    if (!this.server.includes('://')) {
-      if (typeof window !== 'undefined') {
+    if (!this.server.includes("://")) {
+      if (typeof window !== "undefined") {
         // Use current page protocol if available
         const protocol = window.location.protocol // "http:" or "https:"
         this.server = `${protocol}//${this.server}`
@@ -50,14 +55,18 @@ export class NchanClient {
 
   private getWsUrl(path: string): string {
     // Replace http with ws, and https with wss
-    return this.server.replace(/^http/, 'ws') + path
+    return this.server.replace(/^http/, "ws") + path
   }
 
   private getHttpUrl(path: string): string {
     return this.server + path
   }
 
-  private async publish(path: string, message: any, options: { keepalive?: boolean } = {}): Promise<void> {
+  private async publish(
+    path: string,
+    message: any,
+    options: { keepalive?: boolean } = {}
+  ): Promise<void> {
     const url = this.getHttpUrl(path)
 
     // Inject version into meta if set
@@ -66,15 +75,18 @@ export class NchanClient {
     }
 
     // Lobby publishes use the compact wire form; table publishes stay canonical.
-    const body = path === PATHS.PRESENCE_PUBLISH ? encodeWire(message) : JSON.stringify(message)
+    const body =
+      path === PATHS.PRESENCE_PUBLISH
+        ? encodeWire(message)
+        : JSON.stringify(message)
 
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), 20000)
     let response: Response
     try {
       response = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body,
         keepalive: options.keepalive,
         signal: controller.signal,
@@ -106,71 +118,75 @@ export class NchanClient {
 
   async publishPresence(
     // The narrow form is the minimal leave frame (leave.md): no presence record.
-    message: Omit<PresenceMessage, 'messageType'> | { type: 'leave'; userId: string },
-    options?: { keepalive?: boolean },
+    message:
+      Omit<PresenceMessage, "messageType"> | { type: "leave"; userId: string },
+    options?: { keepalive?: boolean }
   ): Promise<void> {
     return this.publish(
       PATHS.PRESENCE_PUBLISH,
       {
         ...message,
-        messageType: 'presence',
+        messageType: "presence",
       },
-      options,
+      options
     )
   }
 
   /** Refreshes presence through the registry API without publishing routine heartbeats. */
-  async publishPresenceHeartbeat(message: Omit<PresenceMessage, 'messageType'>): Promise<void> {
-    const body = encodeWire({ ...message, messageType: 'presence' })
+  async publishPresenceHeartbeat(
+    message: Omit<PresenceMessage, "messageType">
+  ): Promise<void> {
+    const body = encodeWire({ ...message, messageType: "presence" })
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), 20000)
     let response: Response
     try {
-      response = await fetch(this.getHttpUrl('/api/presence/heartbeat'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      response = await fetch(this.getHttpUrl("/api/presence/heartbeat"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body,
         signal: controller.signal,
       })
     } finally {
       clearTimeout(timeout)
     }
-    if (!response.ok) throw new Error(`Presence heartbeat failed: ${response.status}`)
+    if (!response.ok)
+      throw new Error(`Presence heartbeat failed: ${response.status}`)
   }
 
   async publishChallenge(
-    message: Omit<ChallengeMessage, 'messageType'>,
-    options?: { keepalive?: boolean },
+    message: Omit<ChallengeMessage, "messageType">,
+    options?: { keepalive?: boolean }
   ): Promise<void> {
     return this.publish(
       PATHS.PRESENCE_PUBLISH,
       {
         ...message,
-        messageType: 'challenge',
+        messageType: "challenge",
       },
-      options,
+      options
     )
   }
 
   async publishChat(
-    message: Omit<ChatMessage, 'messageType' | 'meta'>,
-    options?: { keepalive?: boolean },
+    message: Omit<ChatMessage, "messageType" | "meta">,
+    options?: { keepalive?: boolean }
   ): Promise<void> {
     return this.publish(
       PATHS.PRESENCE_PUBLISH,
       {
         ...message,
-        messageType: 'chat',
+        messageType: "chat",
       },
-      options,
+      options
     )
   }
 
   async publishTable<T>(
     tableId: string,
-    message: Omit<TableMessage<T>, 'senderId'>,
+    message: Omit<TableMessage<T>, "senderId">,
     senderId: string,
-    options?: { keepalive?: boolean },
+    options?: { keepalive?: boolean }
   ): Promise<void> {
     return this.publish(
       PATHS.TABLE_PUBLISH(tableId),
@@ -178,7 +194,7 @@ export class NchanClient {
         ...message,
         senderId,
       },
-      options,
+      options
     )
   }
 
@@ -190,14 +206,18 @@ export class NchanClient {
    * Throws on non-2xx or after a short timeout; the caller decides the fallback.
    */
   async fetchPresenceSnapshot(
-    userId?: string,
-  ): Promise<{ ts: number; users: PresenceMessage[]; challenges: ChallengeMessage[] }> {
+    userId?: string
+  ): Promise<{
+    ts: number
+    users: PresenceMessage[]
+    challenges: ChallengeMessage[]
+  }> {
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), 3000)
     try {
-      const query = userId ? `?uid=${encodeURIComponent(userId)}` : ''
+      const query = userId ? `?uid=${encodeURIComponent(userId)}` : ""
       const res = await fetch(this.getHttpUrl(`/api/online/presence${query}`), {
-        cache: 'no-store',
+        cache: "no-store",
         signal: controller.signal,
       })
       if (!res.ok) throw new Error(`Snapshot failed: ${res.status}`)
@@ -215,9 +235,12 @@ export class NchanClient {
 
   // Subscribing
 
-  subscribePresence(userId: string, onMessage: (data: string) => void): Subscription {
+  subscribePresence(
+    userId: string,
+    onMessage: (data: string) => void
+  ): Subscription {
     let params = `uid=${encodeURIComponent(userId)}`
-    const referrer = typeof document !== 'undefined' ? document.referrer : ''
+    const referrer = typeof document !== "undefined" ? document.referrer : ""
     if (referrer) {
       // Send the referring page only: the server strips the query/fragment
       // before recording it, and game URLs carry long option tails that would
@@ -232,11 +255,11 @@ export class NchanClient {
     tableId: string,
     userId: string,
     onMessage: (data: string) => void,
-    options?: { isSpectator?: boolean },
+    options?: { isSpectator?: boolean }
   ): Subscription {
     let path = `${PATHS.TABLE_SUBSCRIBE(tableId)}?uid=${encodeURIComponent(userId)}`
     if (options?.isSpectator) {
-      path += '&spectator=1'
+      path += "&spectator=1"
     }
     // Table frames are the only ones eligible for cursor-based resume (their
     // channel has a replay buffer), so only table subscriptions ask Nchan for
@@ -246,7 +269,11 @@ export class NchanClient {
     return this.subscribe(path, onMessage, { wsMeta: true })
   }
 
-  private subscribe(path: string, onMessage: (data: string) => void, options?: { wsMeta?: boolean }): Subscription {
+  private subscribe(
+    path: string,
+    onMessage: (data: string) => void,
+    options?: { wsMeta?: boolean }
+  ): Subscription {
     const url = this.getWsUrl(path)
     const ts = () => new Date().toISOString().slice(11, 23) // HH:MM:SS.mmm
     let ws: WebSocket | null = null
@@ -298,7 +325,10 @@ export class NchanClient {
       // Resume from the last id Nchan sent, so a dropped connection replays only
       // the gap. The id is opaque (whatever followed `id: `) and is only sent on
       // a replacement connection: the first one must still get full history.
-      const resumeAt = options?.wsMeta && !firstConnection && lastEventId ? lastEventId : undefined
+      const resumeAt =
+        options?.wsMeta && !firstConnection && lastEventId
+          ? lastEventId
+          : undefined
       if (resumeAt) {
         console.log(`reconnecting at ${resumeAt}`)
       }
@@ -314,7 +344,7 @@ export class NchanClient {
       }
       connectionTimeoutTimer = setTimeout(() => {
         console.warn(
-          `[NchanClient ${ts()}] Connection to ${url} timed out after ${CONNECTION_TIMEOUT_MS}ms, forcing reconnect`,
+          `[NchanClient ${ts()}] Connection to ${url} timed out after ${CONNECTION_TIMEOUT_MS}ms, forcing reconnect`
         )
         ws?.close()
       }, CONNECTION_TIMEOUT_MS)
@@ -327,9 +357,9 @@ export class NchanClient {
         // server actually negotiated the subprotocol; a stripped body is
         // identical to the plain-ws frame.
         if (options?.wsMeta && socket.protocol === WS_META_SUBPROTOCOL) {
-          const headerEnd = raw.indexOf('\n\n')
+          const headerEnd = raw.indexOf("\n\n")
           if (headerEnd !== -1) {
-            const id = readHeader(raw.slice(0, headerEnd), 'id')
+            const id = readHeader(raw.slice(0, headerEnd), "id")
             if (id) lastEventId = id
             raw = raw.slice(headerEnd + 2)
           }
@@ -365,10 +395,15 @@ export class NchanClient {
         }
         if (!stopped) {
           if (reconnectAttempts >= 10) {
-            console.error(`[NchanClient ${ts()}] Max reconnect attempts reached for ${url}, giving up`)
+            console.error(
+              `[NchanClient ${ts()}] Max reconnect attempts reached for ${url}, giving up`
+            )
             return
           }
-          const delay = Math.min(Math.pow(2, reconnectAttempts) * initialReconnectDelay, maxReconnectDelay)
+          const delay = Math.min(
+            Math.pow(2, reconnectAttempts) * initialReconnectDelay,
+            maxReconnectDelay
+          )
           reconnectAttempts++
           //console.log(`[NchanClient ${ts()}] Reconnecting in ${delay}ms (attempt ${reconnectAttempts})`);
           reconnectTimer = setTimeout(connect, delay)
@@ -391,8 +426,8 @@ export class NchanClient {
 
 /** Reads one `name: value` line out of a ws+meta.nchan header block. */
 function readHeader(block: string, name: string): string | undefined {
-  for (const line of block.split('\n')) {
-    const colon = line.indexOf(':')
+  for (const line of block.split("\n")) {
+    const colon = line.indexOf(":")
     if (colon === -1) continue
     if (line.slice(0, colon).trim() !== name) continue
     const value = line.slice(colon + 1).trim()
@@ -403,6 +438,6 @@ function readHeader(block: string, name: string): string | undefined {
 
 /** Adds the opaque Nchan resume cursor to a WebSocket subscribe URL. */
 function withResumeCursor(url: string, lastEventId: string): string {
-  const separator = url.includes('?') ? '&' : '?'
+  const separator = url.includes("?") ? "&" : "?"
   return `${url}${separator}last_event_id=${encodeURIComponent(lastEventId)}`
 }

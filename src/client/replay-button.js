@@ -1,4 +1,4 @@
-import { LitElement, html, css } from 'lit'
+import { LitElement, html, css } from "lit"
 
 class ReplayButton extends LitElement {
   static properties = {
@@ -59,15 +59,25 @@ class ReplayButton extends LitElement {
   `
 
   render() {
-    const style = this.color ? `background-color: ${this.color}` : ''
-    const prefixSpan = this.prefix ? html`<span class="prefix" title=${this.prefixTitle}>${this.prefix}</span>` : ''
+    const style = this.color ? `background-color: ${this.color}` : ""
+    const prefixSpan = this.prefix
+      ? html`<span class="prefix" title=${this.prefixTitle}
+          >${this.prefix}</span
+        >`
+      : ""
     return html`
-      <a class="pill" href=${this.url} rel="nofollow" aria-label=${this.ariaLabel} style=${style}>
-        ${prefixSpan} ${this.label ? html`<span>${this.label}</span>` : ''}
+      <a
+        class="pill"
+        href=${this.url}
+        rel="nofollow"
+        aria-label=${this.ariaLabel}
+        style=${style}
+      >
+        ${prefixSpan} ${this.label ? html`<span>${this.label}</span>` : ""}
         <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg>
       </a>
     `
   }
 }
 
-customElements.define('replay-button', ReplayButton)
+customElements.define("replay-button", ReplayButton)

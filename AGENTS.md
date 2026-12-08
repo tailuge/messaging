@@ -3,17 +3,21 @@
 ## Commands
 
 ```bash
-npm run test           # Run Jest unit & integration tests
-npm run test:debug     # Run Playwright browser tests
-npm run lint           # Type check + lint
-npm run format         # Prettier format
-npm run build:example  # Bundle the example client
-npm run example        # Start local http-server for example
-npm run docker:start   # Build the image and start the Nchan container on port 80
-npm run docker:stop    # Stop the Nchan Docker container
-npm run docker:logs    # Tail the container logs
-npm run docker:build   # Alias for build:all (client bump + build + start Docker)
-npm run build:all      # Bundle client + build & start Docker (serves the lobby on port 80)
+npm run test            # Run Jest unit & integration tests
+npm run coverage        # Run the Jest suite with coverage
+npm run test:debug      # Run Playwright browser tests (builds and starts Docker first)
+npm run lint            # Type check (tsc) + oxlint
+npm run lint:html       # Validate the client HTML with html-validate
+npm run prettify        # Prettier format (src/, test/, client HTML, root js/ts/json)
+npm run prettify:check  # Verify formatting without writing
+npm run clientbump      # Bump CLIENTVERSION in src/client/utils.js
+npm run build           # Build the library (tsc + esbuild) and the Lit client
+npm run build:lit       # Bundle only the Lit client into docker/html
+npm run docker:start    # Build the image and start the Nchan container on port 80
+npm run docker:stop     # Stop the Nchan Docker container
+npm run docker:logs     # Tail the container logs
+npm run docker:build    # Alias for build:all (client bump + build + start Docker)
+npm run build:all       # Bundle client + build & start Docker (serves the lobby on port 80)
 npm run screenshot:iphone # Screenshot the locally served lobby
 ```
 
@@ -39,7 +43,7 @@ The project is a stateful messaging library designed to handle presence and real
 
 ### Local Development
 - **Transport**: Requires a running Nchan instance. Use `npm run docker:start` to build and start one locally (container `nchan-test-client`, lobby on `http://localhost/lobby.html`, logs via `npm run docker:logs`).
-- **Example**: The example client in `example/` demonstrates presence and challenge flows. Run it with `npm run example`.
+- **Client demo**: the Lit lobby served from `docker/html/` demonstrates presence, challenge and arena flows — `npm run build:all`, then open `http://localhost/lobby.html`.
 
 ### Screenshots
 

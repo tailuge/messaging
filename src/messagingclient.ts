@@ -1,7 +1,7 @@
-import { NchanClient } from './nchanclient'
-import { Lobby, LobbyOptions } from './lobby'
-import { Table } from './table'
-import { PresenceMessage, TableMessage } from './types'
+import { NchanClient } from "./nchanclient"
+import { Lobby, LobbyOptions } from "./lobby"
+import { Table } from "./table"
+import { PresenceMessage, TableMessage } from "./types"
 
 /**
  * The main messaging client library entry point.
@@ -15,9 +15,17 @@ export class MessagingClient {
   /** In-flight joinTable() operations keyed by session identity (tableId|userId|role). */
   private joiningTables: Map<
     string,
-    { tableId: string; userId: string; isSpectator: boolean; promise: Promise<Table<any>> }
+    {
+      tableId: string
+      userId: string
+      isSpectator: boolean
+      promise: Promise<Table<any>>
+    }
   > = new Map()
-  private lobbyConfigs: Map<string, { user: PresenceMessage; options?: LobbyOptions }> = new Map()
+  private lobbyConfigs: Map<
+    string,
+    { user: PresenceMessage; options?: LobbyOptions }
+  > = new Map()
   private isStopping = false
   private isStarted = false
   private listenersAttached = false
@@ -49,10 +57,10 @@ export class MessagingClient {
    * In browser environments, attaches lifecycle event listeners.
    */
   start(): void {
-    if (typeof window !== 'undefined' && !this.listenersAttached) {
-      window.addEventListener('pagehide', this.handlePageHide)
-      window.addEventListener('pageshow', this.handlePageShow)
-      document.addEventListener('visibilitychange', this.handleVisibilityChange)
+    if (typeof window !== "undefined" && !this.listenersAttached) {
+      window.addEventListener("pagehide", this.handlePageHide)
+      window.addEventListener("pageshow", this.handlePageShow)
+      document.addEventListener("visibilitychange", this.handleVisibilityChange)
       this.listenersAttached = true
     }
     if (this.isStarted) return
@@ -93,7 +101,10 @@ export class MessagingClient {
    * Note: Nchan guarantees ordered message delivery, so the Lobby class does not need
    * to implement message ordering or deduplication based on meta.ts timestamps.
    */
-  async joinLobby(user: PresenceMessage, options?: LobbyOptions): Promise<Lobby> {
+  async joinLobby(
+    user: PresenceMessage,
+    options?: LobbyOptions
+  ): Promise<Lobby> {
     this.start()
 
     // Prevent duplicate concurrent joins for the same user
@@ -110,7 +121,9 @@ export class MessagingClient {
         const lobbyOptions: LobbyOptions = {
           ...options,
           onReconnect: () => {
-            this.resumeSession(true).catch((e) => console.error('Session resume failed after lobby reconnect:', e))
+            this.resumeSession(true).catch((e) =>
+              console.error("Session resume failed after lobby reconnect:", e)
+            )
             options?.onReconnect?.()
           },
           onLeave: () => {
@@ -153,7 +166,9 @@ export class MessagingClient {
    * Gracefully leaves a lobby.
    */
   async leaveLobby(userId: string): Promise<void> {
-    const index = this.activeLobbies.findIndex((l) => l.currentUser.userId === userId)
+    const index = this.activeLobbies.findIndex(
+      (l) => l.currentUser.userId === userId
+    )
     if (index !== -1) {
       const lobby = this.activeLobbies[index]
       await lobby.leave()
@@ -179,7 +194,7 @@ export class MessagingClient {
       isSpectator?: boolean
       onMessage?: (event: TableMessage<T>) => void
       onBothJoined?: () => void
-    },
+    }
   ): Promise<Table<T>> {
     const isSpectator = options?.isSpectator ?? false
     const key = this.tableKey(tableId, userId, isSpectator)
@@ -198,7 +213,9 @@ export class MessagingClient {
       return Promise.resolve(existing as Table<T>)
     }
 
-    const lobby = isSpectator ? undefined : this.activeLobbies.find((l) => l.currentUser.userId === userId)
+    const lobby = isSpectator
+      ? undefined
+      : this.activeLobbies.find((l) => l.currentUser.userId === userId)
 
     const table = new Table<T>(
       this.nchan,
@@ -208,7 +225,7 @@ export class MessagingClient {
       isSpectator,
       options?.onMessage,
       options?.onBothJoined,
-      () => this.removeActiveTable(table),
+      () => this.removeActiveTable(table)
     )
     this.activeTables.push(table)
 
@@ -224,7 +241,7 @@ export class MessagingClient {
         try {
           await lobby.updatePresence({ tableId })
         } catch (e) {
-          console.error('Failed to update presence after table join:', e)
+          console.error("Failed to update presence after table join:", e)
         }
       })
     }
@@ -234,34 +251,53 @@ export class MessagingClient {
     const joinPromise = Promise.resolve(table).finally(() => {
       this.joiningTables.delete(key)
     })
-    this.joiningTables.set(key, { tableId, userId, isSpectator, promise: joinPromise })
+    this.joiningTables.set(key, {
+      tableId,
+      userId,
+      isSpectator,
+      promise: joinPromise,
+    })
     return joinPromise
   }
 
   /** Logical session identity for the in-flight join map. */
-  private tableKey(tableId: string, userId: string, isSpectator: boolean): string {
-    return `${tableId}|${userId}|${isSpectator ? 's' : 'p'}`
+  private tableKey(
+    tableId: string,
+    userId: string,
+    isSpectator: boolean
+  ): string {
+    return `${tableId}|${userId}|${isSpectator ? "s" : "p"}`
   }
 
   /**
    * Rejects same-tableId joins with a different user or role before a second
    * session can be created within this client instance.
    */
-  private assertNoTableConflict(tableId: string, userId: string, isSpectator: boolean): void {
+  private assertNoTableConflict(
+    tableId: string,
+    userId: string,
+    isSpectator: boolean
+  ): void {
     for (const entry of this.joiningTables.values()) {
-      if (entry.tableId === tableId && (entry.userId !== userId || entry.isSpectator !== isSpectator)) {
+      if (
+        entry.tableId === tableId &&
+        (entry.userId !== userId || entry.isSpectator !== isSpectator)
+      ) {
         throw new Error(
           `Table ${tableId} is already being joined as ` +
-            `${entry.isSpectator ? 'spectator' : 'player'} ${entry.userId}; ` +
-            `cannot also join as ${isSpectator ? 'spectator' : 'player'} ${userId}`,
+            `${entry.isSpectator ? "spectator" : "player"} ${entry.userId}; ` +
+            `cannot also join as ${isSpectator ? "spectator" : "player"} ${userId}`
         )
       }
     }
     for (const t of this.activeTables) {
-      if (t.tableId === tableId && (t.userId !== userId || t.isSpectator !== isSpectator)) {
+      if (
+        t.tableId === tableId &&
+        (t.userId !== userId || t.isSpectator !== isSpectator)
+      ) {
         throw new Error(
-          `Table ${tableId} is already joined as ${t.isSpectator ? 'spectator' : 'player'} ${t.userId}; ` +
-            `cannot also join as ${isSpectator ? 'spectator' : 'player'} ${userId}`,
+          `Table ${tableId} is already joined as ${t.isSpectator ? "spectator" : "player"} ${t.userId}; ` +
+            `cannot also join as ${isSpectator ? "spectator" : "player"} ${userId}`
         )
       }
     }
@@ -283,7 +319,7 @@ export class MessagingClient {
     options?: {
       onMessage?: (event: TableMessage<T>) => void
       onBothJoined?: () => void
-    },
+    }
   ): Promise<Table<T>> {
     return this.joinTable(tableId, userId, { ...options, isSpectator: true })
   }
@@ -294,7 +330,9 @@ export class MessagingClient {
     this.stop({ isTeardown: true })
   }
 
-  private handlePageShow = async (event: PageTransitionEvent): Promise<void> => {
+  private handlePageShow = async (
+    event: PageTransitionEvent
+  ): Promise<void> => {
     // If returning via bfcache, restore connections
     if (event.persisted) {
       await this.resumeSession()
@@ -302,9 +340,9 @@ export class MessagingClient {
   }
 
   private handleVisibilityChange = async (): Promise<void> => {
-    if (document.visibilityState === 'hidden') {
+    if (document.visibilityState === "hidden") {
       this.activeLobbies.forEach((l) => l.pauseHeartbeat())
-    } else if (document.visibilityState === 'visible') {
+    } else if (document.visibilityState === "visible") {
       await this.resumeSession()
     }
   }
@@ -329,7 +367,9 @@ export class MessagingClient {
         if (!this.isStarted && this.lobbyConfigs.size > 0) {
           this.isStarted = true
           const configs = Array.from(this.lobbyConfigs.values())
-          await Promise.all(configs.map((c) => this.joinLobby(c.user, c.options)))
+          await Promise.all(
+            configs.map((c) => this.joinLobby(c.user, c.options))
+          )
           return
         }
 
@@ -341,14 +381,17 @@ export class MessagingClient {
             // user-visible changed, where a join broadcasts the whole frame to
             // every presence subscriber. See minbandwidth.md §3.
             try {
-              await l.syncPresence({ type: 'heartbeat' })
+              await l.syncPresence({ type: "heartbeat" })
               // A visibility resume left the subscription open and already holds
               // the frames, so refetching the snapshot learns nothing.
               if (reconnected) await l.refreshSnapshot()
             } catch (e) {
-              console.error('Failed to refresh presence during session resume:', e)
+              console.error(
+                "Failed to refresh presence during session resume:",
+                e
+              )
             }
-          }),
+          })
         )
       } finally {
         this.resumePromise = null

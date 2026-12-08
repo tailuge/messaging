@@ -1,6 +1,12 @@
-import { startContainer, stopContainer, createTestClient, waitUntil, cleanupClients } from './utils'
+import {
+  startContainer,
+  stopContainer,
+  createTestClient,
+  waitUntil,
+  cleanupClients,
+} from "./utils"
 
-describe('Table Both Joined', () => {
+describe("Table Both Joined", () => {
   beforeAll(async () => {
     await startContainer()
   }, 20000)
@@ -15,13 +21,13 @@ describe('Table Both Joined', () => {
 
   const createClient = createTestClient
 
-  it('should trigger onBothJoined and resolve bothJoined on both player clients symmetrically', async () => {
+  it("should trigger onBothJoined and resolve bothJoined on both player clients symmetrically", async () => {
     const clientA = createClient()
     const clientB = createClient()
     const tableId = `table-both-joined-${Date.now()}`
 
     let isBothJoinedA_CallbackCalled = false
-    const tableA = await clientA.joinTable(tableId, 'user-a', {
+    const tableA = await clientA.joinTable(tableId, "user-a", {
       onBothJoined: () => {
         isBothJoinedA_CallbackCalled = true
       },
@@ -34,7 +40,7 @@ describe('Table Both Joined', () => {
 
     // Bob (the second player) joins the table
     let isBothJoinedB_CallbackCalled = false
-    const tableB = await clientB.joinTable(tableId, 'user-b', {
+    const tableB = await clientB.joinTable(tableId, "user-b", {
       onBothJoined: () => {
         isBothJoinedB_CallbackCalled = true
       },
@@ -61,7 +67,7 @@ describe('Table Both Joined', () => {
     expect(isBothJoinedB_PromiseResolved).toBe(true)
   })
 
-  it('should support spectators observing bothJoined and avoid leaking joined messages to onMessage', async () => {
+  it("should support spectators observing bothJoined and avoid leaking joined messages to onMessage", async () => {
     const clientA = createClient()
     const clientB = createClient()
     const clientSpectator = createClient()
@@ -69,9 +75,9 @@ describe('Table Both Joined', () => {
 
     // Join Player A
     let normalMessagesReceivedCount = 0
-    const tableA = await clientA.joinTable(tableId, 'user-a', {
+    const tableA = await clientA.joinTable(tableId, "user-a", {
       onMessage: (m) => {
-        if (m.type === 'joined') {
+        if (m.type === "joined") {
           normalMessagesReceivedCount++
         }
       },
@@ -80,24 +86,24 @@ describe('Table Both Joined', () => {
     // Spectator joins
     let isSpectator_BothJoined_Called = false
     let normalMessageReceived = false
-    await clientSpectator.spectateTable(tableId, 'user-spectator', {
+    await clientSpectator.spectateTable(tableId, "user-spectator", {
       onBothJoined: () => {
         isSpectator_BothJoined_Called = true
       },
       onMessage: (m) => {
-        if (m.type === 'joined') {
+        if (m.type === "joined") {
           normalMessagesReceivedCount++
         }
-        if (m.type === 'game:start') {
+        if (m.type === "game:start") {
           normalMessageReceived = true
         }
       },
     })
 
     // Bob joins as Player B
-    await clientB.joinTable(tableId, 'user-b', {
+    await clientB.joinTable(tableId, "user-b", {
       onMessage: (m) => {
-        if (m.type === 'joined') {
+        if (m.type === "joined") {
           normalMessagesReceivedCount++
         }
       },
@@ -107,7 +113,7 @@ describe('Table Both Joined', () => {
     await waitUntil(() => isSpectator_BothJoined_Called, 4000)
 
     // Let's send a normal message to verify normal onMessage still works
-    await tableA.publish('game:start', { foo: 'bar' })
+    await tableA.publish("game:start", { foo: "bar" })
 
     await waitUntil(() => normalMessageReceived, 2000)
 

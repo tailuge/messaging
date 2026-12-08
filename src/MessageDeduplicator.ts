@@ -1,4 +1,4 @@
-import { ChallengeMessage } from './types'
+import { ChallengeMessage } from "./types"
 
 /**
  * Grace window (ms) during which an internal Nchan auto-leave arriving after
@@ -26,14 +26,14 @@ export class MessageDeduplicator {
     // Pass 1: collect resolved interaction keys
     const resolved = new Set<string>()
     for (const msg of messages) {
-      if (msg.type !== 'offer') {
+      if (msg.type !== "offer") {
         resolved.add(MessageDeduplicator.interactionKey(msg))
       }
     }
 
     // Pass 2: filter out resolved offers, keep everything else
     return messages.filter((msg) => {
-      if (msg.type !== 'offer') return true
+      if (msg.type !== "offer") return true
       return !resolved.has(MessageDeduplicator.interactionKey(msg))
     })
   }
@@ -43,6 +43,6 @@ export class MessageDeduplicator {
    * "alice:bob" and "bob:alice" produce the same key.
    */
   private static interactionKey(msg: ChallengeMessage): string {
-    return [msg.challengerId, msg.challengeeId].sort().join(':')
+    return [msg.challengerId, msg.challengeeId].sort().join(":")
   }
 }

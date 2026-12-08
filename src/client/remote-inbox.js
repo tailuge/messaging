@@ -1,8 +1,8 @@
-import { LitElement, html, css } from 'lit'
-import { THEME_VARS } from './styles.js'
-import { ruleIcon, ruleLabel } from './utils.js'
-import { userStore } from './user-store.js'
-import './message-modal.js'
+import { LitElement, html, css } from "lit"
+import { THEME_VARS } from "./styles.js"
+import { ruleIcon, ruleLabel } from "./utils.js"
+import { userStore } from "./user-store.js"
+import "./message-modal.js"
 
 /**
  * `<remote-inbox>` — chat for the standalone game pages (challenge, map, reveal).
@@ -29,7 +29,7 @@ import './message-modal.js'
  */
 class RemoteInbox extends LitElement {
   static properties = {
-    theme: { type: String, reflect: true, attribute: 'theme' },
+    theme: { type: String, reflect: true, attribute: "theme" },
     paused: { type: Boolean },
     _lobby: { state: true },
     _chat: { state: true },
@@ -130,7 +130,7 @@ class RemoteInbox extends LitElement {
   // Pausing clears anything already on screen: the game document now owns the
   // conversation and the offer, so this page must not hold either open.
   willUpdate(changed) {
-    if (changed.has('paused') && this.paused) {
+    if (changed.has("paused") && this.paused) {
       this._chat = null
       this._challenge = null
     }
@@ -142,19 +142,19 @@ class RemoteInbox extends LitElement {
     // (bubbling, composed) after it writes the attribute on the document element.
     this._syncTheme()
     this._onThemeChanged = () => this._syncTheme()
-    document.addEventListener('theme-changed', this._onThemeChanged)
+    document.addEventListener("theme-changed", this._onThemeChanged)
     this._onLobbyReady = (e) => this._bind(e.detail?.lobby)
-    document.addEventListener('lobby-ready', this._onLobbyReady)
+    document.addEventListener("lobby-ready", this._onLobbyReady)
     // The top bar may have joined before this element upgraded (module order is not
     // guaranteed), in which case its `lobby-ready` event has already fired.
-    const existing = document.querySelector('app-topbar')?.lobby
+    const existing = document.querySelector("app-topbar")?.lobby
     if (existing) this._bind(existing)
   }
 
   disconnectedCallback() {
     super.disconnectedCallback()
-    document.removeEventListener('theme-changed', this._onThemeChanged)
-    document.removeEventListener('lobby-ready', this._onLobbyReady)
+    document.removeEventListener("theme-changed", this._onThemeChanged)
+    document.removeEventListener("lobby-ready", this._onLobbyReady)
   }
 
   // The document element may not carry the attribute yet if this element upgrades before the
@@ -162,11 +162,12 @@ class RemoteInbox extends LitElement {
   _syncTheme() {
     let stored = null
     try {
-      stored = localStorage.getItem('theme')
+      stored = localStorage.getItem("theme")
     } catch {
       // Storage can be blocked; the default below is the right one for these pages.
     }
-    this.theme = document.documentElement.getAttribute('theme') || stored || 'dark'
+    this.theme =
+      document.documentElement.getAttribute("theme") || stored || "dark"
   }
 
   // One lobby per page: bind to its chat stream once.
@@ -183,7 +184,7 @@ class RemoteInbox extends LitElement {
     // The game document answers offers itself while it is open.
     if (this.paused) return
     if (msg.challengeeId !== userStore.clientId) return
-    if (msg.type === 'offer') {
+    if (msg.type === "offer") {
       if (!msg.options?.tournamentId) this._challenge = msg
     } else if (this._challenge?.challengerId === msg.challengerId) {
       this._challenge = null
@@ -195,13 +196,16 @@ class RemoteInbox extends LitElement {
   _accept() {
     const c = this._challenge
     if (!c) return
-    const url = new URL('../lobby', location.href)
-    url.searchParams.set('action', 'join')
-    url.searchParams.set('acceptTableId', c.tableId)
-    url.searchParams.set('ruletype', c.ruleType)
-    url.searchParams.set('opponent.userId', c.challengerId)
-    url.searchParams.set('opponent.userName', c.challengerName || c.challengerId)
-    if (c.nextTurnId) url.searchParams.set('nextTurnId', c.nextTurnId)
+    const url = new URL("../lobby", location.href)
+    url.searchParams.set("action", "join")
+    url.searchParams.set("acceptTableId", c.tableId)
+    url.searchParams.set("ruletype", c.ruleType)
+    url.searchParams.set("opponent.userId", c.challengerId)
+    url.searchParams.set(
+      "opponent.userName",
+      c.challengerName || c.challengerId
+    )
+    if (c.nextTurnId) url.searchParams.set("nextTurnId", c.nextTurnId)
     // Game options (raceTo, reds, shotClock, …) still have to reach the table. The lobby
     // reads the ones it knows and drops the rest, so handicap keys are simply ignored.
     for (const [key, value] of Object.entries(c.options ?? {})) {
@@ -218,7 +222,7 @@ class RemoteInbox extends LitElement {
     this._challenge = null
     this._lobby
       ?.declineChallenge(c.challengerId, c.ruleType, c.challengerName)
-      .catch((err) => console.error('remote-inbox: decline failed', err))
+      .catch((err) => console.error("remote-inbox: decline failed", err))
   }
 
   // A chat arrived: open it on the sender so the text is read straight away and can be
@@ -226,7 +230,9 @@ class RemoteInbox extends LitElement {
   _open(msg) {
     // Chat goes to the game document while it is open; nothing is kept here.
     if (this.paused || !msg?.text) return
-    const name = (this._lobby?.getUsers?.() ?? []).find((u) => u.userId === msg.senderId)?.userName || msg.senderId
+    const name =
+      (this._lobby?.getUsers?.() ?? []).find((u) => u.userId === msg.senderId)
+        ?.userName || msg.senderId
     this._chat = { userId: msg.senderId, name }
   }
 
@@ -237,7 +243,7 @@ class RemoteInbox extends LitElement {
         .lobby=${this._lobby}
         .paused=${this.paused}
         .targetId=${this._chat?.userId ?? null}
-        .targetName=${this._chat?.name ?? ''}
+        .targetName=${this._chat?.name ?? ""}
         @close=${() => {
           this._chat = null
         }}
@@ -245,7 +251,10 @@ class RemoteInbox extends LitElement {
       ${
         c
           ? html`
-              <div class="backdrop" @click=${(e) => e.target === e.currentTarget && this._decline()}>
+              <div
+                class="backdrop"
+                @click=${(e) => e.target === e.currentTarget && this._decline()}
+              >
                 <div
                   class="modal"
                   role="dialog"
@@ -253,18 +262,24 @@ class RemoteInbox extends LitElement {
                   aria-label="Challenge from ${c.challengerName || c.challengerId}"
                 >
                   <h3>Challenge from ${c.challengerName || c.challengerId}</h3>
-                  <p class="rule">${ruleIcon(c.ruleType)} ${ruleLabel(c.ruleType)}</p>
+                  <p class="rule">
+                    ${ruleIcon(c.ruleType)} ${ruleLabel(c.ruleType)}
+                  </p>
                   <div class="row">
-                    <button class="accept" @click=${() => this._accept()}>Accept</button>
-                    <button class="decline" @click=${() => this._decline()}>Decline</button>
+                    <button class="accept" @click=${() => this._accept()}>
+                      Accept
+                    </button>
+                    <button class="decline" @click=${() => this._decline()}>
+                      Decline
+                    </button>
                   </div>
                 </div>
               </div>
             `
-          : ''
+          : ""
       }
     `
   }
 }
 
-customElements.define('remote-inbox', RemoteInbox)
+customElements.define("remote-inbox", RemoteInbox)

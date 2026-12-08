@@ -1,6 +1,6 @@
-import { html, css } from 'lit'
-import { I18nElement, i18n } from './i18n.js'
-import { fetchWinners } from './trophy.js'
+import { html, css } from "lit"
+import { I18nElement, i18n } from "./i18n.js"
+import { fetchWinners } from "./trophy.js"
 
 // The cabinet lives in the narrow lobby column, so cap the trophies it draws at
 // six cups per row (a runaway winner cannot stretch the panel). The row title
@@ -22,7 +22,8 @@ const MAX_FADE = 70 // cap, so the last trophies never wash out
 const trophyLayout = (total) => {
   const count = Math.max(1, Math.min(MAX_TROPHIES, Math.floor(total)))
   const evens = []
-  for (let rank = count % 2 === 0 ? count : count - 1; rank >= 2; rank -= 2) evens.push(rank)
+  for (let rank = count % 2 === 0 ? count : count - 1; rank >= 2; rank -= 2)
+    evens.push(rank)
   const odds = []
   for (let rank = 3; rank <= count; rank += 2) odds.push(rank)
   return [...evens, 1, ...odds].map((rank) => {
@@ -51,7 +52,9 @@ const topHolders = (winners) => {
     if (winner.arenaId) holder.arenaIds.push(String(winner.arenaId))
     byName.set(name, holder)
   }
-  return [...byName.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+  return [...byName.values()].sort(
+    (a, b) => b.count - a.count || a.name.localeCompare(b.name)
+  )
 }
 
 /**
@@ -70,7 +73,7 @@ class TrophyCabinet extends I18nElement {
   static styles = css`
     :host {
       display: block;
-      font-family: 'Exo', sans-serif;
+      font-family: "Exo", sans-serif;
       font-weight: 200;
     }
     .panel-title {
@@ -163,7 +166,7 @@ class TrophyCabinet extends I18nElement {
   render() {
     const holders = this._leaderboard.slice(0, Math.max(1, this.limit))
     return html`
-      <div class="panel-title">${i18n.t('Trophy Cabinet')}</div>
+      <div class="panel-title">${i18n.t("Trophy Cabinet")}</div>
       ${
         holders.length
           ? html`<div class="cabinet-list" aria-label="Top trophy holders">
@@ -171,7 +174,7 @@ class TrophyCabinet extends I18nElement {
                 (holder) =>
                   html` <div
                     class="cabinet-row"
-                    title="${holder.name}: ${holder.count} arena ${holder.count === 1 ? 'win' : 'wins'}"
+                    title="${holder.name}: ${holder.count} arena ${holder.count === 1 ? "win" : "wins"}"
                   >
                     <span class="cabinet-name">${holder.name}</span>
                     <span class="cabinet-trophies">
@@ -188,18 +191,20 @@ class TrophyCabinet extends I18nElement {
                               aria-label="Arena trophy - view arena ${arenaId}"
                               >🏆</a
                             >`
-                          : html`<span class="trophy" style="${style}">🏆</span>`
+                          : html`<span class="trophy" style="${style}"
+                              >🏆</span
+                            >`
                       })}
                     </span>
-                  </div>`,
+                  </div>`
               )}
             </div>`
           : this._loaded
             ? html`<div class="empty">No trophies yet</div>`
-            : ''
+            : ""
       }
     `
   }
 }
 
-customElements.define('trophy-cabinet', TrophyCabinet)
+customElements.define("trophy-cabinet", TrophyCabinet)

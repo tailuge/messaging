@@ -1,5 +1,5 @@
-import { LitElement, html, css } from 'lit'
-import { SHARED_STYLES } from '../styles.js'
+import { LitElement, html, css } from "lit"
+import { SHARED_STYLES } from "../styles.js"
 
 class ArenaPodium extends LitElement {
   static properties = {
@@ -92,10 +92,11 @@ class ArenaPodium extends LitElement {
 
   render() {
     const places = [this.standings[1], this.standings[0], this.standings[2]]
-    const classes = ['silver', 'gold', 'bronze']
-    const medals = ['🥈', '🏆', '🥉']
+    const classes = ["silver", "gold", "bronze"]
+    const medals = ["🥈", "🏆", "🥉"]
 
-    if (!this.standings.length) return html`<div class="empty">No final standings available.</div>`
+    if (!this.standings.length)
+      return html`<div class="empty">No final standings available.</div>`
 
     return html`<div class="podium" aria-label="Top three final standings">
       ${places.map((player, index) =>
@@ -106,14 +107,19 @@ class ArenaPodium extends LitElement {
                 <span class="name" title=${player.name}>${player.name}</span>
                 <span class="score">${player.points} pts</span>
               </div>
-              <div class="block" aria-label="Place ${index === 0 ? 2 : index === 1 ? 1 : 3}">
+              <div
+                class="block"
+                aria-label="Place ${index === 0 ? 2 : index === 1 ? 1 : 3}"
+              >
                 ${index === 0 ? 2 : index === 1 ? 1 : 3}
               </div>
             </div>`
-          : html`<div class="step ${classes[index]}" aria-hidden="true"><div class="block"></div></div>`,
+          : html`<div class="step ${classes[index]}" aria-hidden="true">
+              <div class="block"></div>
+            </div>`
       )}
     </div>`
   }
 }
 
-customElements.define('arena-podium', ArenaPodium)
+customElements.define("arena-podium", ArenaPodium)

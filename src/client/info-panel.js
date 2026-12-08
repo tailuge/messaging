@@ -1,11 +1,20 @@
-import { html } from 'lit'
-import { INFO_PANEL_STYLES } from './styles.js'
-import { SCOREBOARD_URL, API_BASE, timeAgo, flag, ruleIcon, renderTrophy, replayUrl, isVercel } from './utils.js'
-import { userStore } from './user-store.js'
-import { I18nElement, i18n } from './i18n.js'
-import './replay-button.js'
-import './cabinate.js'
-import './motd-panel.js'
+import { html } from "lit"
+import { INFO_PANEL_STYLES } from "./styles.js"
+import {
+  SCOREBOARD_URL,
+  API_BASE,
+  timeAgo,
+  flag,
+  ruleIcon,
+  renderTrophy,
+  replayUrl,
+  isVercel,
+} from "./utils.js"
+import { userStore } from "./user-store.js"
+import { I18nElement, i18n } from "./i18n.js"
+import "./replay-button.js"
+import "./cabinate.js"
+import "./motd-panel.js"
 
 // The replay pill shows only a play icon, so it needs a text alternative: without
 // one every pill is an unnamed "link" in a screen reader's link list, and the
@@ -13,13 +22,17 @@ import './motd-panel.js'
 // The name has to be unique too (axe identical-links-same-purpose, WCAG 2.4.9):
 // the same pairing can be replayed at the same score, and the Ago column is too
 // coarse to separate them, so name the kick-off time instead.
-const kickoff = (ts) => new Date(ts).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+const kickoff = (ts) =>
+  new Date(ts).toLocaleString(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  })
 
 const replayLabel = (m) => {
-  const score = (v) => (v != null ? ` ${v}` : '')
+  const score = (v) => (v != null ? ` ${v}` : "")
   return (
     `Replay ${m.ruleType} match: ${m.winner}${score(m.winnerScore)}` +
-    (m.loser ? ` vs ${m.loser}${score(m.loserScore)}` : '') +
+    (m.loser ? ` vs ${m.loser}${score(m.loserScore)}` : "") +
     `, ${kickoff(m.timestamp)}`
   )
 }
@@ -30,49 +43,68 @@ const replayLabel = (m) => {
 // the run is a three-cushion game at one hall, so the gate says something the ball does
 // not. Older rows have no `club` and keep the plain rule icon.
 const ruleCell = (m) =>
-  typeof m.club === 'string' && m.club
-    ? html`<span role="img" title="Map challenge at ${m.club}" aria-label="Map challenge at ${m.club}">⛩️</span>`
+  typeof m.club === "string" && m.club
+    ? html`<span
+        role="img"
+        title="Map challenge at ${m.club}"
+        aria-label="Map challenge at ${m.club}"
+        >⛩️</span
+      >`
     : ruleIcon(m.ruleType)
 
 // The hall's name rides with the player who made the run, read as "player @ club" -
 // the pairing the game paints on the hall's wall plaque. Only the winner carries it: a
 // club challenge is a solo race to the target, so there is no second player.
-const clubTag = (m) => (typeof m.club === 'string' && m.club ? ` @ ${m.club}` : '')
+const clubTag = (m) =>
+  typeof m.club === "string" && m.club ? ` @ ${m.club}` : ""
 
 // The @ in the row is the way into ./map/: tapping it opens the hall directory in the
 // same tab, so a visitor wondering where a club is can go and look. Same tab on purpose,
 // like the card lock - the map is a continuation of the lobby, not a side excursion.
 const clubLink = (m) =>
-  typeof m.club === 'string' && m.club
-    ? html` <a class="club-link" href="./map/" title="Show ${m.club} on the map" aria-label="Show ${m.club} on the map"
+  typeof m.club === "string" && m.club
+    ? html` <a
+          class="club-link"
+          href="./map/"
+          title="Show ${m.club} on the map"
+          aria-label="Show ${m.club} on the map"
           >@</a
         >
         ${m.club}`
-    : ''
+    : ""
 
 // A reveal game names the card it unlocked on its launch link (`card=<name>`), and the game
 // carries that name into the result it uploads. Those rows read "player 🔓 card", so a
 // lobby visitor can see which picture a player just revealed without leaving the page.
-const cardTag = (m) => (typeof m.card === 'string' && m.card ? ` 🔓 ${m.card}` : '')
+const cardTag = (m) =>
+  typeof m.card === "string" && m.card ? ` 🔓 ${m.card}` : ""
 
 // The lock is also the way into the reveal gallery: tapping it opens ./reveal/ in the
 // same tab, so a visitor drawn in by the card name can go and play for it. Same tab on
 // purpose - it is a continuation of the lobby, not a side excursion.
 const cardLock = (m) =>
-  typeof m.card === 'string' && m.card
-    ? html` <a class="card-lock" href="./reveal/" title="Open the reveal gallery" aria-label="Open the reveal gallery"
+  typeof m.card === "string" && m.card
+    ? html` <a
+          class="card-lock"
+          href="./reveal/"
+          title="Open the reveal gallery"
+          aria-label="Open the reveal gallery"
           >🔓</a
         >
         ${m.card}`
-    : ''
+    : ""
 
 // The Match column is capped at 8rem and ellipsises, which a Japanese hall name (or a
 // long card name) will overflow, so club/card rows carry the whole pairing in a title.
 // Rows with neither keep their plain text, which fits.
 const matchText = (m) => {
-  const score = (v) => (v != null ? ` (${v})` : '')
+  const score = (v) => (v != null ? ` (${v})` : "")
   return (
-    m.winner + cardTag(m) + clubTag(m) + score(m.winnerScore) + (m.loser ? ` vs ${m.loser}${score(m.loserScore)}` : '')
+    m.winner +
+    cardTag(m) +
+    clubTag(m) +
+    score(m.winnerScore) +
+    (m.loser ? ` vs ${m.loser}${score(m.loserScore)}` : "")
   )
 }
 
@@ -81,7 +113,7 @@ class InfoPanel extends I18nElement {
   connectedCallback() {
     super.connectedCallback()
     if (isVercel) {
-      this.classList.add('loaded')
+      this.classList.add("loaded")
       return
     }
     // Hold the reveal until Exo is available. With font-display: swap the
@@ -91,10 +123,10 @@ class InfoPanel extends I18nElement {
     const fontsReady = this._fontsReady()
     const reveal = () =>
       fontsReady.then(() => {
-        this.classList.add('loaded')
+        this.classList.add("loaded")
         this.requestUpdate()
       })
-    fetch(`${API_BASE}/api/summary`, { mode: 'cors' })
+    fetch(`${API_BASE}/api/summary`, { mode: "cors" })
       .then((r) => r.json())
       .then((d) => {
         this._data = d
@@ -111,12 +143,18 @@ class InfoPanel extends I18nElement {
   _fontsReady() {
     const fonts = document.fonts
     if (!fonts?.load) return Promise.resolve()
-    return Promise.all([fonts.load("200 1rem 'Exo'"), fonts.load("600 1rem 'Exo'")]).catch(() => {})
+    return Promise.all([
+      fonts.load("200 1rem 'Exo'"),
+      fonts.load("600 1rem 'Exo'"),
+    ]).catch(() => {})
   }
   render() {
     if (isVercel)
       return html`<span class="loading"
-        >We have moved <a href="https://billiards.tailuge.workers.dev/lobby">Play online here</a></span
+        >We have moved
+        <a href="https://billiards.tailuge.workers.dev/lobby"
+          >Play online here</a
+        ></span
       >`
     // The trophy cabinet sits to the left of the HiScore group, the
     // message of the day spans the width under that pair, and the bottom
@@ -133,13 +171,17 @@ class InfoPanel extends I18nElement {
 
   // HiScore tables only: eightball and sagu are excluded from the panel.
   _hiscores() {
-    if (this._err) return html`<span class="loading">Could not load scores.</span>`
-    if (!this._data) return html`<span class="loading">Connecting to server…</span>`
+    if (this._err)
+      return html`<span class="loading">Could not load scores.</span>`
+    if (!this._data)
+      return html`<span class="loading">Connecting to server…</span>`
     const { hiscores } = this._data
-    const hiscoreGames = Object.keys(hiscores).filter((game) => game !== 'eightball' && game !== 'sagu')
+    const hiscoreGames = Object.keys(hiscores).filter(
+      (game) => game !== "eightball" && game !== "sagu"
+    )
     return hiscoreGames.map(
       (game) => html`
-        <div class="tbl${game === 'sagu' ? ' sagu-hi' : ''}">
+        <div class="tbl${game === "sagu" ? " sagu-hi" : ""}">
           <table>
             <caption>
               <a
@@ -147,7 +189,7 @@ class InfoPanel extends I18nElement {
                 target="_blank"
                 rel="noopener nofollow"
                 style="font-weight:200;font-size:0.75rem"
-                >${ruleIcon(game)} ${i18n.t('HiScore')}</a
+                >${ruleIcon(game)} ${i18n.t("HiScore")}</a
               >
             </caption>
             <tr>
@@ -165,22 +207,22 @@ class InfoPanel extends I18nElement {
                       .ariaLabel=${`Replay ${game} HiScore #${i + 1}: ${s.name} ${s.score}`}
                     ></replay-button>
                   </td>
-                </tr>`,
+                </tr>`
             )}
           </table>
         </div>
-      `,
+      `
     )
   }
 
   // Nothing to show under the HiScores until the summary has loaded.
   _bottomRow() {
-    if (this._err || !this._data) return ''
+    if (this._err || !this._data) return ""
     const { topPlayers, recentMatches } = this._data
     // One Rankings table per rule with an ELO hash. Keyed off topPlayers rather
     // than hiscores: the summary fetches HiScores only for the rules that have a
     // table above, but every rule still has rankings. Sagu is left out here too.
-    const games = Object.keys(topPlayers).filter((game) => game !== 'sagu')
+    const games = Object.keys(topPlayers).filter((game) => game !== "sagu")
     return html` <div class="bottom-row">
       <div class="group recent">
         <div class="group-body">
@@ -197,11 +239,11 @@ class InfoPanel extends I18nElement {
                 (m) =>
                   html`<tr>
                     <td>${ruleCell(m)}</td>
-                    <td title="${clubTag(m) || cardTag(m) ? matchText(m) : ''}">
-                      ${m.arenaId ? '⚔️' : ''}${m.loser ? (m.tableSize != null && m.tableSize < 10 ? '🍼' : '🎖️') : ''}${m.freeaim === true ? '⌖' : ''}${m.berserk === true || m.berserk === 'true' ? '🚀' : ''}${m.winner}${cardLock(m)}${clubLink(m)}${m.winnerScore != null ? html`<span class="score">(${m.winnerScore})</span>` : ''}${m.loser ? html` vs ${m.loser}${m.loserScore != null ? html`<span class="score">(${m.loserScore})</span>` : ''}` : ''}
+                    <td title="${clubTag(m) || cardTag(m) ? matchText(m) : ""}">
+                      ${m.arenaId ? "⚔️" : ""}${m.loser ? (m.tableSize != null && m.tableSize < 10 ? "🍼" : "🎖️") : ""}${m.freeaim === true ? "⌖" : ""}${m.berserk === true || m.berserk === "true" ? "🚀" : ""}${m.winner}${cardLock(m)}${clubLink(m)}${m.winnerScore != null ? html`<span class="score">(${m.winnerScore})</span>` : ""}${m.loser ? html` vs ${m.loser}${m.loserScore != null ? html`<span class="score">(${m.loserScore})</span>` : ""}` : ""}
                     </td>
                     <td class="ago">${timeAgo(m.timestamp)}</td>
-                    <td class="city-col">${m.locationCity ?? ''}</td>
+                    <td class="city-col">${m.locationCity ?? ""}</td>
                     <td class="replay-col">
                       <replay-button
                         prefix="${flag(m.locationCountry).emoji}"
@@ -210,7 +252,7 @@ class InfoPanel extends I18nElement {
                         url="${replayUrl(`${SCOREBOARD_URL}/api/match-replay?id=${m.id}&lod=${userStore.lod}`, userStore.clientId, userStore.userName)}"
                       ></replay-button>
                     </td>
-                  </tr>`,
+                  </tr>`
               )}
             </table>
           </div>
@@ -223,8 +265,14 @@ class InfoPanel extends I18nElement {
               <div class="tbl">
                 <table>
                   <caption>
-                    <a href="${SCOREBOARD_URL}/elo" target="_blank" rel="noopener nofollow"
-                      >${ruleIcon(game)} <span style="font-size:0.75rem;font-weight:200">${i18n.t('Rankings')}</span></a
+                    <a
+                      href="${SCOREBOARD_URL}/elo"
+                      target="_blank"
+                      rel="noopener nofollow"
+                      >${ruleIcon(game)}
+                      <span style="font-size:0.75rem;font-weight:200"
+                        >${i18n.t("Rankings")}</span
+                      ></a
                     >
                   </caption>
                   <tr>
@@ -248,11 +296,11 @@ class InfoPanel extends I18nElement {
                           >
                         </td>
                         <td>${Math.round(p.rating)}</td>
-                      </tr>`,
+                      </tr>`
                   )}
                 </table>
               </div>
-            `,
+            `
           )}
         </div>
       </div>
@@ -260,4 +308,4 @@ class InfoPanel extends I18nElement {
   }
 }
 
-customElements.define('info-panel', InfoPanel)
+customElements.define("info-panel", InfoPanel)

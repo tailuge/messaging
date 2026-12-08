@@ -1,11 +1,14 @@
-import { html, css } from 'lit'
-import { repeat } from 'lit/directives/repeat.js'
-import { I18nElement, i18n } from './i18n.js'
-import { userStatus, activeGames, canChallenge, canSpectate } from '../index.ts'
-import { flag, getEmoji, isVercel } from './utils.js'
-import { SHARED_STYLES, USER_LIST_STYLES } from './styles.js'
+import { html, css } from "lit"
+import { repeat } from "lit/directives/repeat.js"
+import { I18nElement, i18n } from "./i18n.js"
+import { userStatus, activeGames, canChallenge, canSpectate } from "../index.ts"
+import { flag, getEmoji, isVercel } from "./utils.js"
+import { SHARED_STYLES, USER_LIST_STYLES } from "./styles.js"
 
-const emit = (el, type, detail) => el.dispatchEvent(new CustomEvent(type, { detail, bubbles: true, composed: true }))
+const emit = (el, type, detail) =>
+  el.dispatchEvent(
+    new CustomEvent(type, { detail, bubbles: true, composed: true })
+  )
 
 /**
  * Tooltip for a player: the city on the first line, the reduced user agent on the second,
@@ -122,18 +125,22 @@ export class UserList extends I18nElement {
   ]
 
   _renderStatus(status) {
-    return html`<span aria-label="${status.title}" role="img">${status.emoji}</span>`
+    return html`<span aria-label="${status.title}" role="img"
+      >${status.emoji}</span
+    >`
   }
 
   async autoExpandIfSupported() {
     if (this.#expanded) return
-    const onlineCount = (this.slots || []).filter((s) => s.status === 'online').length
+    const onlineCount = (this.slots || []).filter(
+      (s) => s.status === "online"
+    ).length
     if (onlineCount > 4) {
       await this.updateComplete
-      const toggle = this.renderRoot.querySelector('.expand-toggle')
-      if (toggle && getComputedStyle(toggle).visibility !== 'hidden') {
+      const toggle = this.renderRoot.querySelector(".expand-toggle")
+      if (toggle && getComputedStyle(toggle).visibility !== "hidden") {
         this.#expanded = true
-        emit(this, 'user-list-toggle', { expanded: this.#expanded })
+        emit(this, "user-list-toggle", { expanded: this.#expanded })
         this.requestUpdate()
       }
     }
@@ -141,50 +148,69 @@ export class UserList extends I18nElement {
 
   updated() {
     if (!this.#expanded) return
-    const ul = this.renderRoot.querySelector('ul')
+    const ul = this.renderRoot.querySelector("ul")
     if (!ul) return
     const height = ul.scrollHeight
     if (height > 0) {
-      ul.style.setProperty('--ul-expanded-height', height + 'px')
+      ul.style.setProperty("--ul-expanded-height", height + "px")
     }
   }
 
   #toggleExpand() {
     this.#expanded = !this.#expanded
-    emit(this, 'user-list-toggle', { expanded: this.#expanded })
+    emit(this, "user-list-toggle", { expanded: this.#expanded })
     this.requestUpdate()
   }
 
   render() {
     const slots = this.slots || []
-    const onlineSlots = slots.filter((s) => s.status === 'online')
-    if (onlineSlots.length === 0) return html`<div class="empty">No other players online yet. Invite a friend!</div>`
+    const onlineSlots = slots.filter((s) => s.status === "online")
+    if (onlineSlots.length === 0)
+      return html`<div class="empty">
+        No other players online yet. Invite a friend!
+      </div>`
 
     const activeGameIds = new Set(
       activeGames(this.users || [])
         .filter((g) => g.players.length > 1)
-        .map((g) => g.tableId),
+        .map((g) => g.tableId)
     )
 
-    return html` <ul class="${this.#expanded ? 'expanded' : ''}" role="list" aria-label="Online players">
+    return html` <ul
+        class="${this.#expanded ? "expanded" : ""}"
+        role="list"
+        aria-label="Online players"
+      >
         ${repeat(
           slots,
           (_, i) => i,
-          (slot, i) => this._rowSlot(slot, i, activeGameIds),
+          (slot, i) => this._rowSlot(slot, i, activeGameIds)
         )}
       </ul>
-      <div class="expand-toggle" @click=${this.#toggleExpand}>${this.#expanded ? '▲' : '▼'}</div>`
+      <div class="expand-toggle" @click=${this.#toggleExpand}>
+        ${this.#expanded ? "▲" : "▼"}
+      </div>`
   }
 
   _rowSlot(slot, index, activeGameIds) {
-    if (slot.status === 'offline') {
+    if (slot.status === "offline") {
       const u = slot.user
-      const status = getEmoji(u.meta?.origin ?? '', u.ruleType ?? '', userStatus(u), u.options, u.arenaId)
+      const status = getEmoji(
+        u.meta?.origin ?? "",
+        u.ruleType ?? "",
+        userStatus(u),
+        u.options,
+        u.arenaId
+      )
       return html` <li class="is-offline" aria-label="${u.userName}">
         <div class="user-info">
           <span class="user-name">
-            <span title="${flag(u.meta?.country).title}">${flag(u.meta?.country).emoji}</span>
-            <span class="name-wrap">${u.userName}<span class="loc-tip">${locTip(u)}</span></span>
+            <span title="${flag(u.meta?.country).title}"
+              >${flag(u.meta?.country).emoji}</span
+            >
+            <span class="name-wrap"
+              >${u.userName}<span class="loc-tip">${locTip(u)}</span></span
+            >
             ${this._renderStatus(status)}
           </span>
         </div>
@@ -199,14 +225,23 @@ export class UserList extends I18nElement {
     const challengeable = !hasOffer && (u.isBot || canChallenge(u, this.myId))
 
     const spectatable =
-      !u.isBot && userStatus(u) === 'playing' && canSpectate(u, this.tableId) && activeGameIds.has(u.tableId)
+      !u.isBot &&
+      userStatus(u) === "playing" &&
+      canSpectate(u, this.tableId) &&
+      activeGameIds.has(u.tableId)
 
-    const status = getEmoji(u.meta?.origin ?? '', u.ruleType ?? '', userStatus(u), u.options, u.arenaId)
+    const status = getEmoji(
+      u.meta?.origin ?? "",
+      u.ruleType ?? "",
+      userStatus(u),
+      u.options,
+      u.arenaId
+    )
     const actions = unread
       ? html`<button
           class="btn-chat"
           aria-label="Unread message from ${u.userName}"
-          @click=${() => emit(this, 'open-chat', u.userId)}
+          @click=${() => emit(this, "open-chat", u.userId)}
         >
           💬
         </button>`
@@ -214,25 +249,32 @@ export class UserList extends I18nElement {
         ? html`<button
             class="btn-spectate"
             aria-label="Spectate ${u.userName}'s game"
-            @click=${() => emit(this, 'spectate', u)}
+            @click=${() => emit(this, "spectate", u)}
           >
-            ${i18n.t('Spectate')}
+            ${i18n.t("Spectate")}
           </button>`
         : challengeable
           ? html`<button
               class="btn-challenge"
-              aria-label=${i18n.t('Challenge {name}', { name: u.userName })}
+              aria-label=${i18n.t("Challenge {name}", { name: u.userName })}
               ?disabled=${this.isChallengePending}
-              @click=${() => (isVercel ? (window.location.href = 'https://billiards.tailuge.workers.dev/lobby') : emit(this, 'challenge', u.userId))}
+              @click=${() => (isVercel ? (window.location.href = "https://billiards.tailuge.workers.dev/lobby") : emit(this, "challenge", u.userId))}
             >
-              ${i18n.t('Challenge')}
+              ${i18n.t("Challenge")}
             </button>`
           : html``
     return html` <li aria-label="${u.userName}">
       <div class="user-info">
-        <span class="user-name" @click=${() => emit(this, 'open-chat', u.userId)} style="cursor: pointer"
-          ><span title="${flag(u.meta?.country).title}">${flag(u.meta?.country).emoji}</span>
-          <span class="name-wrap">${u.userName}<span class="loc-tip">${locTip(u)}</span></span>
+        <span
+          class="user-name"
+          @click=${() => emit(this, "open-chat", u.userId)}
+          style="cursor: pointer"
+          ><span title="${flag(u.meta?.country).title}"
+            >${flag(u.meta?.country).emoji}</span
+          >
+          <span class="name-wrap"
+            >${u.userName}<span class="loc-tip">${locTip(u)}</span></span
+          >
           ${this._renderStatus(status)}</span
         >
       </div>
@@ -241,4 +283,4 @@ export class UserList extends I18nElement {
   }
 }
 
-customElements.define('user-list', UserList)
+customElements.define("user-list", UserList)

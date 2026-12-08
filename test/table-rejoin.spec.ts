@@ -1,7 +1,7 @@
-import { Table } from '../src/table'
-import { NchanClient } from '../src/nchanclient'
+import { Table } from "../src/table"
+import { NchanClient } from "../src/nchanclient"
 
-describe('Table Rejoin Detection (Option A)', () => {
+describe("Table Rejoin Detection (Option A)", () => {
   let mockNchan: jest.Mocked<NchanClient>
   let table: Table
 
@@ -14,10 +14,10 @@ describe('Table Rejoin Detection (Option A)', () => {
       publishTable: jest.fn().mockResolvedValue(undefined),
     } as any
 
-    table = new Table(mockNchan, 'test-table', 'user-a')
+    table = new Table(mockNchan, "test-table", "user-a")
   })
 
-  it('should trigger onOpponentRejoined and reset opponentLeft when opponent sends a joined message after leaving', async () => {
+  it("should trigger onOpponentRejoined and reset opponentLeft when opponent sends a joined message after leaving", async () => {
     let opponentLeftCalled = 0
     let opponentRejoinedCalled = 0
 
@@ -38,19 +38,19 @@ describe('Table Rejoin Detection (Option A)', () => {
 
     handleMessage(
       JSON.stringify({
-        type: 'joined',
-        senderId: 'user-a',
-        data: { id: 'user-a' },
-      }),
+        type: "joined",
+        senderId: "user-a",
+        data: { id: "user-a" },
+      })
     )
 
     // Now simulate user-b (opponent) joining for the first time
     handleMessage(
       JSON.stringify({
-        type: 'joined',
-        senderId: 'user-b',
-        data: { id: 'user-b' },
-      }),
+        type: "joined",
+        senderId: "user-b",
+        data: { id: "user-b" },
+      })
     )
 
     // bothJoined should resolve and bothJoinedResolved should be true
@@ -60,10 +60,10 @@ describe('Table Rejoin Detection (Option A)', () => {
     // Now simulate opponent leaving
     handleMessage(
       JSON.stringify({
-        type: 'table:leave',
-        senderId: 'user-b',
+        type: "table:leave",
+        senderId: "user-b",
         data: {},
-      }),
+      })
     )
 
     expect(table.opponentLeft).toBe(true)
@@ -73,10 +73,10 @@ describe('Table Rejoin Detection (Option A)', () => {
     // Simulate opponent rejoining
     handleMessage(
       JSON.stringify({
-        type: 'joined',
-        senderId: 'user-b',
-        data: { id: 'user-b' },
-      }),
+        type: "joined",
+        senderId: "user-b",
+        data: { id: "user-b" },
+      })
     )
 
     expect(table.opponentLeft).toBe(false)
@@ -84,15 +84,36 @@ describe('Table Rejoin Detection (Option A)', () => {
     expect(opponentRejoinedCalled).toBe(1)
   })
 
-  it('should filter table:leave messages from onMessage listeners', async () => {
+  it("should filter table:leave messages from onMessage listeners", async () => {
     const onMessage = jest.fn()
-    const t = new Table(mockNchan, 'test-table', 'user-a', undefined, false, onMessage)
+    const t = new Table(
+      mockNchan,
+      "test-table",
+      "user-a",
+      undefined,
+      false,
+      onMessage
+    )
     await t.join()
 
     const handleMessage = (t as any).handleIncomingMessage.bind(t)
-    handleMessage(JSON.stringify({ type: 'joined', senderId: 'user-a', data: { id: 'user-a' } }))
-    handleMessage(JSON.stringify({ type: 'joined', senderId: 'user-b', data: { id: 'user-b' } }))
-    handleMessage(JSON.stringify({ type: 'table:leave', senderId: 'user-b', data: {} }))
+    handleMessage(
+      JSON.stringify({
+        type: "joined",
+        senderId: "user-a",
+        data: { id: "user-a" },
+      })
+    )
+    handleMessage(
+      JSON.stringify({
+        type: "joined",
+        senderId: "user-b",
+        data: { id: "user-b" },
+      })
+    )
+    handleMessage(
+      JSON.stringify({ type: "table:leave", senderId: "user-b", data: {} })
+    )
 
     // Internal departure detection still fires...
     expect(t.opponentLeft).toBe(true)

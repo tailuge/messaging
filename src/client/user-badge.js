@@ -1,8 +1,8 @@
-import { html } from 'lit'
-import { userStore, anonName, isAnonymousName } from './user-store.js'
-import { I18nElement, i18n } from './i18n.js'
-import { USER_BADGE_STYLES } from './styles.js'
-import { isVercel } from './utils.js'
+import { html } from "lit"
+import { userStore, anonName, isAnonymousName } from "./user-store.js"
+import { I18nElement, i18n } from "./i18n.js"
+import { USER_BADGE_STYLES } from "./styles.js"
+import { isVercel } from "./utils.js"
 
 // Glyph advances are not uniform, so each range carries the glyph's advance in
 // `em`. Wide glyphs cannot be sized in `ch`: `ch` is the width of Exo's '0'
@@ -43,7 +43,7 @@ class UserBadge extends I18nElement {
     super()
     this._clientId = userStore.clientId
     this._name = userStore.userName
-    this._dotColor = userStore.isForcedId ? '#9fca10ff' : '#4caf50'
+    this._dotColor = userStore.isForcedId ? "#9fca10ff" : "#4caf50"
   }
 
   _commit(value) {
@@ -51,23 +51,23 @@ class UserBadge extends I18nElement {
     this._name = val
     userStore.set(this._clientId, val)
     this.dispatchEvent(
-      new CustomEvent('user-name-changed', {
+      new CustomEvent("user-name-changed", {
         bubbles: true,
         composed: true,
         detail: { userId: this._clientId, userName: val },
-      }),
+      })
     )
   }
 
   _onBadgeClick(e) {
-    const input = this.renderRoot?.querySelector('input')
+    const input = this.renderRoot?.querySelector("input")
     if (input && e.target !== input) {
       input.focus()
     }
   }
 
   _onKeydown(e) {
-    if (e.key !== 'Enter') return
+    if (e.key !== "Enter") return
     e.preventDefault()
     // Enter confirms an IME candidate too, so committing here would save a
     // half-composed name. keyCode 229 covers Safari's post-compositionend
@@ -80,10 +80,10 @@ class UserBadge extends I18nElement {
     if (isVercel) return html``
     const name = userStore.userName
     const isAnon = isAnonymousName(name)
-    const titleText = isAnon ? i18n.t('Click to change name') : undefined
+    const titleText = isAnon ? i18n.t("Click to change name") : undefined
     // The anon glow is styled on the host: a shadow on the inner .badge is
     // clipped by the host's overflow: hidden and reads as an inner tint.
-    this.classList.toggle('anon', isAnon)
+    this.classList.toggle("anon", isAnon)
     return html` <div
       class="badge"
       style="--dot-color:${this._dotColor}"
@@ -103,9 +103,9 @@ class UserBadge extends I18nElement {
         @change=${(e) => this._commit(e.target.value)}
         @keydown=${this._onKeydown}
       />
-      ${isAnon ? html`<span class="pencil">🖉</span>` : ''}
+      ${isAnon ? html`<span class="pencil">🖉</span>` : ""}
     </div>`
   }
 }
 
-customElements.define('user-badge', UserBadge)
+customElements.define("user-badge", UserBadge)

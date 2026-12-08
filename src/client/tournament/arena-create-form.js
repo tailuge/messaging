@@ -1,5 +1,5 @@
-import { LitElement, html, css } from 'lit'
-import '../selector-modal.js'
+import { LitElement, html, css } from "lit"
+import "../selector-modal.js"
 
 class ArenaCreateForm extends LitElement {
   static properties = {
@@ -86,15 +86,15 @@ class ArenaCreateForm extends LitElement {
 
   constructor() {
     super()
-    this.ruleType = ''
+    this.ruleType = ""
     this.options = {}
     this.durationMinutes = 10
     this.busy = false
-    this.error = ''
+    this.error = ""
   }
 
   _openChooser() {
-    this.renderRoot.querySelector('selector-modal').show()
+    this.renderRoot.querySelector("selector-modal").show()
   }
 
   _selectPreset(ruleType, options, durationMinutes = 10) {
@@ -114,11 +114,15 @@ class ArenaCreateForm extends LitElement {
 
   _notifyChange() {
     this.dispatchEvent(
-      new CustomEvent('parameters-change', {
+      new CustomEvent("parameters-change", {
         bubbles: true,
         composed: true,
-        detail: { ruleType: this.ruleType, options: this.options, durationMinutes: this.durationMinutes },
-      }),
+        detail: {
+          ruleType: this.ruleType,
+          options: this.options,
+          durationMinutes: this.durationMinutes,
+        },
+      })
     )
   }
 
@@ -128,13 +132,19 @@ class ArenaCreateForm extends LitElement {
   }
 
   _create() {
-    this.dispatchEvent(new CustomEvent('create-arena', { bubbles: true, composed: true }))
+    this.dispatchEvent(
+      new CustomEvent("create-arena", { bubbles: true, composed: true })
+    )
   }
 
   render() {
     return html`<div class="field">
         <label for="duration">Duration</label
-        ><select id="duration" .value=${String(this.durationMinutes)} @change=${this._onDurationChange}>
+        ><select
+          id="duration"
+          .value=${String(this.durationMinutes)}
+          @change=${this._onDurationChange}
+        >
           <option value="10">10 minutes</option>
           <option value="30">30 minutes</option>
         </select>
@@ -147,28 +157,40 @@ class ArenaCreateForm extends LitElement {
               type="button"
               class="btn-preset"
               title="10 mins Three Cushion (mini, race to 7)"
-              @click=${() => this._selectPreset('threecushion', { raceTo: '7', tableSize: '5' }, 10)}
+              @click=${() => this._selectPreset("threecushion", { raceTo: "7", tableSize: "5" }, 10)}
             >
-              <img src="assets/threecushion.png" alt="" /><span>3-Cushion</span></button
+              <img src="assets/threecushion.png" alt="" /><span
+                >3-Cushion</span
+              ></button
             ><button
               type="button"
               class="btn-preset"
               title="10 mins Nine Ball (mini, freeaim)"
-              @click=${() => this._selectPreset('nineball', { tableSize: '6', freeaim: 'true' }, 10)}
+              @click=${() => this._selectPreset("nineball", { tableSize: "6", freeaim: "true" }, 10)}
             >
-              <img src="assets/nineball.png" alt="" /><span>9-Ball</span></button
+              <img src="assets/nineball.png" alt="" /><span
+                >9-Ball</span
+              ></button
             ><button
               type="button"
               class="btn-preset"
               title="10 mins Eight Ball (mini, freeaim)"
-              @click=${() => this._selectPreset('eightball', { tableSize: '6', freeaim: 'true' }, 10)}
+              @click=${() => this._selectPreset("eightball", { tableSize: "6", freeaim: "true" }, 10)}
             >
-              <img src="assets/eightball.png" alt="" /><span>8-Ball</span></button
-            ><button type="button" class="btn-preset" @click=${this._openChooser}>Custom</button>
+              <img src="assets/eightball.png" alt="" /><span
+                >8-Ball</span
+              ></button
+            ><button
+              type="button"
+              class="btn-preset"
+              @click=${this._openChooser}
+            >
+              Custom
+            </button>
           </div>
         </div>
       </div>
-      ${this.error ? html`<div class="error" role="alert">${this.error}</div>` : ''}<selector-modal
+      ${this.error ? html`<div class="error" role="alert">${this.error}</div>` : ""}<selector-modal
         heading="Select game variant"
         actionLabel="Use these parameters"
         @confirm=${this._onParameters}
@@ -176,4 +198,4 @@ class ArenaCreateForm extends LitElement {
   }
 }
 
-customElements.define('arena-create-form', ArenaCreateForm)
+customElements.define("arena-create-form", ArenaCreateForm)

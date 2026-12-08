@@ -1,6 +1,7 @@
-import { LitElement, html, css } from 'lit'
-import { arenaGameIcon, API_BASE } from './utils.js'
-import { SHARED_STYLES } from './styles.js'
+import { html, css } from "lit"
+import { I18nElement, i18n } from "./i18n.js"
+import { arenaGameIcon, API_BASE } from "./utils.js"
+import { SHARED_STYLES } from "./styles.js"
 
 // Seed only when there is at least this much time left to the next UTC
 // :00/:30 boundary; below it the sprint would be noise (or born finished), and
@@ -10,20 +11,45 @@ const BOUNDARY_MS = 30 * 60 * 1000 // UTC slots: on the hour and half past
 
 // Next UTC :00/:30 boundary strictly after `now` (epoch ms). Epoch-aligned so
 // boundaries are exact multiples of 30 minutes.
-const nextUtcBoundary = (now) => (Math.floor(now / BOUNDARY_MS) + 1) * BOUNDARY_MS
+const nextUtcBoundary = (now) =>
+  (Math.floor(now / BOUNDARY_MS) + 1) * BOUNDARY_MS
 
 const HOURLY_PRESETS = [
-  { name: 'Nine Ball Mini Hourly Arena', ruleType: 'nineball', options: { tableSize: '6', freeaim: 'true' } },
-  { name: 'Eight Ball Mini Hourly Arena', ruleType: 'eightball', options: { tableSize: '6', freeaim: 'true' } },
-  { name: 'Snooker Mini Hourly Arena', ruleType: 'snooker', options: { tableSize: '6', reds: '3', freeaim: 'true' } },
-  { name: 'Sagu Mini Hourly Arena', ruleType: 'sagu', options: { raceTo: '5', tableSize: '5', shotClock: '10' } },
+  {
+    name: "Nine Ball Mini Hourly Arena",
+    ruleType: "nineball",
+    options: { tableSize: "6", freeaim: "true" },
+  },
+  {
+    name: "Eight Ball Mini Hourly Arena",
+    ruleType: "eightball",
+    options: { tableSize: "6", freeaim: "true" },
+  },
+  {
+    name: "Snooker Mini Hourly Arena",
+    ruleType: "snooker",
+    options: { tableSize: "6", reds: "3", freeaim: "true" },
+  },
+  {
+    name: "Sagu Mini Hourly Arena",
+    ruleType: "sagu",
+    options: { raceTo: "5", tableSize: "5", shotClock: "10" },
+  },
 ]
 
 // UTC 00:00–08:00 seeds use a Sagu night set instead: a 10-second shot clock
 // and a race to 5, rotating between the mini (5ft) and full-size tables.
 const NIGHT_PRESETS = [
-  { name: 'Sagu Mini Night Arena', ruleType: 'sagu', options: { raceTo: '5', tableSize: '5', shotClock: '10' } },
-  { name: 'Sagu Night Arena', ruleType: 'sagu', options: { raceTo: '5', shotClock: '10' } },
+  {
+    name: "Sagu Mini Night Arena",
+    ruleType: "sagu",
+    options: { raceTo: "5", tableSize: "5", shotClock: "10" },
+  },
+  {
+    name: "Sagu Night Arena",
+    ruleType: "sagu",
+    options: { raceTo: "5", shotClock: "10" },
+  },
 ]
 
 // Row styles shared by the Active Arenas component and the arena page's
@@ -98,7 +124,12 @@ export const ARENA_ROW_STYLES = css`
   }
 `
 
-export const arenaRow = (arena, completed = false, onSelect = null, showAction = true) => {
+export const arenaRow = (
+  arena,
+  completed = false,
+  onSelect = null,
+  showAction = true
+) => {
   const href = `lobby.html?tournamentId=${encodeURIComponent(arena.id)}`
   const handleJoin = (e) => {
     if (onSelect) {
@@ -107,26 +138,30 @@ export const arenaRow = (arena, completed = false, onSelect = null, showAction =
       onSelect(arena.id)
     } else if (e.currentTarget instanceof HTMLButtonElement) {
       e.preventDefault()
-      window.location.href = e.currentTarget.closest('a').href
+      window.location.href = e.currentTarget.closest("a").href
     }
   }
-  return html`<a class="arena-item ${completed ? 'completed' : ''}" href=${href} @click=${handleJoin}>
+  return html`<a
+    class="arena-item ${completed ? "completed" : ""}"
+    href=${href}
+    @click=${handleJoin}
+  >
     <div class="arena-item-main">
       <div class="arena-item-title">
         <span class="arena-item-name"
-          >${arenaGameIcon(arena.ruleType, arena.options)}${arena.creatorName ? html` · ${arena.creatorName}` : ''}</span
+          >${arenaGameIcon(arena.ruleType, arena.options)}${arena.creatorName ? html` · ${arena.creatorName}` : ""}</span
         ><span class="arena-item-meta">
-          👥︎ ${arena.players.length} · ⏰︎ ${completed ? 'ended' : 'ends'}
-          ${new Date(arena.endTime).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span
+          👥︎ ${arena.players.length} · ⏰︎ ${completed ? "ended" : "ends"}
+          ${new Date(arena.endTime).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span
         >
       </div>
     </div>
-    ${completed && arena.winner ? html`<span class="arena-winner" title="Winner: ${arena.winner}">🏆 ${arena.winner}</span>` : ''}
-    ${completed || !showAction ? '' : html`<button class="arena-join btn-challenge" type="button" @click=${handleJoin}>Open</button>`}
+    ${completed && arena.winner ? html`<span class="arena-winner" title="Winner: ${arena.winner}">🏆 ${arena.winner}</span>` : ""}
+    ${completed || !showAction ? "" : html`<button class="arena-join btn-challenge" type="button" @click=${handleJoin}>${i18n.t("Open")}</button>`}
   </a>`
 }
 
-class ActiveArenas extends LitElement {
+class ActiveArenas extends I18nElement {
   static properties = {
     // Optional panel heading. The arena page passes "Active Arenas"; the
     // lobby strip passes nothing so no title is rendered.
@@ -159,9 +194,9 @@ class ActiveArenas extends LitElement {
 
   constructor() {
     super()
-    this.heading = ''
+    this.heading = ""
     this._arenas = []
-    this._error = ''
+    this._error = ""
     this.selectable = false
   }
 
@@ -180,23 +215,28 @@ class ActiveArenas extends LitElement {
     try {
       let response = await fetch(`${API_BASE}/api/arena`)
       let data = await response.json()
-      if (!response.ok) throw new Error(data.error || `Unable to load Arenas (${response.status})`)
+      if (!response.ok)
+        throw new Error(
+          data.error || `Unable to load Arenas (${response.status})`
+        )
 
       // Hourly seeding: whenever no arena is currently active, create the
       // preset hourly arena ending exactly on the next UTC :00/:30 boundary.
       // Mid-slot seeds run shorter than 30 minutes to reach that boundary;
       // user-created arenas are never touched.
       const now = Date.now()
-      const hasActiveArena = (data.arenas || []).some((arena) => arena.endTime > now && arena.status !== 'finished')
+      const hasActiveArena = (data.arenas || []).some(
+        (arena) => arena.endTime > now && arena.status !== "finished"
+      )
 
       if (!hasActiveArena) {
         const endTime = nextUtcBoundary(now)
         const minutesToBoundary = Math.floor((endTime - now) / 60000)
         if (minutesToBoundary >= MIN_SEED_MINUTES) {
           const boundary = new Date(endTime)
-          const hour = String(boundary.getUTCHours()).padStart(2, '0')
-          const minute = String(boundary.getUTCMinutes()).padStart(2, '0')
-          const slot = `${boundary.getUTCFullYear()}${String(boundary.getUTCMonth() + 1).padStart(2, '0')}${String(boundary.getUTCDate()).padStart(2, '0')}-${hour}${minute}`
+          const hour = String(boundary.getUTCHours()).padStart(2, "0")
+          const minute = String(boundary.getUTCMinutes()).padStart(2, "0")
+          const slot = `${boundary.getUTCFullYear()}${String(boundary.getUTCMonth() + 1).padStart(2, "0")}${String(boundary.getUTCDate()).padStart(2, "0")}-${hour}${minute}`
           // Alternate the preset on the :00 and :30 boundaries: each
           // half-hour slot of the day maps to its own index, so a full
           // preset rotation spans one hour per preset instead of
@@ -207,14 +247,15 @@ class ActiveArenas extends LitElement {
           // 23:30 slot ending at 00:00 stays on the day set.
           const nowHour = new Date(now).getUTCHours()
           const presets = nowHour < 8 ? NIGHT_PRESETS : HOURLY_PRESETS
-          const slotIndex = (2 * boundary.getUTCHours() + halfHourIndex) % presets.length
+          const slotIndex =
+            (2 * boundary.getUTCHours() + halfHourIndex) % presets.length
           const hourlyPreset = presets[slotIndex]
           await fetch(`${API_BASE}/api/arena`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               id: `arena-hourly-${slot}`,
-              creatorId: 'hourly-arena',
+              creatorId: "hourly-arena",
               creatorName: hourlyPreset.name,
               ruleType: hourlyPreset.ruleType,
               options: hourlyPreset.options,
@@ -223,43 +264,50 @@ class ActiveArenas extends LitElement {
           })
           response = await fetch(`${API_BASE}/api/arena`)
           data = await response.json()
-          if (!response.ok) throw new Error(data.error || `Unable to reload Arenas (${response.status})`)
+          if (!response.ok)
+            throw new Error(
+              data.error || `Unable to reload Arenas (${response.status})`
+            )
         }
       }
 
-      this._arenas = (data.arenas || []).sort((a, b) => b.createdAt - a.createdAt)
-      this._error = ''
+      this._arenas = (data.arenas || []).sort(
+        (a, b) => b.createdAt - a.createdAt
+      )
+      this._error = ""
       this.dispatchEvent(
-        new CustomEvent('arenas-loaded', {
+        new CustomEvent("arenas-loaded", {
           detail: { arenas: this._arenas },
           bubbles: true,
           composed: true,
-        }),
+        })
       )
     } catch (error) {
-      this._error = error.message || 'Unable to load Arenas.'
+      this._error = error.message || "Unable to load Arenas."
     }
   }
 
   get _activeArenas() {
     const now = Date.now()
-    return this._arenas.filter((arena) => arena.endTime > now && arena.status !== 'finished')
+    return this._arenas.filter(
+      (arena) => arena.endTime > now && arena.status !== "finished"
+    )
   }
 
   _onSelect(arenaId) {
     this.dispatchEvent(
-      new CustomEvent('arena-select', {
+      new CustomEvent("arena-select", {
         detail: { arenaId },
         bubbles: true,
         composed: true,
-      }),
+      })
     )
   }
 
   render() {
     const active = this._activeArenas
     return html`
-      ${this.heading ? html`<h2 class="title">${this.heading}</h2>` : ''}
+      ${this.heading ? html`<h2 class="title">${this.heading}</h2>` : ""}
       ${
         this._error && !active.length
           ? html`<div class="error">Could not load arenas.</div>`
@@ -273,4 +321,4 @@ class ActiveArenas extends LitElement {
   }
 }
 
-customElements.define('active-arenas', ActiveArenas)
+customElements.define("active-arenas", ActiveArenas)

@@ -1,7 +1,10 @@
-import { LitElement, html, css } from 'lit'
-import { SHARED_STYLES, CHALLENGE_MODAL_STYLES } from './styles.js'
+import { LitElement, html, css } from "lit"
+import { SHARED_STYLES, CHALLENGE_MODAL_STYLES } from "./styles.js"
 
-const emit = (el, type, detail) => el.dispatchEvent(new CustomEvent(type, { detail, bubbles: true, composed: true }))
+const emit = (el, type, detail) =>
+  el.dispatchEvent(
+    new CustomEvent(type, { detail, bubbles: true, composed: true })
+  )
 
 // Explicit schemes only: keeps bare text like "example.com" or "e.g." as plain text
 // and means a javascript:/data: URI can never be matched.
@@ -12,7 +15,7 @@ const TRAILING_PUNCTUATION = /[.,!?;:)\]}'"»]+$/
  * that open in a new tab. Text fragments keep a normal text binding so Lit escapes
  * them — message text comes from other players, so it is never fed to unsafeHTML.
  */
-const linkify = (text = '') => {
+const linkify = (text = "") => {
   const src = String(text)
   const parts = []
   // Fresh regex per call so the global lastIndex never leaks between messages.
@@ -21,12 +24,15 @@ const linkify = (text = '') => {
   let m
   while ((m = pattern.exec(src)) !== null) {
     // Trailing sentence punctuation belongs to the message, not the URL.
-    const url = m[0].replace(TRAILING_PUNCTUATION, '')
+    const url = m[0].replace(TRAILING_PUNCTUATION, "")
     if (m.index > last) parts.push(src.slice(last, m.index))
     parts.push(
-      html`<a href=${/^www\./i.test(url) ? `https://${url}` : url} target="_blank" rel="noopener noreferrer"
+      html`<a
+        href=${/^www\./i.test(url) ? `https://${url}` : url}
+        target="_blank"
+        rel="noopener noreferrer"
         >${url}</a
-      >`,
+      >`
     )
     parts.push(src.slice(m.index + url.length, m.index + m[0].length))
     last = m.index + m[0].length
@@ -164,7 +170,7 @@ class MessageModal extends LitElement {
   }
 
   willUpdate(changed) {
-    if (changed.has('lobby') && this.lobby && !this._lobbyBound) {
+    if (changed.has("lobby") && this.lobby && !this._lobbyBound) {
       this._lobbyBound = true
       this.lobby.onChat((msg) => {
         // Another document owns chat right now: discard rather than queue it.
@@ -177,45 +183,52 @@ class MessageModal extends LitElement {
         if (key !== this.targetId) {
           const count = (this._unread.get(key) ?? 0) + 1
           this._unread = new Map(this._unread).set(key, count)
-          emit(this, 'unread-changed', { userId: key, count })
+          emit(this, "unread-changed", { userId: key, count })
         }
         this.requestUpdate()
       })
     }
     // Clear unread when opening a conversation
-    if (changed.has('targetId') && this.targetId) {
+    if (changed.has("targetId") && this.targetId) {
       if (this._unread.has(this.targetId)) {
         this._unread = new Map(this._unread).set(this.targetId, 0)
-        emit(this, 'unread-changed', { userId: this.targetId, count: 0 })
+        emit(this, "unread-changed", { userId: this.targetId, count: 0 })
       }
     }
   }
 
   _send(e) {
     e.preventDefault()
-    const input = this.shadowRoot.querySelector('input')
+    const input = this.shadowRoot.querySelector("input")
     const text = input.value.trim()
     if (!text || !this.lobby || !this.targetId) return
     this.lobby.sendChat(this.targetId, text)
     // Optimistically add to thread
     const myId = this.lobby.currentUser.userId
-    const msg = { messageType: 'chat', senderId: myId, recipientId: this.targetId, text }
+    const msg = {
+      messageType: "chat",
+      senderId: myId,
+      recipientId: this.targetId,
+      text,
+    }
     const thread = [...(this._messages.get(this.targetId) ?? []), msg]
     this._messages = new Map(this._messages).set(this.targetId, thread)
-    input.value = ''
+    input.value = ""
     this.requestUpdate()
   }
 
   updated(changedProperties) {
-    if (changedProperties.has('targetId')) {
-      const thread = this.shadowRoot.querySelector('.thread')
+    if (changedProperties.has("targetId")) {
+      const thread = this.shadowRoot.querySelector(".thread")
       if (thread) thread.scrollTop = thread.scrollHeight
-      const input = this.shadowRoot.querySelector('input')
+      const input = this.shadowRoot.querySelector("input")
       if (input) input.focus()
-    } else if (changedProperties.has('_messages')) {
-      const oldMessages = changedProperties.get('_messages')
-      if (this._messages.get(this.targetId) !== oldMessages?.get(this.targetId)) {
-        const thread = this.shadowRoot.querySelector('.thread')
+    } else if (changedProperties.has("_messages")) {
+      const oldMessages = changedProperties.get("_messages")
+      if (
+        this._messages.get(this.targetId) !== oldMessages?.get(this.targetId)
+      ) {
+        const thread = this.shadowRoot.querySelector(".thread")
         if (thread) thread.scrollTop = thread.scrollHeight
       }
     }
@@ -225,26 +238,47 @@ class MessageModal extends LitElement {
     if (!this.targetId) return html``
     const myId = this.lobby?.currentUser?.userId
     const thread = this._messages.get(this.targetId) ?? []
-    return html` <div class="backdrop" @click=${(e) => e.target === e.currentTarget && emit(this, 'close')}>
-      <div class="modal" role="dialog" aria-modal="true" aria-label="Chat with ${this.targetName}">
+    return html` <div
+      class="backdrop"
+      @click=${(e) => e.target === e.currentTarget && emit(this, "close")}
+    >
+      <div
+        class="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Chat with ${this.targetName}"
+      >
         <h3>💬 ${this.targetName}</h3>
         <div class="thread">
           ${
             thread.length === 0
               ? html`<div class="empty">No messages yet</div>`
               : thread.map(
-                  (m) => html`<div class="msg ${m.senderId === myId ? 'mine' : 'theirs'}">${linkify(m.text)}</div>`,
+                  (m) =>
+                    html`<div
+                      class="msg ${m.senderId === myId ? "mine" : "theirs"}"
+                    >
+                      ${linkify(m.text)}
+                    </div>`
                 )
           }
         </div>
         <form class="compose" @submit=${this._send}>
-          <input type="text" name="message" placeholder="Message…" autocomplete="off" aria-label="Message text" />
+          <input
+            type="text"
+            name="message"
+            placeholder="Message…"
+            autocomplete="off"
+            aria-label="Message text"
+          />
           <button type="submit" aria-label="Send message">➤</button>
         </form>
-        <button class="cancel" @click=${() => emit(this, 'close')}>Close</button>
+        <button class="cancel" @click=${() => emit(this, "close")}>
+          Close
+        </button>
       </div>
     </div>`
   }
 }
 
-customElements.define('message-modal', MessageModal)
+customElements.define("message-modal", MessageModal)

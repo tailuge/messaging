@@ -1,5 +1,11 @@
-import { PresenceMessage } from '../src/types'
-import { startContainer, stopContainer, createTestClient, getServer, wait } from './utils'
+import { PresenceMessage } from "../src/types"
+import {
+  startContainer,
+  stopContainer,
+  createTestClient,
+  getServer,
+  wait,
+} from "./utils"
 
 // Reproduction for lostchallenge.md, run against the real Nchan image (the same
 // docker/nginx.conf and docker/nchan_meta.js the server deploys).
@@ -17,7 +23,7 @@ type HeldChallenge = { challenger: string; challengee: string; since: number }
 
 async function fetchOpenChallenges(): Promise<HeldChallenge[]> {
   const response = await fetch(`http://${getServer()}/api/challenges`, {
-    cache: 'no-store',
+    cache: "no-store",
   })
   expect(response.ok).toBe(true)
   const body = (await response.json()) as { challenges: HeldChallenge[] }
@@ -25,37 +31,48 @@ async function fetchOpenChallenges(): Promise<HeldChallenge[]> {
 }
 
 // Polls an async check until it returns true, or throws with the last value.
-async function pollUntil(check: () => Promise<boolean>, timeout = 3000, what = 'condition'): Promise<void> {
+async function pollUntil(
+  check: () => Promise<boolean>,
+  timeout = 3000,
+  what = "condition"
+): Promise<void> {
   const start = Date.now()
   while (true) {
     if (await check()) return
     if (Date.now() - start > timeout) {
-      throw new Error(`pollUntil timeout after ${timeout}ms waiting for ${what}`)
+      throw new Error(
+        `pollUntil timeout after ${timeout}ms waiting for ${what}`
+      )
     }
     await wait(250)
   }
 }
 
-async function isHeld(challenger: string, challengee: string): Promise<boolean> {
+async function isHeld(
+  challenger: string,
+  challengee: string
+): Promise<boolean> {
   const held = await fetchOpenChallenges()
-  return held.some((c) => c.challenger === challenger && c.challengee === challengee)
+  return held.some(
+    (c) => c.challenger === challenger && c.challengee === challengee
+  )
 }
 
 const alice: PresenceMessage = {
-  messageType: 'presence',
-  type: 'join',
-  userId: 'lost-alice',
-  userName: 'Alice',
+  messageType: "presence",
+  type: "join",
+  userId: "lost-alice",
+  userName: "Alice",
 }
 
 const bob: PresenceMessage = {
-  messageType: 'presence',
-  type: 'join',
-  userId: 'lost-bob',
-  userName: 'Bob',
+  messageType: "presence",
+  type: "join",
+  userId: "lost-bob",
+  userName: "Bob",
 }
 
-describe('lostchallenge - offers sent while the target is between game and lobby', () => {
+describe("lostchallenge - offers sent while the target is between game and lobby", () => {
   beforeAll(async () => {
     await startContainer()
   }, 30000)
@@ -64,7 +81,7 @@ describe('lostchallenge - offers sent while the target is between game and lobby
     await stopContainer()
   })
 
-  it('delivers a held offer when the target arrives in the lobby', async () => {
+  it("delivers a held offer when the target arrives in the lobby", async () => {
     // Alice waits in the lobby.
     const clientA = createTestClient()
     const lobbyA = await clientA.joinLobby(alice)
@@ -72,7 +89,7 @@ describe('lostchallenge - offers sent while the target is between game and lobby
 
     // Bob is on a game page: in the lobby, but at a table.
     const clientB = createTestClient()
-    const lobbyB = await clientB.joinLobby({ ...bob, tableId: 'game-table' })
+    const lobbyB = await clientB.joinLobby({ ...bob, tableId: "game-table" })
     await new Promise<void>((r) => lobbyB.onSettled(r))
 
     // Bob leaves the game for the lobby. The game page publishes `leave` and
@@ -80,10 +97,14 @@ describe('lostchallenge - offers sent while the target is between game and lobby
     await lobbyB.leave()
 
     // Alice challenges Bob during that gap: nobody is subscribed to receive it.
-    const tableId = await lobbyA.challenge(bob.userId, 'eightball')
+    const tableId = await lobbyA.challenge(bob.userId, "eightball")
 
     // The server holds the offer already (section 11), so it is recoverable.
-    await pollUntil(() => isHeld(alice.userId, bob.userId), 3000, 'the offer to be held')
+    await pollUntil(
+      () => isHeld(alice.userId, bob.userId),
+      3000,
+      "the offer to be held"
+    )
 
     // Bob arrives in the lobby with a fresh connection.
     const clientB2 = createTestClient()
@@ -98,27 +119,35 @@ describe('lostchallenge - offers sent while the target is between game and lobby
 
     expect(offers.map((o) => o.tableId)).toContain(tableId)
     const delivered = offers.find((o) => o.tableId === tableId)
-    expect(delivered?.type).toBe('offer')
+    expect(delivered?.type).toBe("offer")
     expect(delivered?.challengerId).toBe(alice.userId)
-    expect(delivered?.ruleType).toBe('eightball')
+    expect(delivered?.ruleType).toBe("eightball")
   }, 30000)
 
-  it('clears a held offer when the challenger goes offline, but not when the target leaves', async () => {
+  it("clears a held offer when the challenger goes offline, but not when the target leaves", async () => {
     const clientA = createTestClient()
-    const lobbyA = await clientA.joinLobby({ ...alice, userId: 'clear-alice' })
+    const lobbyA = await clientA.joinLobby({ ...alice, userId: "clear-alice" })
     await new Promise<void>((r) => lobbyA.onSettled(r))
 
     const clientB = createTestClient()
-    const lobbyB = await clientB.joinLobby({ ...bob, userId: 'clear-bob' })
+    const lobbyB = await clientB.joinLobby({ ...bob, userId: "clear-bob" })
     await new Promise<void>((r) => lobbyB.onSettled(r))
 
     // The target leaves: the offer is held for precisely this case, so it survives.
     await lobbyB.leave()
-    await lobbyA.challenge('clear-bob', 'eightball')
-    await pollUntil(() => isHeld('clear-alice', 'clear-bob'), 3000, 'the offer to be held')
+    await lobbyA.challenge("clear-bob", "eightball")
+    await pollUntil(
+      () => isHeld("clear-alice", "clear-bob"),
+      3000,
+      "the offer to be held"
+    )
 
     // The challenger leaves: the target must no longer be able to accept.
     await lobbyA.leave()
-    await pollUntil(async () => !(await isHeld('clear-alice', 'clear-bob')), 7000, 'the held offer to be cleared')
+    await pollUntil(
+      async () => !(await isHeld("clear-alice", "clear-bob")),
+      7000,
+      "the held offer to be cleared"
+    )
   }, 30000)
 })

@@ -1,19 +1,19 @@
-import { html, css } from 'lit'
-import { THEME_VARS, SHARED_STYLES } from '../styles.js'
-import { userStore, StoreElement, anonName } from '../user-store.js'
+import { html, css } from "lit"
+import { THEME_VARS, SHARED_STYLES } from "../styles.js"
+import { userStore, StoreElement, anonName } from "../user-store.js"
 
 // Visual phase only: localStorage stands in for the app's KV store and
 // `storage` events provide live updates between tabs. Swap loadAll/saveAll
 // for real KV connectivity when the backend lands — the data shape below
 // already matches the tournament document spec.
-const STORE_KEY = 'billiards.tournaments'
+const STORE_KEY = "billiards.tournaments"
 
 const GAMES = [
-  { id: 'eightball', label: '8-Ball', icon: 'assets/eightball.png' },
-  { id: 'nineball', label: '9-Ball', icon: 'assets/nineball.png' },
-  { id: 'snooker', label: 'Snooker', icon: 'assets/snooker.png' },
-  { id: 'threecushion', label: '3-Cushion', icon: 'assets/threecushion.png' },
-  { id: 'sagu', label: 'Sagu', icon: 'assets/sagu.png' },
+  { id: "eightball", label: "8-Ball", icon: "assets/eightball.png" },
+  { id: "nineball", label: "9-Ball", icon: "assets/nineball.png" },
+  { id: "snooker", label: "Snooker", icon: "assets/snooker.png" },
+  { id: "threecushion", label: "3-Cushion", icon: "assets/threecushion.png" },
+  { id: "sagu", label: "Sagu", icon: "assets/sagu.png" },
 ]
 
 const SIZES = [4, 8, 16, 32]
@@ -26,20 +26,23 @@ const loadAll = () => {
   }
 }
 const saveAll = (all) => localStorage.setItem(STORE_KEY, JSON.stringify(all))
-const genId = () => 't-' + Math.random().toString(36).slice(2, 7) + Date.now().toString(36).slice(-3)
+const genId = () =>
+  "t-" +
+  Math.random().toString(36).slice(2, 7) +
+  Date.now().toString(36).slice(-3)
 
 const roundLabel = (playersLeft) =>
   playersLeft === 2
-    ? 'Final'
+    ? "Final"
     : playersLeft === 4
-      ? 'Semi-finals'
+      ? "Semi-finals"
       : playersLeft === 8
-        ? 'Quarter-finals'
+        ? "Quarter-finals"
         : `Round of ${playersLeft}`
 
 class TournamentApp extends StoreElement {
   static properties = {
-    _theme: { type: String, reflect: true, attribute: 'theme' },
+    _theme: { type: String, reflect: true, attribute: "theme" },
     _tournament: { state: true },
     _gameType: { state: true },
     _size: { state: true },
@@ -360,7 +363,7 @@ class TournamentApp extends StoreElement {
         position: relative;
       }
       .match.linked::before {
-        content: '';
+        content: "";
         position: absolute;
         left: -1.6rem;
         top: 50%;
@@ -403,12 +406,12 @@ class TournamentApp extends StoreElement {
 
   constructor() {
     super()
-    this._theme = document.documentElement.getAttribute('theme') || 'dark'
+    this._theme = document.documentElement.getAttribute("theme") || "dark"
     this._gameType = GAMES[0].id
     this._size = 8
     this._name = userStore.userName
     this._copied = false
-    this._id = new URLSearchParams(window.location.search).get('id')
+    this._id = new URLSearchParams(window.location.search).get("id")
     this._tournament = this._id ? loadAll()[this._id] || null : null
   }
 
@@ -419,16 +422,16 @@ class TournamentApp extends StoreElement {
     this._onStorage = (e) => {
       if (e.key === STORE_KEY && this._id) {
         this._tournament = loadAll()[this._id] || null
-      } else if (e.key === 'theme' && e.newValue) {
+      } else if (e.key === "theme" && e.newValue) {
         // Follow theme changes made by the host page (e.g. lobby) or other tabs.
         this._theme = e.newValue
       }
     }
-    window.addEventListener('storage', this._onStorage)
+    window.addEventListener("storage", this._onStorage)
   }
 
   disconnectedCallback() {
-    window.removeEventListener('storage', this._onStorage)
+    window.removeEventListener("storage", this._onStorage)
     clearTimeout(this._copyTimer)
     super.disconnectedCallback()
   }
@@ -447,7 +450,7 @@ class TournamentApp extends StoreElement {
       id,
       gameType: this._gameType,
       size: this._size,
-      status: 'open',
+      status: "open",
       participants: [],
       createdAt: Date.now(),
     }
@@ -457,9 +460,9 @@ class TournamentApp extends StoreElement {
 
   _join() {
     const t = this._tournament
-    if (!t || t.status !== 'open' || t.participants.length >= t.size) return
+    if (!t || t.status !== "open" || t.participants.length >= t.size) return
     if (t.participants.some((p) => p.id === userStore.clientId)) return
-    const name = (this._name || '').trim().slice(0, 12) || anonName()
+    const name = (this._name || "").trim().slice(0, 12) || anonName()
     if (name !== userStore.userName) userStore.set(userStore.clientId, name)
     t.participants = [...t.participants, { id: userStore.clientId, name }]
     this._save()
@@ -467,8 +470,8 @@ class TournamentApp extends StoreElement {
 
   _start() {
     const t = this._tournament
-    if (!t || t.status !== 'open' || t.participants.length < t.size) return
-    t.status = 'started'
+    if (!t || t.status !== "open" || t.participants.length < t.size) return
+    t.status = "started"
     this._save()
   }
 
@@ -484,7 +487,7 @@ class TournamentApp extends StoreElement {
     } catch {
       // Clipboard unavailable (non-secure context): fall back to selecting
       // the URL so the user can copy it manually.
-      const input = this.renderRoot.querySelector('.share-url')
+      const input = this.renderRoot.querySelector(".share-url")
       if (input) {
         input.focus()
         input.select()
@@ -514,13 +517,19 @@ class TournamentApp extends StoreElement {
       <div class="matches">
         ${matches.map(
           (m) =>
-            html` <div class="match ${roundIndex > 0 ? 'linked' : ''}">
+            html` <div class="match ${roundIndex > 0 ? "linked" : ""}">
               ${m.map((p) =>
                 p
-                  ? html`<div class="slot"><span class="p-name">${p.name}</span></div>`
-                  : html`<div class="slot empty"><span class="p-name">${roundIndex === 0 ? '—' : '?'}</span></div>`,
+                  ? html`<div class="slot">
+                      <span class="p-name">${p.name}</span>
+                    </div>`
+                  : html`<div class="slot empty">
+                      <span class="p-name"
+                        >${roundIndex === 0 ? "—" : "?"}</span
+                      >
+                    </div>`
               )}
-            </div>`,
+            </div>`
         )}
       </div>
     </div>`
@@ -535,7 +544,7 @@ class TournamentApp extends StoreElement {
           ${GAMES.map(
             (g) =>
               html` <button
-                class="game-btn ${this._gameType === g.id ? 'selected' : ''}"
+                class="game-btn ${this._gameType === g.id ? "selected" : ""}"
                 role="radio"
                 aria-checked="${this._gameType === g.id}"
                 @click=${() => {
@@ -544,7 +553,7 @@ class TournamentApp extends StoreElement {
               >
                 <img src="${g.icon}" alt="" width="28" height="28" />
                 <span>${g.label}</span>
-              </button>`,
+              </button>`
           )}
         </div>
       </div>
@@ -554,7 +563,7 @@ class TournamentApp extends StoreElement {
           ${SIZES.map(
             (s) =>
               html` <button
-                class="size-btn ${this._size === s ? 'selected' : ''}"
+                class="size-btn ${this._size === s ? "selected" : ""}"
                 role="radio"
                 aria-checked="${this._size === s}"
                 @click=${() => {
@@ -562,12 +571,17 @@ class TournamentApp extends StoreElement {
                 }}
               >
                 ${s}
-              </button>`,
+              </button>`
           )}
         </div>
       </div>
-      <button class="btn-challenge create-btn" @click=${this._create}>Create Tournament</button>
-      <p class="note">Preview mode — tournaments are stored in this browser until backend storage is connected.</p>
+      <button class="btn-challenge create-btn" @click=${this._create}>
+        Create Tournament
+      </button>
+      <p class="note">
+        Preview mode — tournaments are stored in this browser until backend
+        storage is connected.
+      </p>
     </div>`
   }
 
@@ -577,14 +591,15 @@ class TournamentApp extends StoreElement {
       return html` <div class="panel">
         <div class="panel-title">Tournament not found</div>
         <p class="status-line">
-          This tournament isn't in this browser's preview storage. Until backend storage is connected, tournaments only
-          exist in the browser that created them.
+          This tournament isn't in this browser's preview storage. Until backend
+          storage is connected, tournaments only exist in the browser that
+          created them.
         </p>
         <p><a href="tournament.html">← Create a new tournament</a></p>
       </div>`
     }
     const game = GAMES.find((g) => g.id === t.gameType) ?? GAMES[0]
-    const open = t.status === 'open'
+    const open = t.status === "open"
     const count = t.participants.length
     const full = count >= t.size
     const missing = t.size - count
@@ -595,7 +610,9 @@ class TournamentApp extends StoreElement {
         <div class="head-row">
           <img src="${game.icon}" alt="" width="28" height="28" />
           <h2 class="t-title">${game.label} Tournament</h2>
-          <span class="pill ${open ? 'open' : 'started'}" role="status">${open ? 'OPEN' : 'STARTED'}</span>
+          <span class="pill ${open ? "open" : "started"}" role="status"
+            >${open ? "OPEN" : "STARTED"}</span
+          >
         </div>
         <div class="count">${count} / ${t.size} players registered</div>
         <div class="share-row">
@@ -606,16 +623,22 @@ class TournamentApp extends StoreElement {
             aria-label="Shareable tournament URL"
             @focus="${(e) => e.target.select()}/"
           />
-          <button @click=${this._copy} aria-label="Copy tournament link">${this._copied ? '✓ Copied' : 'Copy'}</button>
+          <button @click=${this._copy} aria-label="Copy tournament link">
+            ${this._copied ? "✓ Copied" : "Copy"}
+          </button>
         </div>
       </div>
       <div class="panel">
         <div class="panel-title">Registration</div>
         ${
           !open
-            ? html`<p class="status-line">Registration closed — the tournament has started.</p>`
+            ? html`<p class="status-line">
+                Registration closed — the tournament has started.
+              </p>`
             : joined
-              ? html`<p class="status-line ok">✓ You're registered as ${userStore.userName}.</p>`
+              ? html`<p class="status-line ok">
+                  ✓ You're registered as ${userStore.userName}.
+                </p>`
               : full
                 ? html`<p class="status-line">Tournament is full.</p>`
                 : html` <div class="join-row">
@@ -627,22 +650,25 @@ class TournamentApp extends StoreElement {
                       @input=${(e) => {
                         this._name = e.target.value
                       }}
-                      @keydown="${(e) => e.key === 'Enter' && this._join()}/"
+                      @keydown="${(e) => e.key === "Enter" && this._join()}/"
                     />
-                    <button class="btn-challenge" @click=${this._join}>Join Tournament</button>
+                    <button class="btn-challenge" @click=${this._join}>
+                      Join Tournament
+                    </button>
                   </div>`
         }
         <ul class="players" aria-label="Registered players">
           ${t.participants.map(
             (p, i) =>
-              html` <li class="${p.id === userStore.clientId ? 'you' : ''}">
-                <span class="seed">#${i + 1}</span><span class="p-name">${p.name}</span>
-                ${p.id === userStore.clientId ? html`<span class="you-tag">you</span>` : ''}
-              </li>`,
+              html` <li class="${p.id === userStore.clientId ? "you" : ""}">
+                <span class="seed">#${i + 1}</span
+                ><span class="p-name">${p.name}</span>
+                ${p.id === userStore.clientId ? html`<span class="you-tag">you</span>` : ""}
+              </li>`
           )}
-          ${open && !full ? html`<li class="open-slot">Waiting for ${missing} more player${missing === 1 ? '' : 's'}…</li>` : ''}
+          ${open && !full ? html`<li class="open-slot">Waiting for ${missing} more player${missing === 1 ? "" : "s"}…</li>` : ""}
         </ul>
-        ${open && full ? html`<button class="btn-accept start-btn" @click=${this._start}>START TOURNAMENT</button>` : ''}
+        ${open && full ? html`<button class="btn-accept start-btn" @click=${this._start}>START TOURNAMENT</button>` : ""}
       </div>
       <div class="panel">
         <div class="panel-title">Bracket</div>
@@ -652,7 +678,9 @@ class TournamentApp extends StoreElement {
             <div class="round champion">
               <div class="round-title">Champion</div>
               <div class="matches">
-                <div class="match linked"><div class="slot empty big">🏆 ?</div></div>
+                <div class="match linked">
+                  <div class="slot empty big">🏆 ?</div>
+                </div>
               </div>
             </div>
           </div>
@@ -664,11 +692,17 @@ class TournamentApp extends StoreElement {
     return html` <div class="container">
       ${this._id ? this._renderTournament() : this._renderCreate()}
       <footer class="foot">
-        Part of <a href="https://github.com/tailuge/billiards" target="_blank" rel="noopener">tailuge/billiards</a> —
-        free online billiards.
+        Part of
+        <a
+          href="https://github.com/tailuge/billiards"
+          target="_blank"
+          rel="noopener"
+          >tailuge/billiards</a
+        >
+        — free online billiards.
       </footer>
     </div>`
   }
 }
 
-customElements.define('tournament-app', TournamentApp)
+customElements.define("tournament-app", TournamentApp)

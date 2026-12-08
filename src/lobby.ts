@@ -1,7 +1,15 @@
-import { NchanClient, Subscription } from './nchanclient'
-import { PresenceMessage, ChallengeMessage, parseMessage, ChatMessage } from './types'
-import { getUID } from './utils/uid'
-import { MessageDeduplicator, AUTO_LEAVE_REJOIN_GRACE_MS } from './MessageDeduplicator'
+import { NchanClient, Subscription } from "./nchanclient"
+import {
+  PresenceMessage,
+  ChallengeMessage,
+  parseMessage,
+  ChatMessage,
+} from "./types"
+import { getUID } from "./utils/uid"
+import {
+  MessageDeduplicator,
+  AUTO_LEAVE_REJOIN_GRACE_MS,
+} from "./MessageDeduplicator"
 
 export interface LobbyOptions {
   heartbeatInterval?: number
@@ -12,13 +20,21 @@ export interface LobbyOptions {
    * human-originated offer (lobby and arena); bot challenges never reach the
    * library. Not awaited, so it cannot block or fail the challenge.
    */
-  onChallengeSent?: (challenge: { challengeeId: string; ruleType: string; tableId: string }) => void | Promise<void>
+  onChallengeSent?: (challenge: {
+    challengeeId: string
+    ruleType: string
+    tableId: string
+  }) => void | Promise<void>
   /**
    * Invoked after an outgoing challenge accept is published, before the presence
    * update. Fires for every human-originated accept (lobby and arena). Not
    * awaited, so it cannot block or fail the accept.
    */
-  onChallengeAccepted?: (challenge: { challengerId: string; ruleType: string; tableId: string }) => void | Promise<void>
+  onChallengeAccepted?: (challenge: {
+    challengerId: string
+    ruleType: string
+    tableId: string
+  }) => void | Promise<void>
 }
 
 /**
@@ -27,13 +43,17 @@ export interface LobbyOptions {
  * unchanged, and an explicit `null` means the field was cleared. Merging keeps the
  * records listeners see complete, whatever the publisher chose to send.
  */
-function mergePresence(previous: PresenceMessage, frame: PresenceMessage): PresenceMessage {
+function mergePresence(
+  previous: PresenceMessage,
+  frame: PresenceMessage
+): PresenceMessage {
   const merged: Record<string, unknown> = { ...previous, ...frame }
   for (const [key, value] of Object.entries(frame)) {
     if (value === null) delete merged[key]
   }
   // meta is diffed too, so a frame may carry only `ts`: keep the rest (ua, country, ...).
-  if (previous.meta || frame.meta) merged.meta = { ...previous.meta, ...frame.meta }
+  if (previous.meta || frame.meta)
+    merged.meta = { ...previous.meta, ...frame.meta }
   return merged as unknown as PresenceMessage
 }
 
@@ -64,7 +84,7 @@ export class Lobby {
   constructor(
     private nchan: NchanClient,
     public currentUser: PresenceMessage,
-    private options: LobbyOptions = {},
+    private options: LobbyOptions = {}
   ) {
     this.heartbeatInterval = options.heartbeatInterval || 120000
   }
@@ -83,10 +103,12 @@ export class Lobby {
    * re-emitted, including in the whole-frame fallbacks. Every reader tests
    * these fields for truthiness, so `''` reads as "available".
    */
-  private presenceFrame(update: Partial<PresenceMessage> = {}): PresenceMessage {
+  private presenceFrame(
+    update: Partial<PresenceMessage> = {}
+  ): PresenceMessage {
     const frame: PresenceMessage = { ...this.currentUser, ...update }
-    if (!frame.tableId) frame.tableId = ''
-    if (!frame.arenaId) frame.arenaId = ''
+    if (!frame.tableId) frame.tableId = ""
+    if (!frame.arenaId) frame.arenaId = ""
     return frame
   }
 
@@ -115,9 +137,12 @@ export class Lobby {
     if (this.isJoined) return
     this.isJoining = true
 
-    this.subscription = this.nchan.subscribePresence(this.currentUser.userId, (data) => {
-      this.handleIncomingMessage(data)
-    })
+    this.subscription = this.nchan.subscribePresence(
+      this.currentUser.userId,
+      (data) => {
+        this.handleIncomingMessage(data)
+      }
+    )
 
     this.subscription.onReconnect = () => {
       // Trigger any external reconnect handlers first (e.g., MessagingClient.resumeSession)
@@ -130,10 +155,10 @@ export class Lobby {
         // orchestrator is handling it. A heartbeat is diffed server-side and is not
         // broadcast, unlike the join frame this used to send; the snapshot repairs
         // whatever the dropped socket missed.
-        this.syncPresence({ type: 'heartbeat' })
+        this.syncPresence({ type: "heartbeat" })
           .then(() => this.refreshSnapshot())
           .catch((_e) => {
-            console.error('Failed to refresh presence on reconnect:', _e)
+            console.error("Failed to refresh presence on reconnect:", _e)
           })
       }
     }
@@ -147,7 +172,10 @@ export class Lobby {
         break
       } catch (e) {
         const delay = Math.min(Math.pow(2, attempt) * 4000, 30000)
-        console.warn(`[Lobby] Initial presence publish failed (attempt ${attempt}), retrying in ${delay}ms:`, e)
+        console.warn(
+          `[Lobby] Initial presence publish failed (attempt ${attempt}), retrying in ${delay}ms:`,
+          e
+        )
         await new Promise((r) => setTimeout(r, delay))
       }
     }
@@ -159,9 +187,12 @@ export class Lobby {
     // Offers held for us while we were away. A live copy of the same offer may
     // already be buffered, so match on tableId to avoid emitting it twice.
     if (snapshot) {
-      const seen = new Set(this.unsettledChallengeMessages.map((m) => m.tableId))
+      const seen = new Set(
+        this.unsettledChallengeMessages.map((m) => m.tableId)
+      )
       for (const offer of snapshot.challenges) {
-        if (!seen.has(offer.tableId)) this.unsettledChallengeMessages.push(offer)
+        if (!seen.has(offer.tableId))
+          this.unsettledChallengeMessages.push(offer)
       }
     }
 
@@ -190,12 +221,16 @@ export class Lobby {
   }
 
   private async fetchSnapshot(
-    userId?: string,
-  ): Promise<{ ts: number; users: PresenceMessage[]; challenges: ChallengeMessage[] } | null> {
+    userId?: string
+  ): Promise<{
+    ts: number
+    users: PresenceMessage[]
+    challenges: ChallengeMessage[]
+  } | null> {
     try {
       return await this.nchan.fetchPresenceSnapshot(userId)
     } catch (e) {
-      console.warn('[Lobby] Presence snapshot failed:', e)
+      console.warn("[Lobby] Presence snapshot failed:", e)
       return null
     }
   }
@@ -226,14 +261,14 @@ export class Lobby {
       this.heartbeatTimer = setTimeout(
         async () => {
           try {
-            await this.syncPresence({ type: 'heartbeat' })
+            await this.syncPresence({ type: "heartbeat" })
           } catch {
             // Heartbeat failures (e.g. a 429 from the rate limiter) are retried
             // on the next tick; keep them off the console.
           }
           if (this.heartbeatTimer !== undefined) schedule()
         },
-        firstTick ? 3000 : this.heartbeatInterval,
+        firstTick ? 3000 : this.heartbeatInterval
       )
       this.heartbeatTimer.unref?.()
       firstTick = false
@@ -298,7 +333,7 @@ export class Lobby {
     this.currentUser = { ...this.currentUser, ...update }
     // Treat status changes as heartbeat frames so peers apply them to existing
     // users. The HTTP endpoint publishes the frame only when fields changed.
-    await this.syncPresence({ type: 'heartbeat' })
+    await this.syncPresence({ type: "heartbeat" })
   }
 
   /**
@@ -315,7 +350,7 @@ export class Lobby {
       return
     }
     const presence = this.presenceFrame(update)
-    if (presence.type === 'heartbeat') {
+    if (presence.type === "heartbeat") {
       await this.nchan.publishPresenceHeartbeat(presence)
     } else {
       await this.nchan.publishPresence(presence)
@@ -330,8 +365,10 @@ export class Lobby {
   private safeEmit(name: string, emit: () => void | Promise<void>): void {
     try {
       const result = emit()
-      if (result && typeof (result as Promise<void>).catch === 'function') {
-        ;(result as Promise<void>).catch((e) => console.error(`[Lobby] ${name} hook failed:`, e))
+      if (result && typeof (result as Promise<void>).catch === "function") {
+        ;(result as Promise<void>).catch((e) =>
+          console.error(`[Lobby] ${name} hook failed:`, e)
+        )
       }
     } catch (e) {
       console.error(`[Lobby] ${name} hook failed:`, e)
@@ -347,11 +384,11 @@ export class Lobby {
     ruleType: string,
     options?: Record<string, string>,
     nextTurnId?: string,
-    custom?: Record<string, unknown>,
+    custom?: Record<string, unknown>
   ): Promise<string> {
     const tableId = getUID()
     await this.nchan.publishChallenge({
-      type: 'offer',
+      type: "offer",
       challengerId: this.currentUser.userId,
       challengerName: this.currentUser.userName,
       challengeeId: userId,
@@ -364,7 +401,13 @@ export class Lobby {
 
     // Centralised usage hook: fires for lobby and arena offers alike. A failing
     // callback is logged, never surfaced, so analytics cannot break the challenge.
-    this.safeEmit('onChallengeSent', () => this.options.onChallengeSent?.({ challengeeId: userId, ruleType, tableId }))
+    this.safeEmit("onChallengeSent", () =>
+      this.options.onChallengeSent?.({
+        challengeeId: userId,
+        ruleType,
+        tableId,
+      })
+    )
     return tableId
   }
 
@@ -381,10 +424,10 @@ export class Lobby {
     options?: Record<string, string>,
     challengerName?: string,
     nextTurnId?: string,
-    custom?: Record<string, unknown>,
+    custom?: Record<string, unknown>
   ): Promise<void> {
     await this.nchan.publishChallenge({
-      type: 'accept',
+      type: "accept",
       challengerId: userId,
       challengerName: challengerName ?? userId,
       challengeeId: this.currentUser.userId,
@@ -398,8 +441,12 @@ export class Lobby {
     // Centralised usage hook: fired before the presence update so an analytics
     // callback (e.g. a usage PUT) overlaps that round-trip and gets a head start
     // before the caller redirects to the game.
-    this.safeEmit('onChallengeAccepted', () =>
-      this.options.onChallengeAccepted?.({ challengerId: userId, ruleType, tableId }),
+    this.safeEmit("onChallengeAccepted", () =>
+      this.options.onChallengeAccepted?.({
+        challengerId: userId,
+        ruleType,
+        tableId,
+      })
     )
 
     // Automatically update our presence to show we've joined the table
@@ -409,9 +456,13 @@ export class Lobby {
   /**
    * Decline an incoming challenge.
    */
-  async declineChallenge(userId: string, ruleType: string, challengerName?: string): Promise<void> {
+  async declineChallenge(
+    userId: string,
+    ruleType: string,
+    challengerName?: string
+  ): Promise<void> {
     await this.nchan.publishChallenge({
-      type: 'decline',
+      type: "decline",
       challengerId: userId,
       challengerName: challengerName ?? userId,
       challengeeId: this.currentUser.userId,
@@ -424,7 +475,7 @@ export class Lobby {
    */
   async cancelChallenge(userId: string, ruleType: string): Promise<void> {
     await this.nchan.publishChallenge({
-      type: 'cancel',
+      type: "cancel",
       challengerId: this.currentUser.userId,
       challengerName: this.currentUser.userName,
       challengeeId: userId,
@@ -452,11 +503,11 @@ export class Lobby {
       // A leave only means "forget this user", so it carries no presence record:
       // the server fills in the timestamp (leave.md).
       await this.nchan.publishPresence(
-        { type: 'leave', userId: this.currentUser.userId },
-        { keepalive: options.isTeardown },
+        { type: "leave", userId: this.currentUser.userId },
+        { keepalive: options.isTeardown }
       )
     } catch (e) {
-      console.error('Error leaving lobby:', e)
+      console.error("Error leaving lobby:", e)
     }
 
     this.users.clear()
@@ -472,11 +523,11 @@ export class Lobby {
     const rawMsg = parseMessage<any>(data)
     if (!rawMsg) return
 
-    if (rawMsg.messageType === 'presence') {
+    if (rawMsg.messageType === "presence") {
       this.handlePresenceUpdate(rawMsg as PresenceMessage)
-    } else if (rawMsg.messageType === 'challenge') {
+    } else if (rawMsg.messageType === "challenge") {
       this.handleChallenge(rawMsg as ChallengeMessage)
-    } else if (rawMsg.messageType === 'chat') {
+    } else if (rawMsg.messageType === "chat") {
       this.handleChat(rawMsg as ChatMessage)
     }
   }
@@ -504,7 +555,7 @@ export class Lobby {
   private applyPresence(msg: PresenceMessage): void {
     const existing = this.users.get(msg.userId)
 
-    if (msg.type === 'leave') {
+    if (msg.type === "leave") {
       if (this.shouldIgnoreAutoLeave(msg, existing)) {
         // Diagnostic: an auto-leave inside the join grace window was dropped.
         console.info(`[Lobby] ignoring auto-leave for ${msg.userId}`)
@@ -542,11 +593,11 @@ export class Lobby {
    * Emits a challenge message if the current user is the intended recipient.
    */
   private emitIfRelevant(msg: ChallengeMessage): void {
-    if (msg.type === 'offer') {
+    if (msg.type === "offer") {
       if (msg.challengeeId === this.currentUser.userId) {
         this.emitChallenge(msg)
       }
-    } else if (msg.type === 'cancel') {
+    } else if (msg.type === "cancel") {
       if (msg.challengeeId === this.currentUser.userId) {
         this.emitChallenge(msg)
       }
@@ -575,7 +626,9 @@ export class Lobby {
   }
 
   private getUsersList(): PresenceMessage[] {
-    return Array.from(this.users.values()).sort((a, b) => a.userName.localeCompare(b.userName))
+    return Array.from(this.users.values()).sort((a, b) =>
+      a.userName.localeCompare(b.userName)
+    )
   }
 
   /**
@@ -583,20 +636,29 @@ export class Lobby {
    * it arrived too soon after a fresh user join, making it likely stale
    * cleanup for the previous connection rather than a real departure.
    */
-  private shouldIgnoreAutoLeave(msg: PresenceMessage, existing?: PresenceMessage): boolean {
+  private shouldIgnoreAutoLeave(
+    msg: PresenceMessage,
+    existing?: PresenceMessage
+  ): boolean {
     if (!existing) return false
-    if (msg.type !== 'leave') return false
-    if (msg.meta?.origin !== 'internal') return false
-    if (existing.type === 'leave') return false
+    if (msg.type !== "leave") return false
+    if (msg.meta?.origin !== "internal") return false
+    if (existing.type === "leave") return false
 
     const leaveTs = msg.meta?.ts
     const existingTs = existing.meta?.ts
     if (leaveTs === undefined || existingTs === undefined) return false
 
-    return leaveTs >= existingTs && leaveTs - existingTs <= AUTO_LEAVE_REJOIN_GRACE_MS
+    return (
+      leaveTs >= existingTs &&
+      leaveTs - existingTs <= AUTO_LEAVE_REJOIN_GRACE_MS
+    )
   }
 
-  private hasMeaningfulChange(oldMsg: PresenceMessage, nextMsg: PresenceMessage): boolean {
+  private hasMeaningfulChange(
+    oldMsg: PresenceMessage,
+    nextMsg: PresenceMessage
+  ): boolean {
     return (
       oldMsg.userName !== nextMsg.userName ||
       oldMsg.tableId !== nextMsg.tableId ||
@@ -616,7 +678,9 @@ export class Lobby {
     if (this.isSettled) return
     this.isSettled = true
 
-    const challengeMessages = MessageDeduplicator.dedupeChallenges(this.unsettledChallengeMessages)
+    const challengeMessages = MessageDeduplicator.dedupeChallenges(
+      this.unsettledChallengeMessages
+    )
     for (const msg of challengeMessages) {
       this.emitIfRelevant(msg)
     }

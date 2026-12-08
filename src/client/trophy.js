@@ -1,6 +1,6 @@
-import { html, css } from 'lit'
-import { userStore, StoreElement } from './user-store.js'
-import { API_BASE, isVercel } from './utils.js'
+import { html, css } from "lit"
+import { userStore, StoreElement } from "./user-store.js"
+import { API_BASE, isVercel } from "./utils.js"
 
 // Shared in-flight/settled fetch so multiple placements (lobby + arena page)
 // trigger exactly one network request per page load. Reset on failure so a
@@ -10,11 +10,15 @@ let winnersPromise = null
 export const fetchWinners = () => {
   if (!winnersPromise) {
     winnersPromise = fetch(`${API_BASE}/api/arena/winners`)
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((r) =>
+        r.ok ? r.json() : Promise.reject(new Error(String(r.status)))
+      )
       .then((data) => {
         // API now returns [{userName, arenaId}] objects
         if (!Array.isArray(data?.winners)) return []
-        return data.winners.filter((w) => w && typeof w === 'object' && typeof w.userName === 'string')
+        return data.winners.filter(
+          (w) => w && typeof w === "object" && typeof w.userName === "string"
+        )
       })
       .catch(() => {
         winnersPromise = null // allow a retry on next connect
@@ -96,7 +100,7 @@ class TrophyItem extends StoreElement {
   _startLazy() {
     if (this._started) return
     this._started = true
-    if (typeof IntersectionObserver !== 'undefined') {
+    if (typeof IntersectionObserver !== "undefined") {
       this._observer = new IntersectionObserver((entries) => {
         if (entries.some((e) => e.isIntersecting)) {
           this._observer.disconnect()
@@ -111,7 +115,7 @@ class TrophyItem extends StoreElement {
   }
 
   _whenIdle(fn) {
-    if (typeof requestIdleCallback === 'function') {
+    if (typeof requestIdleCallback === "function") {
       requestIdleCallback(() => fn())
     } else {
       this._idleTimer = setTimeout(fn, 200)
@@ -127,7 +131,7 @@ class TrophyItem extends StoreElement {
   // and whenever the name changes (via StoreElement's requestUpdate on
   // userStore 'change').
   _recheck() {
-    const name = (userStore.userName || '').trim()
+    const name = (userStore.userName || "").trim()
     if (!name || !this._winners) {
       if (this._trophies.length) {
         this._trophies = []
@@ -137,7 +141,9 @@ class TrophyItem extends StoreElement {
     }
     if (this._trophyCheckedFor === name) return
     this._trophyCheckedFor = name
-    const trophies = this._winners.filter((w) => typeof w.userName === 'string' && w.userName.trim() === name)
+    const trophies = this._winners.filter(
+      (w) => typeof w.userName === "string" && w.userName.trim() === name
+    )
     // Only re-render if something actually changed
     if (JSON.stringify(trophies) !== JSON.stringify(this._trophies)) {
       this._trophies = trophies
@@ -163,11 +169,11 @@ class TrophyItem extends StoreElement {
               aria-label="Arena trophy - view arena ${t.arenaId}"
               >🏆</a
             >
-          `,
+          `
         )}
       </span>
     `
   }
 }
 
-customElements.define('trophy-item', TrophyItem)
+customElements.define("trophy-item", TrophyItem)

@@ -636,7 +636,9 @@
             const container = document.getElementById(group.id)
             if (container) widths.set(group.id, container.clientWidth)
           })
-          GROUPS.forEach((group) => plotGroup(group, data, widths.get(group.id)))
+          GROUPS.forEach((group) =>
+            plotGroup(group, data, widths.get(group.id))
+          )
           plotBlogCharts(data)
         } catch (error) {
           console.error(`Could not load usage charts: ${error.message}`)
@@ -1336,9 +1338,7 @@
             "http://www.w3.org/2000/svg",
             "title"
           )
-          title.textContent = `${countryName(code)} · ${count} ${
-            count === 1 ? "visitor" : "visitors"
-          }`
+          title.textContent = `${countryName(code)} · ${count} ${count === 1 ? "visitor" : "visitors"}`
           hit.appendChild(title)
           // After the pin, not before: the hit circle must be the topmost
           // element or the pin underneath would swallow the hover.

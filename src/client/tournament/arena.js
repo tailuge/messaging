@@ -1,16 +1,16 @@
-import { LitElement, html, css } from 'lit'
-import { THEME_VARS, SHARED_STYLES } from '../styles.js'
-import { userStore } from '../user-store.js'
-import { ARENA_ROW_STYLES, arenaRow } from '../active-arenas.js'
-import { API_BASE, CLIENTVERSION, formatVersion } from '../utils.js'
-import '../active-arenas.js'
-import '../user-badge.js'
-import '../trophy.js'
-import './arena-create-form.js'
+import { LitElement, html, css } from "lit"
+import { THEME_VARS, SHARED_STYLES } from "../styles.js"
+import { userStore } from "../user-store.js"
+import { ARENA_ROW_STYLES, arenaRow } from "../active-arenas.js"
+import { API_BASE, CLIENTVERSION, formatVersion } from "../utils.js"
+import "../active-arenas.js"
+import "../user-badge.js"
+import "../trophy.js"
+import "./arena-create-form.js"
 
 class ArenaApp extends LitElement {
   static properties = {
-    _theme: { type: String, reflect: true, attribute: 'theme' },
+    _theme: { type: String, reflect: true, attribute: "theme" },
     _id: { state: true },
     _ruleType: { state: true },
     _options: { state: true },
@@ -35,7 +35,7 @@ class ArenaApp extends LitElement {
         padding: 0.5rem;
         background: var(--bg);
         color: var(--text);
-        font-family: 'Exo', sans-serif;
+        font-family: "Exo", sans-serif;
         font-size: 0.85rem;
       }
       .container {
@@ -149,25 +149,28 @@ class ArenaApp extends LitElement {
 
   constructor() {
     super()
-    this._theme = document.documentElement.getAttribute('theme') || localStorage.getItem('theme') || 'dark'
-    document.documentElement.setAttribute('theme', this._theme)
+    this._theme =
+      document.documentElement.getAttribute("theme") ||
+      localStorage.getItem("theme") ||
+      "dark"
+    document.documentElement.setAttribute("theme", this._theme)
     document.documentElement.style.colorScheme = this._theme
     const params = new URLSearchParams(window.location.search)
-    const id = params.get('id') || params.get('tournamentId')
+    const id = params.get("id") || params.get("tournamentId")
     if (id) {
-      const target = new URL('./lobby', window.location.href)
-      target.searchParams.set('tournamentId', id)
+      const target = new URL("./lobby", window.location.href)
+      target.searchParams.set("tournamentId", id)
       window.location.replace(target.href)
       return
     }
-    this._ruleType = ''
+    this._ruleType = ""
     this._options = {}
     this._durationMinutes = 10
     this._createdArena = null
     this._arenas = []
     this._completedArenas = []
     this._busy = false
-    this._error = ''
+    this._error = ""
   }
 
   connectedCallback() {
@@ -189,15 +192,15 @@ class ArenaApp extends LitElement {
 
   async _create() {
     if (!this._ruleType) {
-      this._error = 'Choose game parameters first.'
+      this._error = "Choose game parameters first."
       return
     }
     this._busy = true
-    this._error = ''
+    this._error = ""
     try {
       const response = await fetch(`${API_BASE}/api/arena`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           creatorId: userStore.clientId,
           creatorName: userStore.userName,
@@ -207,42 +210,55 @@ class ArenaApp extends LitElement {
         }),
       })
       const data = await response.json()
-      if (!response.ok) throw new Error(data.error || `Create failed (${response.status})`)
+      if (!response.ok)
+        throw new Error(data.error || `Create failed (${response.status})`)
       this._createdArena = data.arena
       await this._refreshActiveArenas()
       await this._loadCompletedArenas()
     } catch (error) {
-      this._error = error.message || 'Unable to create Arena.'
+      this._error = error.message || "Unable to create Arena."
     } finally {
       this._busy = false
     }
   }
 
   _backToLobby() {
-    window.location.href = './lobby'
+    window.location.href = "./lobby"
   }
 
   _renderHeader() {
     return html`<header class="topbar">
-      <a href="https://billiards.tailuge.workers.dev/lobby" class="topbrand" aria-label="Billiards lobby"
+      <a
+        href="https://billiards.tailuge.workers.dev/lobby"
+        class="topbrand"
+        aria-label="Billiards lobby"
         ><img src="assets/threecushion.png" class="logo" alt=""
       /></a>
       <h1>
         <a href="https://billiards.tailuge.workers.dev/lobby">Billiards</a
-        ><a href="https://github.com/tailuge/billiards" target="_blank" rel="noopener" class="version"
+        ><a
+          href="https://github.com/tailuge/billiards"
+          target="_blank"
+          rel="noopener"
+          class="version"
           >${formatVersion(CLIENTVERSION)}</a
         >
       </h1>
       <trophy-item></trophy-item>
       <user-badge></user-badge>
-      <button class="back-lobby" type="button" @click=${this._backToLobby}>Back to lobby</button>
+      <button class="back-lobby" type="button" @click=${this._backToLobby}>
+        Back to lobby
+      </button>
     </header>`
   }
 
   _arenaUrl() {
-    if (!this._createdArena) return ''
+    if (!this._createdArena) return ""
     const origin = window.location.origin
-    const basePath = window.location.pathname.replace(/\/tournament\/[^/]*$/, '/lobby')
+    const basePath = window.location.pathname.replace(
+      /\/tournament\/[^/]*$/,
+      "/lobby"
+    )
     return `${origin}${basePath}?tournamentId=${encodeURIComponent(this._createdArena.id)}`
   }
 
@@ -251,7 +267,7 @@ class ArenaApp extends LitElement {
     try {
       await navigator.clipboard.writeText(url)
     } catch {
-      const input = this.renderRoot.querySelector('.url input')
+      const input = this.renderRoot.querySelector(".url input")
       if (input) {
         input.focus()
         input.select()
@@ -265,7 +281,7 @@ class ArenaApp extends LitElement {
   }
 
   async _refreshActiveArenas() {
-    const component = this.renderRoot.querySelector('active-arenas')
+    const component = this.renderRoot.querySelector("active-arenas")
     if (component) await component.load()
   }
 
@@ -279,7 +295,10 @@ class ArenaApp extends LitElement {
 
   _renderArenaSections() {
     return html` <section class="panel">
-        <active-arenas heading="Active Arenas" @arenas-loaded=${this._onArenasLoaded}></active-arenas>
+        <active-arenas
+          heading="Active Arenas"
+          @arenas-loaded=${this._onArenasLoaded}
+        ></active-arenas>
       </section>
       <section class="panel">
         <h2 class="title">Completed Arenas</h2>
@@ -311,7 +330,10 @@ class ArenaApp extends LitElement {
         arena
           ? html`<section class="panel">
               <h2 class="title success">Arena created</h2>
-              <div class="meta">${arena.ruleType} · ${arena.durationMinutes} minutes · ${arena.status}</div>
+              <div class="meta">
+                ${arena.ruleType} · ${arena.durationMinutes} minutes ·
+                ${arena.status}
+              </div>
               <div class="url">
                 <input
                   readonly
@@ -322,11 +344,11 @@ class ArenaApp extends LitElement {
               </div>
               <p class="empty">Share this URL to invite players.</p>
             </section>`
-          : ''
+          : ""
       }
       ${this._renderArenaSections()}
     </div>`
   }
 }
 
-customElements.define('arena-app', ArenaApp)
+customElements.define("arena-app", ArenaApp)

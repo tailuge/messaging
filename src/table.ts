@@ -1,6 +1,12 @@
-import { NchanClient, Subscription } from './nchanclient'
-import { TableMessage, TableLeaveData, isSpectatorTableLeave, parseMessage, PresenceMessage } from './types'
-import { Lobby } from './lobby'
+import { NchanClient, Subscription } from "./nchanclient"
+import {
+  TableMessage,
+  TableLeaveData,
+  isSpectatorTableLeave,
+  parseMessage,
+  PresenceMessage,
+} from "./types"
+import { Lobby } from "./lobby"
 
 /**
  * Configuration for the bounded application-publish outbox.
@@ -80,7 +86,7 @@ export class Table<T = any> {
     onBothJoined?: () => void,
     /** Internal: invoked after teardown so the owning client can drop the closed session. */
     private onClosed?: () => void,
-    outbox?: TableOutboxOptions,
+    outbox?: TableOutboxOptions
   ) {
     this.maxOutboxSize = outbox?.maxSize ?? 1000
     this.initialRetryDelayMs = outbox?.initialRetryDelayMs ?? 4000
@@ -119,7 +125,9 @@ export class Table<T = any> {
    */
   join(): Promise<void> {
     if (this.isClosed) {
-      return Promise.reject(new Error(`Cannot join table ${this.tableId}: table is closed`))
+      return Promise.reject(
+        new Error(`Cannot join table ${this.tableId}: table is closed`)
+      )
     }
     if (this.isJoined) return Promise.resolve()
     if (this.joinPromise) return this.joinPromise
@@ -139,7 +147,7 @@ export class Table<T = any> {
       (data) => {
         this.handleIncomingMessage(data)
       },
-      { isSpectator: this.isSpectator },
+      { isSpectator: this.isSpectator }
     )
     // The transport reconnects internally, keeping the same Subscription and
     // Table object; re-announce the handshake and flush the outbox per
@@ -163,7 +171,7 @@ export class Table<T = any> {
       try {
         // Control path: never queued behind application publishes (handshake
         // deadlock), retried until accepted so bothJoined cannot hang.
-        await this.publishControl('joined', { id: this.userId })
+        await this.publishControl("joined", { id: this.userId })
       } catch (e) {
         // The handshake could not be announced. Tear the subscription down so a
         // retry starts clean instead of a broken half-joined state with a
@@ -192,10 +200,16 @@ export class Table<T = any> {
    */
   publish(type: string, data: T): Promise<void> {
     if (this.isClosed) {
-      return Promise.reject(new Error(`Cannot publish to table ${this.tableId}: table is closed`))
+      return Promise.reject(
+        new Error(`Cannot publish to table ${this.tableId}: table is closed`)
+      )
     }
     if (this.publishQueue.length >= this.maxOutboxSize) {
-      return Promise.reject(new Error(`Table ${this.tableId} publish queue is full (max ${this.maxOutboxSize})`))
+      return Promise.reject(
+        new Error(
+          `Table ${this.tableId} publish queue is full (max ${this.maxOutboxSize})`
+        )
+      )
     }
     return new Promise<void>((resolve, reject) => {
       this.publishQueue.push({ type, data, resolve, reject })
@@ -212,7 +226,7 @@ export class Table<T = any> {
   private handleReconnect(): void {
     if (this.isClosed || !this.isJoined) return
     if (!this.isSpectator) {
-      this.publishControl('joined', { id: this.userId }).catch((e) => {
+      this.publishControl("joined", { id: this.userId }).catch((e) => {
         console.error(`Table ${this.tableId} re-announced joined failed:`, e)
       })
     }
@@ -229,7 +243,11 @@ export class Table<T = any> {
     return new Promise<void>((resolve, reject) => {
       const attempt = (retries: number): void => {
         if (this.isClosed) {
-          reject(new Error(`Cannot publish control message to closed table ${this.tableId}`))
+          reject(
+            new Error(
+              `Cannot publish control message to closed table ${this.tableId}`
+            )
+          )
           return
         }
         this.nchan
@@ -240,7 +258,10 @@ export class Table<T = any> {
               reject(e)
               return
             }
-            const delay = Math.min(Math.pow(2, retries + 1) * this.initialRetryDelayMs, this.maxRetryDelayMs)
+            const delay = Math.min(
+              Math.pow(2, retries + 1) * this.initialRetryDelayMs,
+              this.maxRetryDelayMs
+            )
             setTimeout(() => attempt(retries + 1), delay)
           })
       }
@@ -283,7 +304,11 @@ export class Table<T = any> {
 
       const item = this.publishQueue.shift()!
       try {
-        await this.nchan.publishTable(this.tableId, { type: item.type, data: item.data }, this.userId)
+        await this.nchan.publishTable(
+          this.tableId,
+          { type: item.type, data: item.data },
+          this.userId
+        )
         this.retryAttempt = 0
         item.resolve()
       } catch (e) {
@@ -299,7 +324,10 @@ export class Table<T = any> {
   }
 
   private nextRetryDelay(): number {
-    const delay = Math.min(Math.pow(2, this.retryAttempt + 1) * this.initialRetryDelayMs, this.maxRetryDelayMs)
+    const delay = Math.min(
+      Math.pow(2, this.retryAttempt + 1) * this.initialRetryDelayMs,
+      this.maxRetryDelayMs
+    )
     this.retryAttempt++
     return delay
   }
@@ -348,15 +376,16 @@ export class Table<T = any> {
         await this.nchan.publishTable(
           this.tableId,
           {
-            type: 'table:leave',
-            data: (this.isSpectator ? { isSpectator: true } : {}) as T & TableLeaveData,
+            type: "table:leave",
+            data: (this.isSpectator ? { isSpectator: true } : {}) as T &
+              TableLeaveData,
           },
-          this.userId,
+          this.userId
         )
         // Small delay to ensure message is dispatched before closing the socket
         await new Promise((r) => setTimeout(r, 100))
       } catch (e) {
-        console.error('Error leaving table:', e)
+        console.error("Error leaving table:", e)
       }
     }
 
@@ -390,7 +419,9 @@ export class Table<T = any> {
   private rejectQueuedPublishes(): void {
     while (this.publishQueue.length > 0) {
       const item = this.publishQueue.shift()!
-      item.reject(new Error(`Table ${this.tableId} publish cancelled: table closed`))
+      item.reject(
+        new Error(`Table ${this.tableId} publish cancelled: table closed`)
+      )
     }
   }
 
@@ -406,7 +437,7 @@ export class Table<T = any> {
     // cannot re-trigger opponent-left/rejoin notifications. Messages without
     // server metadata (e.g. unit fixtures) are always delivered.
     const msgId = msg.meta?.msgId
-    if (typeof msgId === 'string') {
+    if (typeof msgId === "string") {
       if (this.seenMsgIds.has(msgId)) return
       this.seenMsgIds.set(msgId, true)
       // FIFO-bounded: the channel buffer holds 3000 messages, so only that
@@ -418,14 +449,14 @@ export class Table<T = any> {
     }
 
     // Handle system messages internally and filter them from generic onMessage.
-    if (msg.type === 'table:leave') {
+    if (msg.type === "table:leave") {
       if (msg.senderId !== this.userId && !isSpectatorTableLeave(msg)) {
         this.notifyOpponentLeft()
       }
       return // Filter out internal "table:leave" messages from onMessage listeners
     }
 
-    if (msg.type === 'joined') {
+    if (msg.type === "joined") {
       const joinData = msg.data as any
       const joinedId = joinData?.id || msg.senderId
       if (joinedId) {
@@ -435,7 +466,11 @@ export class Table<T = any> {
         }
 
         // Detect rejoin if it is the opponent, bothJoined has resolved, and opponentLeft is currently true
-        if (this.bothJoinedResolved && joinedId !== this.userId && this.opponentLeft) {
+        if (
+          this.bothJoinedResolved &&
+          joinedId !== this.userId &&
+          this.opponentLeft
+        ) {
           this.opponentLeft = false
           this.opponentRejoinedListeners.forEach((cb) => cb())
         }

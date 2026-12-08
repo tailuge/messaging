@@ -1,25 +1,25 @@
-import { LitElement, html, css } from 'lit'
-import { MessagingClient } from '../index.ts'
-import { THEME_VARS, SHARED_STYLES } from './styles.js'
-import { userStore } from './user-store.js'
-import { formatVersion, CLIENTVERSION, NCHANBASE } from './utils.js'
-import './user-badge.js'
-import './trophy.js'
-import './settings-modal.js'
+import { LitElement, html, css } from "lit"
+import { MessagingClient } from "../index.ts"
+import { THEME_VARS, SHARED_STYLES } from "./styles.js"
+import { userStore } from "./user-store.js"
+import { formatVersion, CLIENTVERSION, NCHANBASE } from "./utils.js"
+import "./user-badge.js"
+import "./trophy.js"
+import "./settings-modal.js"
 
 // The pages that use this top bar (reveal, map) are served one level below the site root
 // (`/reveal/`, `/map/`), so the logo and the lobby link are written for that depth. The
 // lobby link uses the canonical extensionless URL, which Cloudflare Workers and GitHub
 // Pages serve; the local Docker nginx has no extensionless fallback and serves only
 // `lobby.html`.
-const LOBBY_HREF = '../lobby'
-const LOGO_SRC = '../assets/threecushion.png'
+const LOBBY_HREF = "../lobby"
+const LOGO_SRC = "../assets/threecushion.png"
 
 const storedTheme = () => {
   try {
-    return localStorage.getItem('theme') || 'dark'
+    return localStorage.getItem("theme") || "dark"
   } catch {
-    return 'dark'
+    return "dark"
   }
 }
 
@@ -41,8 +41,8 @@ const storedTheme = () => {
  */
 class AppTopbar extends LitElement {
   static properties = {
-    theme: { type: String, reflect: true, attribute: 'theme' },
-    ruleType: { type: String, attribute: 'rule-type' },
+    theme: { type: String, reflect: true, attribute: "theme" },
+    ruleType: { type: String, attribute: "rule-type" },
     _hasMessage: { state: true },
   }
 
@@ -54,7 +54,7 @@ class AppTopbar extends LitElement {
         display: block;
         background: var(--bg);
         color: var(--text);
-        font-family: Exo, 'Exo Fallback', sans-serif;
+        font-family: Exo, "Exo Fallback", sans-serif;
         font-weight: 200;
         font-size: 0.85rem;
       }
@@ -196,14 +196,16 @@ class AppTopbar extends LitElement {
     this._applyTheme(this.theme)
     // Keep presence fresh when the player renames themselves in the badge
     this._onNameChanged = (e) => this._updatePresence(e)
-    document.addEventListener('user-name-changed', this._onNameChanged)
+    document.addEventListener("user-name-changed", this._onNameChanged)
     // Presence — same path as lobby
-    this._connectPresence().catch((e) => console.error('topbar presence failed', e))
+    this._connectPresence().catch((e) =>
+      console.error("topbar presence failed", e)
+    )
   }
 
   disconnectedCallback() {
     super.disconnectedCallback()
-    document.removeEventListener('user-name-changed', this._onNameChanged)
+    document.removeEventListener("user-name-changed", this._onNameChanged)
     try {
       this._lobby?.leave()
     } catch {}
@@ -215,9 +217,9 @@ class AppTopbar extends LitElement {
   // Apply a theme to the document and to this host; the host is where THEME_VARS resolves the
   // --* tokens that this component (and the islands inside it) draw with.
   _applyTheme(theme) {
-    const t = theme || 'dark'
+    const t = theme || "dark"
     this.theme = t
-    document.documentElement.setAttribute('theme', t)
+    document.documentElement.setAttribute("theme", t)
     document.documentElement.style.colorScheme = t
   }
 
@@ -226,27 +228,33 @@ class AppTopbar extends LitElement {
   _onThemeChanged(e) {
     this._applyTheme(e.detail)
     this.dispatchEvent(
-      new CustomEvent('theme-changed', {
+      new CustomEvent("theme-changed", {
         detail: this.theme,
         bubbles: true,
         composed: true,
-      }),
+      })
     )
   }
 
   async _connectPresence() {
-    const baseHost = typeof NCHANBASE !== 'undefined' && NCHANBASE ? NCHANBASE : 'billiards-network.onrender.com'
+    const baseHost =
+      typeof NCHANBASE !== "undefined" && NCHANBASE
+        ? NCHANBASE
+        : "billiards-network.onrender.com"
     let baseUrl = `https://${baseHost}`
-    if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
-      const protocol = location.protocol === 'https:' ? 'https:' : 'http:'
+    if (
+      location.hostname === "localhost" ||
+      location.hostname === "127.0.0.1"
+    ) {
+      const protocol = location.protocol === "https:" ? "https:" : "http:"
       baseUrl = `${protocol}//${location.host}`
     }
     const client = new MessagingClient({ baseUrl })
     client.setVersion(formatVersion(CLIENTVERSION))
     this._client = client
     const lobby = await client.joinLobby({
-      messageType: 'presence',
-      type: 'join',
+      messageType: "presence",
+      type: "join",
       userId: userStore.clientId,
       userName: userStore.userName,
       // Lets a host page declare what it is (e.g. `rule-type="map"` shows the torii gate in
@@ -257,18 +265,18 @@ class AppTopbar extends LitElement {
     // Hand the joined lobby to <remote-inbox>, which opens the lobby's own chat window for
     // messages that arrive while the player is on this page.
     this.dispatchEvent(
-      new CustomEvent('lobby-ready', {
+      new CustomEvent("lobby-ready", {
         detail: { lobby },
         bubbles: true,
         composed: true,
-      }),
+      })
     )
     // A challenge offer still has no UI here: flag it so the top bar shows the message icon,
     // which links back to the lobby. Accepts and declines are for the challenger, not for us.
     lobby.onChallenge((msg) => {
       // While the game document owns the offer it answers it itself, so flagging
       // it here would light this page's icon for a challenge already handled.
-      if (msg.type === 'offer' && !this._messagesPaused) {
+      if (msg.type === "offer" && !this._messagesPaused) {
         this._flagPendingMessage()
       }
     })
@@ -288,8 +296,8 @@ class AppTopbar extends LitElement {
   // where a join would broadcast the whole frame to every lobby subscriber.
   refreshPresence() {
     this._lobby
-      ?.syncPresence({ type: 'heartbeat' })
-      .catch((err) => console.error('topbar: refreshPresence failed', err))
+      ?.syncPresence({ type: "heartbeat" })
+      .catch((err) => console.error("topbar: refreshPresence failed", err))
   }
 
   // Stop this page's heartbeat while another document owns the shared `u:<userId>`
@@ -311,14 +319,14 @@ class AppTopbar extends LitElement {
   // its own chat window or challenge card for them.
   pauseMessages() {
     this._messagesPaused = true
-    const inbox = document.querySelector('remote-inbox')
+    const inbox = document.querySelector("remote-inbox")
     if (inbox) inbox.paused = true
   }
 
   // Hand chat and challenges back once the game document has closed.
   resumeMessages() {
     this._messagesPaused = false
-    const inbox = document.querySelector('remote-inbox')
+    const inbox = document.querySelector("remote-inbox")
     if (inbox) inbox.paused = false
   }
 
@@ -328,7 +336,9 @@ class AppTopbar extends LitElement {
     const detail = e.detail || {}
     const userName = detail.userName || userStore.userName
     const userId = detail.userId || userStore.clientId
-    this._lobby.updatePresence({ userId, userName }).catch((err) => console.error('topbar: updatePresence failed', err))
+    this._lobby
+      .updatePresence({ userId, userName })
+      .catch((err) => console.error("topbar: updatePresence failed", err))
   }
 
   // Lights the top-bar message icon; it stays lit until the page is left for the lobby.
@@ -345,23 +355,29 @@ class AppTopbar extends LitElement {
         /></a>
         <h1 class="title">
           <a href=${LOBBY_HREF}>Billiards</a
-          ><a href="https://github.com/tailuge/billiards" target="_blank" rel="noopener" class="version"
+          ><a
+            href="https://github.com/tailuge/billiards"
+            target="_blank"
+            rel="noopener"
+            class="version"
             >${formatVersion(CLIENTVERSION)}</a
           >
         </h1>
         <a
-          class="top-link ${this._hasMessage ? 'top-link--alert' : ''}"
+          class="top-link ${this._hasMessage ? "top-link--alert" : ""}"
           href=${LOBBY_HREF}
-          aria-label=${this._hasMessage ? 'New challenge — open the lobby' : 'Back to the lobby'}
-          title=${this._hasMessage ? 'New challenge' : 'Back to the lobby'}
-          >${this._hasMessage ? '💬' : 'Lobby'}</a
+          aria-label=${this._hasMessage ? "New challenge — open the lobby" : "Back to the lobby"}
+          title=${this._hasMessage ? "New challenge" : "Back to the lobby"}
+          >${this._hasMessage ? "💬" : "Lobby"}</a
         >
         <trophy-item></trophy-item>
         <user-badge></user-badge>
-        <settings-modal @theme-changed=${(e) => this._onThemeChanged(e)}></settings-modal>
+        <settings-modal
+          @theme-changed=${(e) => this._onThemeChanged(e)}
+        ></settings-modal>
       </header>
     `
   }
 }
 
-customElements.define('app-topbar', AppTopbar)
+customElements.define("app-topbar", AppTopbar)

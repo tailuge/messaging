@@ -1,17 +1,23 @@
-import { LitElement, html, css } from 'lit'
-import { gameUrl, API_BASE, fetchArena, GAME_LAUNCH_DELAY_MS } from '../utils.js'
-import { THEME_VARS, SHARED_STYLES } from '../styles.js'
-import { userStore, isAnonymousName } from '../user-store.js'
-import './podium.js'
-import './arena-leaderboard.js'
+import { html, css } from "lit"
+import { I18nElement, i18n } from "../i18n.js"
+import {
+  gameUrl,
+  API_BASE,
+  fetchArena,
+  GAME_LAUNCH_DELAY_MS,
+} from "../utils.js"
+import { THEME_VARS, SHARED_STYLES } from "../styles.js"
+import { userStore, isAnonymousName } from "../user-store.js"
+import "./podium.js"
+import "./arena-leaderboard.js"
 
 // Bot player IDs that require direct game launch rather than a lobby challenge.
 // Keep the legacy IDs here too so Arenas created before the current API naming
 // convention still pair with their seeded bots correctly.
-const BOT_IDS = new Set(['bot-thefarjaw', 'bot-clawbreak'])
+const BOT_IDS = new Set(["bot-thefarjaw", "bot-clawbreak"])
 const BOT_NAMES = {
-  'bot-thefarjaw': 'TheFarJaw',
-  'bot-clawbreak': 'ClawBreak',
+  "bot-thefarjaw": "TheFarJaw",
+  "bot-clawbreak": "ClawBreak",
 }
 const isBotId = (playerId) => BOT_IDS.has(playerId)
 
@@ -21,7 +27,7 @@ const HUMAN_PAIRING_COUNTDOWN_SECONDS = 5
 // How long to show "Paired with <name>" before returning to leaderboard.
 const PAIRED_DISPLAY_MS = 2000
 
-class ArenaView extends LitElement {
+class ArenaView extends I18nElement {
   static properties = {
     arenaId: { type: String },
     lobby: { type: Object },
@@ -47,7 +53,7 @@ class ArenaView extends LitElement {
         box-sizing: border-box;
         background: var(--surface);
         color: var(--text);
-        font-family: 'Exo', sans-serif;
+        font-family: "Exo", sans-serif;
         font-size: 0.85rem;
       }
       .container {
@@ -164,13 +170,13 @@ class ArenaView extends LitElement {
         flex: 0 0 auto;
         padding: 0.35rem 0.5rem;
       }
-      .pairing-berserk[aria-pressed='true'] {
+      .pairing-berserk[aria-pressed="true"] {
         background: #fd7e14;
         border-color: #fd7e14;
         color: #fff;
         box-shadow: 0 0 0 1px rgba(253, 126, 20, 0.35);
       }
-      .pairing-berserk[aria-pressed='true']:hover {
+      .pairing-berserk[aria-pressed="true"]:hover {
         background: #e96b02;
         border-color: #e96b02;
       }
@@ -187,19 +193,22 @@ class ArenaView extends LitElement {
 
   constructor() {
     super()
-    this.arenaId = ''
+    this.arenaId = ""
     this.lobby = null
-    this.theme = document.documentElement.getAttribute('theme') || localStorage.getItem('theme') || 'dark'
+    this.theme =
+      document.documentElement.getAttribute("theme") ||
+      localStorage.getItem("theme") ||
+      "dark"
     this._arena = null
     this._leaderboard = []
     this._onlineUsers = []
     this._busy = false
     this._theme = this.theme
-    document.documentElement.setAttribute('theme', this._theme)
+    document.documentElement.setAttribute("theme", this._theme)
     document.documentElement.style.colorScheme = this._theme
     this._lobby = null
     this._lobbyWired = false
-    this._error = ''
+    this._error = ""
     this._timer = null
 
     // One-shot stale-participant refetch (see better.md):
@@ -211,7 +220,7 @@ class ArenaView extends LitElement {
     // Pairing
     this._pairingState = null // null | 'counting' | 'paired' | 'no-opponent'
     this._pairingCountdown = PAIRING_COUNTDOWN_SECONDS
-    this._pairedName = ''
+    this._pairedName = ""
     this._berserk = false
     this._pairingInterval = null
     this._pairingTimeout = null
@@ -228,10 +237,14 @@ class ArenaView extends LitElement {
   }
 
   updated(changedProperties) {
-    if (changedProperties.has('lobby') && this.lobby) {
+    if (changedProperties.has("lobby") && this.lobby) {
       this._setupLobby()
     }
-    if (changedProperties.has('arenaId') && this.arenaId && this.arenaId !== this._lastLoadedArenaId) {
+    if (
+      changedProperties.has("arenaId") &&
+      this.arenaId &&
+      this.arenaId !== this._lastLoadedArenaId
+    ) {
       this._load()
     }
   }
@@ -250,31 +263,35 @@ class ArenaView extends LitElement {
   // ── Countdown display (arena end time) ───────────────────────────────────
 
   _isExpired() {
-    return Boolean(this._arena && this._arena.endTime && Date.now() >= this._arena.endTime)
+    return Boolean(
+      this._arena && this._arena.endTime && Date.now() >= this._arena.endTime
+    )
   }
 
   get _localCustom() {
     const custom = userStore.getCustom()
     if (custom.emoji === undefined || custom.emoji === null) {
-      const country = this._onlineUsers.find((u) => u.userId === userStore.clientId)?.meta?.country
-      if (country === 'BOT') return { ...custom, emoji: '🤖' }
+      const country = this._onlineUsers.find(
+        (u) => u.userId === userStore.clientId
+      )?.meta?.country
+      if (country === "BOT") return { ...custom, emoji: "🤖" }
     }
     return custom
   }
 
   _getCountdownText() {
-    if (!this._arena || !this._arena.endTime) return ''
+    if (!this._arena || !this._arena.endTime) return ""
     const remaining = Math.max(0, this._arena.endTime - Date.now())
-    if (remaining <= 0 || this._arena.status === 'finished') return '00:00'
+    if (remaining <= 0 || this._arena.status === "finished") return "00:00"
     const totalSec = Math.floor(remaining / 1000)
     const m = Math.floor(totalSec / 60)
     const s = totalSec % 60
     if (m >= 60) {
       const h = Math.floor(m / 60)
       const remM = m % 60
-      return `${String(h).padStart(2, '0')}:${String(remM).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+      return `${String(h).padStart(2, "0")}:${String(remM).padStart(2, "0")}:${String(s).padStart(2, "0")}`
     }
-    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`
   }
 
   // ── Presence / lobby connection ───────────────────────────────────────────
@@ -298,7 +315,7 @@ class ArenaView extends LitElement {
       this._checkStaleArenaPresence()
     })
     this._lobby.onChallenge((msg) => {
-      if (msg.type === 'offer') {
+      if (msg.type === "offer") {
         this._handleIncomingChallenge(msg)
       } else {
         this._handleArenaChallengeMessage(msg)
@@ -313,8 +330,8 @@ class ArenaView extends LitElement {
    */
   _isArenaReturnRedirect() {
     const p = new URLSearchParams(window.location.search)
-    if (!p.get('opponent.userId')) return false
-    return Boolean(p.get('tournamentId') || p.get('arenaId') || p.get('arena'))
+    if (!p.get("opponent.userId")) return false
+    return Boolean(p.get("tournamentId") || p.get("arenaId") || p.get("arena"))
   }
 
   /**
@@ -335,7 +352,7 @@ class ArenaView extends LitElement {
    * in this browser session yet.
    */
   async _handleIncomingChallenge(msg) {
-    if (msg.type !== 'offer' || msg.challengeeId !== userStore.clientId) return
+    if (msg.type !== "offer" || msg.challengeeId !== userStore.clientId) return
 
     // Berserk: normally captured from an active pairing countdown. On the
     // accept-in-game path it is restored from localStorage, persisted by the
@@ -345,14 +362,14 @@ class ArenaView extends LitElement {
     const returningFromGame = this._isArenaReturnRedirect()
     if (returningFromGame) {
       try {
-        if (!berserk) berserk = localStorage.getItem('arenaBerserk') === 'true'
-        localStorage.removeItem('arenaBerserk')
+        if (!berserk) berserk = localStorage.getItem("arenaBerserk") === "true"
+        localStorage.removeItem("arenaBerserk")
       } catch {
         /* unavailable */
       }
     }
 
-    const wasPairing = this._pairingState === 'counting'
+    const wasPairing = this._pairingState === "counting"
     // Any incoming offer supersedes an active pairing countdown.
     this._cancelPairing()
 
@@ -368,29 +385,35 @@ class ArenaView extends LitElement {
     // have rejoined the Arena in this browser session yet (participants
     // persist server-side), so auto-join to become eligible before accepting.
     // Players who never joined this Arena are still ignored, as before.
-    const joinedActive = this._arena?.players?.some((p) => p.playerId === userStore.clientId && p.active !== false)
+    const joinedActive = this._arena?.players?.some(
+      (p) => p.playerId === userStore.clientId && p.active !== false
+    )
     if (!joinedActive && returningFromGame) {
       // The offer replay can arrive before this view's initial _load()
       // resolves (_arena still null). Fetch first so we don't issue a
       // duplicate join that the backend rejects with 409.
       if (!this._arena) await this._load()
-      const joined = this._arena?.players?.some((p) => p.playerId === userStore.clientId && p.active !== false)
+      const joined = this._arena?.players?.some(
+        (p) => p.playerId === userStore.clientId && p.active !== false
+      )
       if (!joined) {
-        const name = (userStore.userName || '').trim()
+        const name = (userStore.userName || "").trim()
         if (!name || /^(anonymous|anon)$/i.test(name)) {
           if (wasPairing) this.requestUpdate()
           return
         }
         try {
-          await this._mutate('join', { playerId: userStore.clientId, name })
+          await this._mutate("join", { playerId: userStore.clientId, name })
         } catch (err) {
-          console.error('Arena auto-join failed:', err)
+          console.error("Arena auto-join failed:", err)
           if (wasPairing) this.requestUpdate()
           return
         }
         // _mutate refetches the arena on success; on rejection it sets
         // _error without throwing, so re-check membership to be sure.
-        const joinedNow = this._arena?.players?.some((p) => p.playerId === userStore.clientId && p.active !== false)
+        const joinedNow = this._arena?.players?.some(
+          (p) => p.playerId === userStore.clientId && p.active !== false
+        )
         if (!joinedNow) {
           if (wasPairing) this.requestUpdate()
           return
@@ -413,13 +436,17 @@ class ArenaView extends LitElement {
   _handleArenaChallengeMessage(msg) {
     const pending = this._pendingArenaChallenge
     if (!pending) return
-    if (msg.challengerId !== userStore.clientId || msg.challengeeId !== pending.opponentId) return
+    if (
+      msg.challengerId !== userStore.clientId ||
+      msg.challengeeId !== pending.opponentId
+    )
+      return
 
-    if (msg.type === 'decline' || msg.type === 'cancel') {
+    if (msg.type === "decline" || msg.type === "cancel") {
       this._pendingArenaChallenge = null
       return
     }
-    if (msg.type !== 'accept') return
+    if (msg.type !== "accept") return
 
     // The acknowledgement can arrive before lobby.challenge() resolves and
     // exposes the generated tableId. Hold it until the challenge is complete.
@@ -432,7 +459,9 @@ class ArenaView extends LitElement {
     this._pendingArenaChallenge = null
     const ruleType = msg.ruleType || pending.ruleType
     const options = msg.options || pending.options
-    const isFirst = msg.nextTurnId ? msg.nextTurnId === userStore.clientId : true
+    const isFirst = msg.nextTurnId
+      ? msg.nextTurnId === userStore.clientId
+      : true
     const url = gameUrl({
       tableId: msg.tableId,
       userId: userStore.clientId,
@@ -440,11 +469,15 @@ class ArenaView extends LitElement {
       ruleType,
       isFirst,
       options,
-      localOptions: pending.berserk ? { berserk: 'true' } : undefined,
+      localOptions: pending.berserk ? { berserk: "true" } : undefined,
       lod: userStore.lod,
       flip: userStore.flip,
       custom: this._localCustom,
-      opponent: { userId: pending.opponentId, userName: pending.opponentName, custom: pending.opponentCustom },
+      opponent: {
+        userId: pending.opponentId,
+        userName: pending.opponentName,
+        custom: pending.opponentCustom,
+      },
     })
     window.location.href = url
   }
@@ -457,7 +490,7 @@ class ArenaView extends LitElement {
   async _acceptArenaChallenge(msg, berserk = this._berserk) {
     if (!this._lobby) return
 
-    const ruleType = msg.ruleType || this._arena?.ruleType || 'nineball'
+    const ruleType = msg.ruleType || this._arena?.ruleType || "nineball"
     const options = msg.options || this._arena?.options || {}
 
     // Persist the berserk choice before launching so it survives the
@@ -466,8 +499,8 @@ class ArenaView extends LitElement {
     // echoes our own return URL without a berserk param, and the next lobby
     // load restores the choice from here (see _handleIncomingChallenge).
     try {
-      if (berserk) localStorage.setItem('arenaBerserk', 'true')
-      else localStorage.removeItem('arenaBerserk')
+      if (berserk) localStorage.setItem("arenaBerserk", "true")
+      else localStorage.removeItem("arenaBerserk")
     } catch {
       /* localStorage unavailable — berserk simply won't persist */
     }
@@ -480,14 +513,16 @@ class ArenaView extends LitElement {
         options,
         msg.challengerName,
         undefined,
-        this._localCustom,
+        this._localCustom
       )
     } catch (err) {
-      console.error('Arena auto-accept failed:', err)
+      console.error("Arena auto-accept failed:", err)
       return
     }
 
-    const isFirst = msg.nextTurnId ? msg.nextTurnId === userStore.clientId : false
+    const isFirst = msg.nextTurnId
+      ? msg.nextTurnId === userStore.clientId
+      : false
     const url = gameUrl({
       tableId: msg.tableId,
       userId: userStore.clientId,
@@ -495,11 +530,15 @@ class ArenaView extends LitElement {
       ruleType,
       isFirst,
       options,
-      localOptions: berserk ? { berserk: 'true' } : undefined,
+      localOptions: berserk ? { berserk: "true" } : undefined,
       lod: userStore.lod,
       flip: userStore.flip,
       custom: this._localCustom,
-      opponent: { userId: msg.challengerId, userName: msg.challengerName || '', custom: msg.custom },
+      opponent: {
+        userId: msg.challengerId,
+        userName: msg.challengerName || "",
+        custom: msg.custom,
+      },
     })
     // Hold the redirect briefly so the accept usage PUT can leave the page.
     setTimeout(() => {
@@ -512,7 +551,7 @@ class ArenaView extends LitElement {
   async _load() {
     if (!this.arenaId) return
     this._busy = true
-    this._error = ''
+    this._error = ""
     try {
       // Shared with <arena-panel>'s header load, so mounting this view
       // alongside it costs one request rather than two.
@@ -526,7 +565,7 @@ class ArenaView extends LitElement {
       }
       await this._syncArenaPresence()
     } catch (error) {
-      this._error = error.message || 'Unable to load Arena.'
+      this._error = error.message || "Unable to load Arena."
     } finally {
       this._busy = false
       // Runs after _busy is cleared, not inside the try: _refetchArenaFor skips
@@ -542,12 +581,12 @@ class ArenaView extends LitElement {
   }
 
   async _join() {
-    const name = (userStore.userName || '').trim()
+    const name = (userStore.userName || "").trim()
     if (isAnonymousName(name)) {
-      window.alert('You must change name, Anonymous is not a valid arena name')
+      window.alert("You must change name, Anonymous is not a valid arena name")
       return
     }
-    await this._mutate('join', { playerId: userStore.clientId, name })
+    await this._mutate("join", { playerId: userStore.clientId, name })
   }
 
   async _leave() {
@@ -556,15 +595,17 @@ class ArenaView extends LitElement {
       try {
         await this._lobby.updatePresence({ arenaId: undefined })
       } catch (err) {
-        console.error('Failed to clear arena presence:', err)
+        console.error("Failed to clear arena presence:", err)
       }
     }
-    await this._mutate('leave', { playerId: userStore.clientId })
+    await this._mutate("leave", { playerId: userStore.clientId })
   }
 
   async _syncArenaPresence() {
     if (!this._lobby || !this._arena) return
-    const player = this._arena.players?.find((p) => p.playerId === userStore.clientId)
+    const player = this._arena.players?.find(
+      (p) => p.playerId === userStore.clientId
+    )
     try {
       // Explicit type: 'heartbeat' — updatePresence() spreads this partial
       // last, so it overrides the 'join' inherited from the initial
@@ -576,10 +617,10 @@ class ArenaView extends LitElement {
       // clients refetch and show the joiner at once.
       await this._lobby.updatePresence({
         arenaId: player?.active !== false && player ? this.arenaId : undefined,
-        type: 'heartbeat',
+        type: "heartbeat",
       })
     } catch (error) {
-      console.error('Failed to update Arena presence:', error)
+      console.error("Failed to update Arena presence:", error)
     }
   }
 
@@ -602,7 +643,7 @@ class ArenaView extends LitElement {
         u.userId !== userStore.clientId &&
         u.arenaId === this.arenaId &&
         !this._staleRefetchedPlayers.has(u.userId) &&
-        !this._arena.players?.some((p) => p.playerId === u.userId),
+        !this._arena.players?.some((p) => p.playerId === u.userId)
     )
     if (stale) this._refetchArenaFor(stale.userId)
   }
@@ -632,15 +673,19 @@ class ArenaView extends LitElement {
 
   async _mutate(action, body) {
     this._busy = true
-    this._error = ''
+    this._error = ""
     try {
-      const response = await fetch(`${API_BASE}/api/arena/${encodeURIComponent(this.arenaId)}/${action}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      })
+      const response = await fetch(
+        `${API_BASE}/api/arena/${encodeURIComponent(this.arenaId)}/${action}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        }
+      )
       const data = await response.json()
-      if (!response.ok) throw new Error(data.error || `${action} failed (${response.status})`)
+      if (!response.ok)
+        throw new Error(data.error || `${action} failed (${response.status})`)
       await this._load()
     } catch (error) {
       this._error = error.message || `Unable to ${action} Arena.`
@@ -670,11 +715,22 @@ class ArenaView extends LitElement {
       if (row.playerId === myId) continue
 
       const bot = isBotId(row.playerId)
-      const record = this._arena?.players?.find((p) => p.playerId === row.playerId)
-      const onlineEntry = this._onlineUsers.find((u) => u.userId === row.playerId)
+      const record = this._arena?.players?.find(
+        (p) => p.playerId === row.playerId
+      )
+      const onlineEntry = this._onlineUsers.find(
+        (u) => u.userId === row.playerId
+      )
       const playing = !bot && Boolean(onlineEntry?.tableId)
-      const available = record?.active !== false && (bot || Boolean(onlineEntry && !playing))
-      const status = { playerId: row.playerId, name: row.name, playing, bot, available }
+      const available =
+        record?.active !== false && (bot || Boolean(onlineEntry && !playing))
+      const status = {
+        playerId: row.playerId,
+        name: row.name,
+        playing,
+        bot,
+        available,
+      }
       diagnostics.push(status)
 
       if (!available) continue
@@ -694,13 +750,15 @@ class ArenaView extends LitElement {
 
   _startPairing() {
     // Guard: only one pairing session at a time.
-    if (this._pairingState === 'counting') return
+    if (this._pairingState === "counting") return
 
-    this._pairingState = 'counting'
-    this._pairingCountdown = this._getPairingCandidates().candidates.some((candidate) => !isBotId(candidate.playerId))
+    this._pairingState = "counting"
+    this._pairingCountdown = this._getPairingCandidates().candidates.some(
+      (candidate) => !isBotId(candidate.playerId)
+    )
       ? HUMAN_PAIRING_COUNTDOWN_SECONDS
       : PAIRING_COUNTDOWN_SECONDS
-    this._pairedName = ''
+    this._pairedName = ""
 
     this._pairingInterval = setInterval(() => this._onPairingTick(), 1000)
   }
@@ -716,7 +774,7 @@ class ArenaView extends LitElement {
     }
     this._pairingState = null
     this._pairingCountdown = PAIRING_COUNTDOWN_SECONDS
-    this._pairedName = ''
+    this._pairedName = ""
     // Berserk is a per-match choice; the next pairing starts off disabled.
     this._berserk = false
   }
@@ -725,8 +783,11 @@ class ArenaView extends LitElement {
     // Check whether the Arena is still active and the player is still joined.
     const arena = this._arena
     const myId = userStore.clientId
-    const stillJoined = arena?.players?.some((p) => p.playerId === myId && p.active !== false)
-    const stillActive = arena?.status === 'active' && Date.now() < (arena?.endTime || 0)
+    const stillJoined = arena?.players?.some(
+      (p) => p.playerId === myId && p.active !== false
+    )
+    const stillActive =
+      arena?.status === "active" && Date.now() < (arena?.endTime || 0)
 
     if (!stillJoined || !stillActive) {
       this._cancelPairing()
@@ -768,9 +829,12 @@ class ArenaView extends LitElement {
       history.push(opponentId)
       // Keep a short history (e.g. max 10 entries)
       if (history.length > 10) history.shift()
-      localStorage.setItem(`arena_opponents_${this.arenaId}`, JSON.stringify(history))
+      localStorage.setItem(
+        `arena_opponents_${this.arenaId}`,
+        JSON.stringify(history)
+      )
     } catch (e) {
-      console.error('Failed to save opponent history:', e)
+      console.error("Failed to save opponent history:", e)
     }
   }
 
@@ -782,9 +846,12 @@ class ArenaView extends LitElement {
     const { candidates, diagnostics } = this._getPairingCandidates()
 
     if (candidates.length === 0) {
-      console.log('[Arena pairing]', { candidates: diagnostics, choice: null })
-      this._pairingState = 'no-opponent'
-      this._pairingTimeout = setTimeout(() => this._cancelPairing(), PAIRED_DISPLAY_MS)
+      console.log("[Arena pairing]", { candidates: diagnostics, choice: null })
+      this._pairingState = "no-opponent"
+      this._pairingTimeout = setTimeout(
+        () => this._cancelPairing(),
+        PAIRED_DISPLAY_MS
+      )
       return
     }
 
@@ -802,26 +869,34 @@ class ArenaView extends LitElement {
       }
     }
 
-    const bestCandidates = candidates.filter((candidate) => (counts[candidate.playerId] || 0) === minCount)
-    const chosen = bestCandidates[Math.floor(Math.random() * bestCandidates.length)]
+    const bestCandidates = candidates.filter(
+      (candidate) => (counts[candidate.playerId] || 0) === minCount
+    )
+    const chosen =
+      bestCandidates[Math.floor(Math.random() * bestCandidates.length)]
 
     this._recordOpponentHistory(chosen.playerId)
 
-    const chosenStatus = diagnostics.find((candidate) => candidate.playerId === chosen.playerId)
-    console.log('[Arena pairing]', {
+    const chosenStatus = diagnostics.find(
+      (candidate) => candidate.playerId === chosen.playerId
+    )
+    console.log("[Arena pairing]", {
       candidates: diagnostics,
       choice: chosenStatus,
     })
     this._pairedName = chosen.name
-    this._pairingState = 'paired'
+    this._pairingState = "paired"
 
     try {
       await this._initiateChallenge(chosen, berserk)
     } catch (err) {
-      console.error('Pairing challenge failed:', err)
+      console.error("Pairing challenge failed:", err)
     }
 
-    this._pairingTimeout = setTimeout(() => this._cancelPairing(), PAIRED_DISPLAY_MS)
+    this._pairingTimeout = setTimeout(
+      () => this._cancelPairing(),
+      PAIRED_DISPLAY_MS
+    )
   }
 
   /**
@@ -831,13 +906,13 @@ class ArenaView extends LitElement {
    */
   async _initiateChallenge(opponent, berserk = this._berserk) {
     const arena = this._arena
-    const ruleType = arena?.ruleType || 'nineball'
+    const ruleType = arena?.ruleType || "nineball"
     const options = arena?.options || {}
-    const tournamentId = arena?.id || ''
+    const tournamentId = arena?.id || ""
 
     if (isBotId(opponent.playerId)) {
       const botName = BOT_NAMES[opponent.playerId] || opponent.name
-      const tableId = 'arena-bot-' + Math.random().toString(36).slice(2, 8)
+      const tableId = "arena-bot-" + Math.random().toString(36).slice(2, 8)
       const base = gameUrl({
         tableId,
         userId: userStore.clientId,
@@ -848,16 +923,21 @@ class ArenaView extends LitElement {
         bot: botName,
         lod: userStore.lod,
         custom: this._localCustom,
-        opponent: { userId: opponent.playerId, userName: opponent.name, custom: opponent.custom },
+        opponent: {
+          userId: opponent.playerId,
+          userName: opponent.name,
+          custom: opponent.custom,
+        },
         flip: userStore.flip,
-        localOptions: berserk ? { berserk: 'true' } : undefined,
+        localOptions: berserk ? { berserk: "true" } : undefined,
       })
-      window.location.href = base + `&tournamentId=${encodeURIComponent(tournamentId)}`
+      window.location.href =
+        base + `&tournamentId=${encodeURIComponent(tournamentId)}`
       return
     }
 
     if (!this._lobby) {
-      console.error('Pairing: no lobby connection')
+      console.error("Pairing: no lobby connection")
       return
     }
 
@@ -867,7 +947,9 @@ class ArenaView extends LitElement {
     const pending = {
       opponentId: opponent.playerId,
       opponentName: opponent.name,
-      opponentCustom: opponent.custom || this._onlineUsers.find((u) => u.userId === opponent.playerId)?.custom,
+      opponentCustom:
+        opponent.custom ||
+        this._onlineUsers.find((u) => u.userId === opponent.playerId)?.custom,
       ruleType,
       options: challengeOptions,
       berserk,
@@ -882,7 +964,7 @@ class ArenaView extends LitElement {
         ruleType,
         challengeOptions,
         undefined,
-        this._localCustom,
+        this._localCustom
       )
       pending.tableId = tableId
 
@@ -902,9 +984,16 @@ class ArenaView extends LitElement {
   // ── Rendering ─────────────────────────────────────────────────────────────
 
   _renderPairingOverlay() {
-    if (this._pairingState === 'counting') {
-      return html` <div class="pairing-overlay active" role="status" aria-live="polite">
-        <div class="pairing-tick" aria-label="Seconds remaining: ${this._pairingCountdown}">
+    if (this._pairingState === "counting") {
+      return html` <div
+        class="pairing-overlay active"
+        role="status"
+        aria-live="polite"
+      >
+        <div
+          class="pairing-tick"
+          aria-label="Seconds remaining: ${this._pairingCountdown}"
+        >
           ${this._pairingCountdown}
         </div>
         <div class="pairing-label">Pairing…</div>
@@ -918,18 +1007,28 @@ class ArenaView extends LitElement {
             this._berserk = !this._berserk
           }}
         >
-          Berserk 🚀
+          ${i18n.t("Berserk")} 🚀
         </button>
-        <button type="button" @click=${this._cancelPairing}>Cancel</button>
+        <button type="button" @click=${this._cancelPairing}>
+          ${i18n.t("Cancel")}
+        </button>
       </div>`
     }
-    if (this._pairingState === 'paired') {
-      return html` <div class="pairing-overlay active" role="status" aria-live="assertive">
+    if (this._pairingState === "paired") {
+      return html` <div
+        class="pairing-overlay active"
+        role="status"
+        aria-live="assertive"
+      >
         <div class="pairing-result">Paired with ${this._pairedName}</div>
       </div>`
     }
-    if (this._pairingState === 'no-opponent') {
-      return html` <div class="pairing-overlay" role="status" aria-live="assertive">
+    if (this._pairingState === "no-opponent") {
+      return html` <div
+        class="pairing-overlay"
+        role="status"
+        aria-live="assertive"
+      >
         <div class="pairing-result">No available opponents</div>
       </div>`
     }
@@ -943,28 +1042,36 @@ class ArenaView extends LitElement {
     const joined = !!player
     const activeParticipant = player?.active !== false
     const expired = this._isExpired()
-    const arenaActive = arena?.status === 'active' && !expired
-    const canPair = joined && activeParticipant && arenaActive && this._pairingState === null
+    const arenaActive = arena?.status === "active" && !expired
+    const canPair =
+      joined && activeParticipant && arenaActive && this._pairingState === null
     const isPairing = this._pairingState !== null
 
     const overlay = this._renderPairingOverlay()
 
     return html`<div class="container">
-      ${this._error ? html`<div class="error" role="alert">${this._error}</div>` : ''}
-      ${!arena && !this._error ? html`<section class="panel"><div class="empty">Loading Arena…</div></section>` : ''}
+      ${this._error ? html`<div class="error" role="alert">${this._error}</div>` : ""}
+      ${!arena && !this._error ? html`<section class="panel"><div class="empty">Loading Arena…</div></section>` : ""}
       ${
         arena
           ? html` <section class="panel">
                 <div class="meta">
-                  Status: ${expired ? 'complete' : arena.status} · ${arena.durationMinutes} minutes ·
-                  ${arena.players.length} participant${arena.players.length === 1 ? '' : 's'} ·
-                  ${expired ? 'Ended' : 'Ends'}:
-                  ${new Date(arena.endTime).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+                  Status: ${expired ? "complete" : arena.status} ·
+                  ${arena.durationMinutes} minutes · ${arena.players.length}
+                  participant${arena.players.length === 1 ? "" : "s"} ·
+                  ${expired ? "Ended" : "Ends"}:
+                  ${new Date(arena.endTime).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
                 </div>
                 ${
                   !expired
                     ? html`<div class="actions">
-                        <button type="button" ?disabled=${this._busy || isPairing} @click=${this._load}>Refresh</button>
+                        <button
+                          type="button"
+                          ?disabled=${this._busy || isPairing}
+                          @click=${this._load}
+                        >
+                          ${i18n.t("Refresh")}
+                        </button>
                         ${
                           joined && activeParticipant
                             ? html`<button
@@ -973,7 +1080,7 @@ class ArenaView extends LitElement {
                                 ?disabled=${this._busy}
                                 @click=${this._leave}
                               >
-                                Leave Arena
+                                ${i18n.t("Leave Arena")}
                               </button>`
                             : html`<button
                                 class="btn-accept"
@@ -982,7 +1089,7 @@ class ArenaView extends LitElement {
                                 title="Joining arena makes you available for pairing"
                                 @click=${this._join}
                               >
-                                Join Arena
+                                ${i18n.t("Join Arena")}
                               </button>`
                         }
                         ${
@@ -993,12 +1100,12 @@ class ArenaView extends LitElement {
                                 title="Seek available opponent"
                                 @click=${this._startPairing}
                               >
-                                Pair
+                                ${i18n.t("Pair")}
                               </button>`
-                            : ''
+                            : ""
                         }
                       </div>`
-                    : ''
+                    : ""
                 }
               </section>
               <section class="panel">
@@ -1011,10 +1118,10 @@ class ArenaView extends LitElement {
                   countdown=${this._getCountdownText()}
                 ></arena-leaderboard>
               </section>`
-          : ''
+          : ""
       }
     </div>`
   }
 }
 
-customElements.define('arena-view', ArenaView)
+customElements.define("arena-view", ArenaView)

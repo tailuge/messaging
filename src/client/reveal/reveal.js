@@ -1,18 +1,23 @@
-import { LitElement, html, css } from 'lit'
-import { THEME_VARS, SHARED_STYLES } from '../styles.js'
-import { userStore } from '../user-store.js'
-import { revealGameUrl, revealReplayUrl, shortenUrl, shareOrCopy } from '../utils.js'
-import { logUsage } from '../logusage.js'
-import '../topbar.js'
-import '../remote-inbox.js'
+import { LitElement, html, css } from "lit"
+import { THEME_VARS, SHARED_STYLES } from "../styles.js"
+import { userStore } from "../user-store.js"
+import {
+  revealGameUrl,
+  revealReplayUrl,
+  shortenUrl,
+  shareOrCopy,
+} from "../utils.js"
+import { logUsage } from "../logusage.js"
+import "../topbar.js"
+import "../remote-inbox.js"
 
 // One page view per load, recorded from the module's top level the way the map page does, so
 // every way in (a bare visit, a shared ?mode= link, a deck switch) counts once for "reveal".
-logUsage('reveal')
+logUsage("reveal")
 
-const STORAGE_KEY = 'reveal:collection'
-const REMOVED_KEY = 'reveal:removed'
-const DECK_KEY = 'reveal:deck'
+const STORAGE_KEY = "reveal:collection"
+const REMOVED_KEY = "reveal:removed"
+const DECK_KEY = "reveal:deck"
 
 // Decks the page can show, each rendered from its own <ul> in index.html (listed under its
 // own heading in the footer fold-down). The first entry is the default and the fallback when
@@ -21,80 +26,80 @@ const DECK_KEY = 'reveal:deck'
 // that deck, so a shared link can choose it.
 const DECKS = [
   {
-    id: 'kids',
-    label: 'K-idols',
-    title: 'K-Pot Idol',
-    mode: 'k-idols',
-    dataId: 'challenge-data',
+    id: "kids",
+    label: "K-idols",
+    title: "K-Pot Idol",
+    mode: "k-idols",
+    dataId: "challenge-data",
   },
   {
     // Chinese actresses, singers and models (generated deck, `<ul id="china-data">`
     // in index.html). Label/title use the Chinese script for the vibe — 爱豆 is the
     // loanword for "idol", the C-pop counterpart of K-idols — while `mode` stays
     // ASCII so the shareable `?mode=` link is URL-safe.
-    id: 'china',
-    label: '爱豆',
-    title: 'C-Pot Idol',
-    mode: 'aidou',
-    dataId: 'china-data',
+    id: "china",
+    label: "爱豆",
+    title: "C-Pot Idol",
+    mode: "aidou",
+    dataId: "china-data",
   },
   {
-    id: 'taipei',
-    label: 'Taipei',
-    title: 'Taipei',
-    mode: 'taipei',
-    dataId: 'taipei-data',
+    id: "taipei",
+    label: "Taipei",
+    title: "Taipei",
+    mode: "taipei",
+    dataId: "taipei-data",
   },
   {
-    id: 'cars',
-    label: 'SuperCars',
-    title: 'SuperCars',
-    mode: 'supercars',
-    dataId: 'cars-data',
+    id: "cars",
+    label: "SuperCars",
+    title: "SuperCars",
+    mode: "supercars",
+    dataId: "cars-data",
   },
   {
-    id: 'pokemon',
-    label: 'Pokemon',
-    title: 'Poképot',
-    mode: 'pokepot',
-    dataId: 'pokemon-data',
+    id: "pokemon",
+    label: "Pokemon",
+    title: "Poképot",
+    mode: "pokepot",
+    dataId: "pokemon-data",
   },
   {
-    id: 'starwars',
-    label: 'Star Wars',
-    title: 'Star Wars',
-    mode: 'starwars',
-    dataId: 'starwars-data',
+    id: "starwars",
+    label: "Star Wars",
+    title: "Star Wars",
+    mode: "starwars",
+    dataId: "starwars-data",
   },
   {
     // Anime film posters (generated deck, `<ul id="anime-data">` in index.html).
     // Label/title use the Japanese script for the vibe; `mode` stays ASCII so the
     // shareable `?mode=` link is URL-safe.
-    id: 'anime',
-    label: 'アニメ',
-    title: 'アニメ',
-    mode: 'anime',
-    dataId: 'anime-data',
+    id: "anime",
+    label: "アニメ",
+    title: "アニメ",
+    mode: "anime",
+    dataId: "anime-data",
   },
   {
     // Manga volume covers (generated deck, `<ul id="manga-data">` in index.html).
     // Same convention as the anime deck: label/title are the Japanese script and
     // `mode` stays ASCII so the shareable `?mode=` link is URL-safe.
-    id: 'manga',
-    label: '漫画',
-    title: '漫画',
-    mode: 'manga',
-    dataId: 'manga-data',
+    id: "manga",
+    label: "漫画",
+    title: "漫画",
+    mode: "manga",
+    dataId: "manga-data",
   },
   {
     // Korean late-night food and street snacks (generated deck, `<ul id="kfood-data">`
     // in index.html, read from ko.wikipedia). Label/title are the Korean deck name the
     // script ships; `mode` stays ASCII so the shareable `?mode=` link is URL-safe.
-    id: 'kfood',
-    label: '야식 대잔치',
-    title: '야식 대잔치',
-    mode: 'yasik',
-    dataId: 'kfood-data',
+    id: "kfood",
+    label: "야식 대잔치",
+    title: "야식 대잔치",
+    mode: "yasik",
+    dataId: "kfood-data",
   },
 ]
 
@@ -103,16 +108,20 @@ const DECKS = [
 // the decks themselves — the sum of every deck's entries — which is also the most cards the
 // collection can ever hold, since card ids are unique across decks. Falls back to 20 when the
 // deck lists are absent from the DOM.
-const MAX_COMPLETED = DECKS.reduce((total, deck) => total + readChallengesFromDOM(deck.dataId).length, 0) || 20
+const MAX_COMPLETED =
+  DECKS.reduce(
+    (total, deck) => total + readChallengesFromDOM(deck.dataId).length,
+    0
+  ) || 20
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
 function slugify(name) {
   return name
     .toLowerCase()
-    .replace(/[()]/g, '')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '')
+    .replace(/[()]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
     .slice(0, 48)
 }
 
@@ -125,25 +134,27 @@ function challengeId(name, wikipediaUrl) {
   const fromName = slugify(name)
   if (fromName) return fromName
   try {
-    const title = decodeURIComponent(wikipediaUrl.split('/wiki/')[1] || '')
-    return slugify(title.replace(/_/g, ' '))
+    const title = decodeURIComponent(wikipediaUrl.split("/wiki/")[1] || "")
+    return slugify(title.replace(/_/g, " "))
   } catch {
-    return ''
+    return ""
   }
 }
 
-function readChallengesFromDOM(dataId = 'challenge-data') {
+function readChallengesFromDOM(dataId = "challenge-data") {
   const ul = document.getElementById(dataId)
   if (!ul) return []
-  const anchors = [...ul.querySelectorAll('a[data-image]')]
+  const anchors = [...ul.querySelectorAll("a[data-image]")]
   return anchors
     .map((a) => {
       const name = a.textContent.trim()
-      const imageUrl = a.getAttribute('data-image') || ''
+      const imageUrl = a.getAttribute("data-image") || ""
       // Respect both &amp; in HTML and raw &
-      const wikipediaUrl = a.getAttribute('href') || ''
-      const rawRating = Number.parseFloat(a.getAttribute('data-rating') || '')
-      const rating = Number.isFinite(rawRating) ? Math.min(1, Math.max(0, rawRating)) : 0
+      const wikipediaUrl = a.getAttribute("href") || ""
+      const rawRating = Number.parseFloat(a.getAttribute("data-rating") || "")
+      const rating = Number.isFinite(rawRating)
+        ? Math.min(1, Math.max(0, rawRating))
+        : 0
       // href may be empty if anchor is malformed
       return {
         name,
@@ -152,8 +163,8 @@ function readChallengesFromDOM(dataId = 'challenge-data') {
         rating,
         id: challengeId(name, wikipediaUrl),
         // Pokémon-deck flavour metadata (undefined for kids deck)
-        pokeType: a.getAttribute('data-type') || undefined,
-        pokeNature: a.getAttribute('data-nature') || undefined,
+        pokeType: a.getAttribute("data-type") || undefined,
+        pokeNature: a.getAttribute("data-nature") || undefined,
       }
     })
     .filter((c) => c.imageUrl)
@@ -173,7 +184,8 @@ function mulberry32(seed) {
 // Hash a string to a uint32 seed (djb2 variant).
 function hashSeed(s) {
   let h = 0
-  for (let i = 0; i < s.length; i++) h = (Math.imul(31, h) + s.charCodeAt(i)) | 0
+  for (let i = 0; i < s.length; i++)
+    h = (Math.imul(31, h) + s.charCodeAt(i)) | 0
   return h >>> 0
 }
 
@@ -218,19 +230,25 @@ function loadCollection() {
 
 function saveCollection(entries) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(entries.slice(0, MAX_COMPLETED)))
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify(entries.slice(0, MAX_COMPLETED))
+    )
   } catch (e) {
     // QuotaExceededError: drop oldest and retry once
-    if (e && e.name === 'QuotaExceededError') {
-      console.log('reveal: localStorage quota exceeded, evicting oldest')
+    if (e && e.name === "QuotaExceededError") {
+      console.log("reveal: localStorage quota exceeded, evicting oldest")
       try {
         entries.pop()
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(entries.slice(0, MAX_COMPLETED)))
+        localStorage.setItem(
+          STORAGE_KEY,
+          JSON.stringify(entries.slice(0, MAX_COMPLETED))
+        )
       } catch {
-        console.log('reveal: still over quota after eviction')
+        console.log("reveal: still over quota after eviction")
       }
     } else {
-      console.log('reveal: saveCollection failed', e)
+      console.log("reveal: saveCollection failed", e)
     }
   }
 }
@@ -241,7 +259,7 @@ function clearCollection() {
     localStorage.removeItem(STORAGE_KEY)
     localStorage.removeItem(REMOVED_KEY)
   } catch (e) {
-    console.log('reveal: clearCollection failed', e)
+    console.log("reveal: clearCollection failed", e)
   }
 }
 
@@ -250,7 +268,9 @@ function loadRemovedIds() {
     const raw = localStorage.getItem(REMOVED_KEY)
     if (!raw) return []
     const parsed = JSON.parse(raw)
-    return Array.isArray(parsed) ? parsed.filter((id) => typeof id === 'string') : []
+    return Array.isArray(parsed)
+      ? parsed.filter((id) => typeof id === "string")
+      : []
   } catch {
     return []
   }
@@ -260,7 +280,7 @@ function saveRemovedIds(ids) {
   try {
     localStorage.setItem(REMOVED_KEY, JSON.stringify(ids))
   } catch (e) {
-    console.log('reveal: saveRemovedIds failed', e)
+    console.log("reveal: saveRemovedIds failed", e)
   }
 }
 
@@ -278,7 +298,7 @@ function saveDeckId(id) {
   try {
     localStorage.setItem(DECK_KEY, id)
   } catch (e) {
-    console.log('reveal: saveDeckId failed', e)
+    console.log("reveal: saveDeckId failed", e)
   }
 }
 
@@ -288,7 +308,7 @@ function saveDeckId(id) {
 function deckIdFromUrl() {
   let mode
   try {
-    mode = new URLSearchParams(window.location.search).get('mode')
+    mode = new URLSearchParams(window.location.search).get("mode")
   } catch {
     return null
   }
@@ -301,24 +321,24 @@ function deckIdFromUrl() {
 // paint these hexes); this copy exists because the thumbnail canvas is drawn outside CSS. Keep the
 // two tables in step.
 const POKE_TYPE_COLOURS = {
-  normal: '#9fa19f',
-  fire: '#e62829',
-  water: '#2980ef',
-  electric: '#fac000',
-  grass: '#3fa129',
-  ice: '#3dcef3',
-  fighting: '#ff8000',
-  poison: '#9141cb',
-  ground: '#915121',
-  flying: '#81b9ef',
-  psychic: '#ef4179',
-  bug: '#91a119',
-  rock: '#afa981',
-  ghost: '#704170',
-  dragon: '#5060e1',
-  dark: '#624d4e',
-  steel: '#60a1b8',
-  fairy: '#ef70ef',
+  normal: "#9fa19f",
+  fire: "#e62829",
+  water: "#2980ef",
+  electric: "#fac000",
+  grass: "#3fa129",
+  ice: "#3dcef3",
+  fighting: "#ff8000",
+  poison: "#9141cb",
+  ground: "#915121",
+  flying: "#81b9ef",
+  psychic: "#ef4179",
+  bug: "#91a119",
+  rock: "#afa981",
+  ghost: "#704170",
+  dragon: "#5060e1",
+  dark: "#624d4e",
+  steel: "#60a1b8",
+  fairy: "#ef70ef",
 }
 
 // A very dark, low-saturation cut of a type colour, returned as the `h s% l%` half of an hsl()
@@ -327,7 +347,7 @@ const POKE_TYPE_COLOURS = {
 // the artwork sitting on its own colour — water reads as a deep blue, fire as a deep red-brown —
 // while staying dark enough not to compete with it.
 function typeWash(hex, saturation = 42, lightness = 22) {
-  const value = Number.parseInt(hex.replace('#', ''), 16)
+  const value = Number.parseInt(hex.replace("#", ""), 16)
   const r = ((value >> 16) & 255) / 255
   const g = ((value >> 8) & 255) / 255
   const b = (value & 255) / 255
@@ -347,36 +367,46 @@ function typeWash(hex, saturation = 42, lightness = 22) {
   return `${hue.toFixed(1)} ${(saturation * colourful).toFixed(1)}% ${lightness}%`
 }
 
-async function imageToThumbDataUrl(imageUrl, { targetEdge = 180, type = '' } = {}) {
+async function imageToThumbDataUrl(
+  imageUrl,
+  { targetEdge = 180, type = "" } = {}
+) {
   // Fetch the image as a blob with CORS, draw to canvas, export WebP
   const img = new Image()
-  img.crossOrigin = 'anonymous'
+  img.crossOrigin = "anonymous"
   // Append cache-bust disable: no-store so we get fresh if needed, but normally CDN-cached
   const loadPromise = new Promise((resolve, reject) => {
     img.onload = () => resolve(img)
-    img.onerror = () => reject(new Error('image load failed'))
+    img.onerror = () => reject(new Error("image load failed"))
     img.src = imageUrl
   })
   const loaded = await loadPromise
   const longest = Math.max(loaded.naturalWidth, loaded.naturalHeight)
-  if (!longest) throw new Error('zero size image')
+  if (!longest) throw new Error("zero size image")
   const scale = Math.min(1, targetEdge / longest)
   const w = Math.max(1, Math.round(loaded.naturalWidth * scale))
   const h = Math.max(1, Math.round(loaded.naturalHeight * scale))
-  const canvas = document.createElement('canvas')
+  const canvas = document.createElement("canvas")
   canvas.width = w
   canvas.height = h
-  const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('no 2d context')
+  const ctx = canvas.getContext("2d")
+  if (!ctx) throw new Error("no 2d context")
   // Source images are up to ~1280px down to a ~180px thumbnail in one drawImage, well beyond a
   // 2x reduction, so opt into the browser's best downscale filter (defaults to "low", which can
   // alias at this ratio).
-  ctx.imageSmoothingQuality = 'high'
+  ctx.imageSmoothingQuality = "high"
   // Backdrop first, so transparent artwork is composited on top of it. Kids-deck photos are
   // opaque and have no type, so they take the plain canvas as before.
   const wash = POKE_TYPE_COLOURS[type]
   if (wash) {
-    const gradient = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.hypot(w, h) / 2)
+    const gradient = ctx.createRadialGradient(
+      w / 2,
+      h / 2,
+      0,
+      w / 2,
+      h / 2,
+      Math.hypot(w, h) / 2
+    )
     // Brightest (such as it is) at the centre behind the subject, falling darker at the corners so
     // the card keeps the deck's dark look at its edges.
     gradient.addColorStop(0, `hsl(${typeWash(wash)})`)
@@ -388,26 +418,26 @@ async function imageToThumbDataUrl(imageUrl, { targetEdge = 180, type = '' } = {
   // Prefer webp, fall back to jpeg if unsupported or tainted
   let dataUrl
   try {
-    dataUrl = canvas.toDataURL('image/webp', 0.6)
-    if (!dataUrl.startsWith('data:image/webp')) {
-      dataUrl = canvas.toDataURL('image/jpeg', 0.7)
+    dataUrl = canvas.toDataURL("image/webp", 0.6)
+    if (!dataUrl.startsWith("data:image/webp")) {
+      dataUrl = canvas.toDataURL("image/jpeg", 0.7)
     }
   } catch (e) {
-    console.log('reveal: thumb toDataURL failed (taint?)', e)
+    console.log("reveal: thumb toDataURL failed (taint?)", e)
     throw e
   }
   return dataUrl
 }
 
 function idForChallenge(ch) {
-  return ch.id || challengeId(ch.name, ch.wikipediaUrl || '')
+  return ch.id || challengeId(ch.name, ch.wikipediaUrl || "")
 }
 
 // ── Lit component ──────────────────────────────────────────────────────────
 
 class RevealApp extends LitElement {
   static properties = {
-    _theme: { type: String, reflect: true, attribute: 'theme' },
+    _theme: { type: String, reflect: true, attribute: "theme" },
     _flippedId: { state: true },
     _sharingId: { state: true },
     _sharedId: { state: true },
@@ -428,7 +458,7 @@ class RevealApp extends LitElement {
         padding: 0.25rem;
         background: var(--bg);
         color: var(--text);
-        font-family: Exo, 'Exo Fallback', sans-serif;
+        font-family: Exo, "Exo Fallback", sans-serif;
         font-weight: 200;
         font-size: 0.85rem;
         /* Touch behaviour only, no geometry.
@@ -503,7 +533,7 @@ class RevealApp extends LitElement {
           border-color: #0d6efd;
         }
       }
-      .deck-btn[aria-pressed='true'] {
+      .deck-btn[aria-pressed="true"] {
         background: #0d6efd;
         border-color: #0d6efd;
         color: #fff;
@@ -550,13 +580,19 @@ class RevealApp extends LitElement {
       /* Dense card grid — the central element */
       .card-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(max(88px, calc((100% - 42px) / 8)), 1fr));
+        grid-template-columns: repeat(
+          auto-fill,
+          minmax(max(88px, calc((100% - 42px) / 8)), 1fr)
+        );
         /* Just wide enough for the card shadows to read between neighbours */
         gap: 6px;
       }
       @media (width <= 380px) {
         .card-grid {
-          grid-template-columns: repeat(auto-fill, minmax(max(76px, calc((100% - 35px) / 8)), 1fr));
+          grid-template-columns: repeat(
+            auto-fill,
+            minmax(max(76px, calc((100% - 35px) / 8)), 1fr)
+          );
           gap: 5px;
         }
       }
@@ -589,7 +625,8 @@ class RevealApp extends LitElement {
         box-shadow:
           0 1px 2px light-dark(rgba(15, 23, 42, 0.1), rgba(0, 0, 0, 0.45)),
           0 4px 10px light-dark(rgba(15, 23, 42, 0.07), rgba(0, 0, 0, 0.28)),
-          inset 0 1px 0 light-dark(rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.06));
+          inset 0 1px 0
+            light-dark(rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.06));
         transition:
           box-shadow 160ms ease,
           transform 160ms ease;
@@ -605,7 +642,8 @@ class RevealApp extends LitElement {
           box-shadow:
             0 2px 4px light-dark(rgba(15, 23, 42, 0.12), rgba(0, 0, 0, 0.5)),
             0 10px 20px light-dark(rgba(15, 23, 42, 0.12), rgba(0, 0, 0, 0.4)),
-            inset 0 1px 0 light-dark(rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.08));
+            inset 0 1px 0
+              light-dark(rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.08));
         }
       }
       .card:active {
@@ -682,7 +720,8 @@ class RevealApp extends LitElement {
         text-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
         /* A dark halo under a pale glyph on a white card reads as a smudge, so the light
            theme's shadow is white: no halo, and the glyph stays crisp. */
-        text-shadow: 0 1px 3px light-dark(rgba(255, 255, 255, 0.9), rgba(0, 0, 0, 0.35));
+        text-shadow: 0 1px 3px
+          light-dark(rgba(255, 255, 255, 0.9), rgba(0, 0, 0, 0.35));
       }
       .rating {
         margin-top: 0.2rem;
@@ -698,7 +737,8 @@ class RevealApp extends LitElement {
         line-height: 1;
         white-space: nowrap;
         text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
-        text-shadow: 0 1px 2px light-dark(rgba(255, 255, 255, 0.9), rgba(0, 0, 0, 0.75));
+        text-shadow: 0 1px 2px
+          light-dark(rgba(255, 255, 255, 0.9), rgba(0, 0, 0, 0.75));
         z-index: 1;
       }
       /* ── Pokémon type / nature hint pills ─────────────────────────────── */
@@ -744,64 +784,64 @@ class RevealApp extends LitElement {
         text-overflow: ellipsis;
       }
       /* Authentic Pokémon type colours */
-      .type-pill[data-t='normal'] {
+      .type-pill[data-t="normal"] {
         background: #9fa19f;
       }
-      .type-pill[data-t='fire'] {
+      .type-pill[data-t="fire"] {
         background: #e62829;
       }
-      .type-pill[data-t='water'] {
+      .type-pill[data-t="water"] {
         background: #2980ef;
       }
-      .type-pill[data-t='electric'] {
+      .type-pill[data-t="electric"] {
         background: #fac000;
         color: #222;
         text-shadow: none;
       }
-      .type-pill[data-t='grass'] {
+      .type-pill[data-t="grass"] {
         background: #3fa129;
       }
-      .type-pill[data-t='ice'] {
+      .type-pill[data-t="ice"] {
         background: #3dcef3;
         color: #222;
         text-shadow: none;
       }
-      .type-pill[data-t='fighting'] {
+      .type-pill[data-t="fighting"] {
         background: #ff8000;
       }
-      .type-pill[data-t='poison'] {
+      .type-pill[data-t="poison"] {
         background: #9141cb;
       }
-      .type-pill[data-t='ground'] {
+      .type-pill[data-t="ground"] {
         background: #915121;
       }
-      .type-pill[data-t='flying'] {
+      .type-pill[data-t="flying"] {
         background: #81b9ef;
         color: #222;
         text-shadow: none;
       }
-      .type-pill[data-t='psychic'] {
+      .type-pill[data-t="psychic"] {
         background: #ef4179;
       }
-      .type-pill[data-t='bug'] {
+      .type-pill[data-t="bug"] {
         background: #91a119;
       }
-      .type-pill[data-t='rock'] {
+      .type-pill[data-t="rock"] {
         background: #afa981;
       }
-      .type-pill[data-t='ghost'] {
+      .type-pill[data-t="ghost"] {
         background: #704170;
       }
-      .type-pill[data-t='dragon'] {
+      .type-pill[data-t="dragon"] {
         background: #5060e1;
       }
-      .type-pill[data-t='dark'] {
+      .type-pill[data-t="dark"] {
         background: #624d4e;
       }
-      .type-pill[data-t='steel'] {
+      .type-pill[data-t="steel"] {
         background: #60a1b8;
       }
-      .type-pill[data-t='fairy'] {
+      .type-pill[data-t="fairy"] {
         background: #ef70ef;
       }
       .face-front img {
@@ -815,7 +855,7 @@ class RevealApp extends LitElement {
       /* Inner shading on the thumbnail: a hairline inner border plus a bottom vignette,
          so the picture looks set into the card. Painted over the image. */
       .face-front::after {
-        content: '';
+        content: "";
         position: absolute;
         inset: 0;
         pointer-events: none;
@@ -827,7 +867,8 @@ class RevealApp extends LitElement {
         background: var(--surface);
         transform: rotateY(180deg);
         box-shadow: inset 0 0 14px rgba(0, 0, 0, 0.2);
-        box-shadow: inset 0 0 14px light-dark(rgba(15, 23, 42, 0.07), rgba(0, 0, 0, 0.2));
+        box-shadow: inset 0 0 14px
+          light-dark(rgba(15, 23, 42, 0.07), rgba(0, 0, 0, 0.2));
       }
       /* Solved back face: name centred between the four corner buttons.
          min-height/min-width are the WCAG 2.5.8 Target Size (Minimum) floor of 24px. The link
@@ -886,7 +927,8 @@ class RevealApp extends LitElement {
         font-weight: 600;
         cursor: pointer;
         box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
-        box-shadow: 0 1px 2px light-dark(rgba(15, 23, 42, 0.18), rgba(0, 0, 0, 0.35));
+        box-shadow: 0 1px 2px
+          light-dark(rgba(15, 23, 42, 0.18), rgba(0, 0, 0, 0.35));
         transition:
           background-color 120ms ease,
           box-shadow 120ms ease,
@@ -900,7 +942,8 @@ class RevealApp extends LitElement {
           background: #2b7bff;
           border-color: #2b7bff;
           box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
-          box-shadow: 0 2px 6px light-dark(rgba(15, 23, 42, 0.22), rgba(0, 0, 0, 0.45));
+          box-shadow: 0 2px 6px
+            light-dark(rgba(15, 23, 42, 0.22), rgba(0, 0, 0, 0.45));
           transform: translateY(-1px);
         }
       }
@@ -990,7 +1033,7 @@ class RevealApp extends LitElement {
 
   constructor() {
     super()
-    this._theme = document.documentElement.getAttribute('theme') || 'dark'
+    this._theme = document.documentElement.getAttribute("theme") || "dark"
     this._flippedId = null
     this._completedIds = new Set()
     this._removedIds = new Set()
@@ -1003,19 +1046,23 @@ class RevealApp extends LitElement {
     super.connectedCallback()
     // Theme
     try {
-      const t = localStorage.getItem('theme') || this._theme || 'dark'
+      const t = localStorage.getItem("theme") || this._theme || "dark"
       this._theme = t
-      document.documentElement.setAttribute('theme', t)
+      document.documentElement.setAttribute("theme", t)
       document.documentElement.style.colorScheme = t
     } catch {}
     // Challenges from the selected deck's embedded hidden list (must be in DOM already)
     this._deckId = deckIdFromUrl() ?? loadDeckId()
-    this._challenges = postProcessChallenges(readChallengesFromDOM(this._deck().dataId))
+    this._challenges = postProcessChallenges(
+      readChallengesFromDOM(this._deck().dataId)
+    )
     this._collection = loadCollection()
     this._completedIds = new Set(this._collection.map((e) => e.id))
     this._removedIds = new Set(loadRemovedIds())
     // ?image= success handling (exact match, log-only on fail)
-    this._handleReturnParam().catch((e) => console.log('reveal: handleReturnParam error', e))
+    this._handleReturnParam().catch((e) =>
+      console.log("reveal: handleReturnParam error", e)
+    )
   }
 
   // The selected deck (falls back to the first when the stored id is unknown)
@@ -1031,11 +1078,13 @@ class RevealApp extends LitElement {
     // Keep the address bar aligned with the selected deck so copying the URL always shares the
     // currently visible deck. replaceState avoids adding a history entry for every deck switch.
     const params = new URLSearchParams(window.location.search)
-    params.set('mode', deck.mode)
+    params.set("mode", deck.mode)
     this._replaceQuery(params.toString())
     if (deck.id !== this._deckId || !this._challenges.length) {
       this._deckId = deck.id
-      this._challenges = postProcessChallenges(readChallengesFromDOM(deck.dataId))
+      this._challenges = postProcessChallenges(
+        readChallengesFromDOM(deck.dataId)
+      )
       this._flippedId = null
     }
     this.requestUpdate()
@@ -1050,7 +1099,8 @@ class RevealApp extends LitElement {
           ? this._challenges
           : postProcessChallenges(readChallengesFromDOM(deck.dataId))
       const ch =
-        challenges.find((c) => c.imageUrl === image) || challenges.find((c) => decodeURIComponent(c.imageUrl) === image)
+        challenges.find((c) => c.imageUrl === image) ||
+        challenges.find((c) => decodeURIComponent(c.imageUrl) === image)
       if (ch) return { ch, deck }
     }
     return null
@@ -1058,7 +1108,7 @@ class RevealApp extends LitElement {
 
   async _handleReturnParam() {
     const params = new URLSearchParams(window.location.search)
-    const rawImage = params.get('image')
+    const rawImage = params.get("image")
     if (!rawImage) return
     // The return URL is single-use: it identifies the completed picture and carries the
     // whole-game replay state, so anyone it is copied to would be awarded the card. Strip
@@ -1074,7 +1124,10 @@ class RevealApp extends LitElement {
     }
     const hit = this._matchChallenge(decoded)
     if (!hit) {
-      console.log('reveal: ?image= did not match any challenge, ignoring', decoded.slice(0, 120))
+      console.log(
+        "reveal: ?image= did not match any challenge, ignoring",
+        decoded.slice(0, 120)
+      )
       // Params already stripped — no card minted, nothing persisted
       return
     }
@@ -1083,10 +1136,10 @@ class RevealApp extends LitElement {
     const match = hit.ch
     const id = idForChallenge(match)
     // The game returns the whole-game replay state alongside the image on success
-    const state = params.get('state') || ''
+    const state = params.get("state") || ""
     // Already completed? Move to front, refresh the replay state if one was returned
     if (this._completedIds.has(id)) {
-      console.log('reveal: already completed', id)
+      console.log("reveal: already completed", id)
       const col = loadCollection()
       const idx = col.findIndex((e) => e.id === id)
       if (idx >= 0) {
@@ -1107,13 +1160,13 @@ class RevealApp extends LitElement {
       return
     }
     // Generate thumb, persist
-    let thumb = ''
+    let thumb = ""
     try {
       thumb = await imageToThumbDataUrl(match.imageUrl, {
         type: match.pokeType,
       })
     } catch (e) {
-      console.log('reveal: thumb generation failed, card stays unsolved', e)
+      console.log("reveal: thumb generation failed, card stays unsolved", e)
       return
     }
     const entry = {
@@ -1145,28 +1198,39 @@ class RevealApp extends LitElement {
 
   // Rewrite the address-bar query ('' clears it entirely), keeping the path and hash
   _replaceQuery(search) {
-    history.replaceState(null, '', location.pathname + (search ? `?${search}` : '') + location.hash)
+    history.replaceState(
+      null,
+      "",
+      location.pathname + (search ? `?${search}` : "") + location.hash
+    )
   }
 
   // Drop the single-use return params so the URL cannot be copied or refreshed into a re-award,
   // while preserving the shareable deck mode and any unrelated query parameters.
   _stripReturnParams() {
     const params = new URLSearchParams(window.location.search)
-    if (!params.has('image') && !params.has('state')) return
-    params.delete('image')
-    params.delete('state')
+    if (!params.has("image") && !params.has("state")) return
+    params.delete("image")
+    params.delete("state")
     this._replaceQuery(params.toString())
   }
 
   _entryFor(ch) {
     const id = idForChallenge(ch)
-    return this._collection.find((en) => en.id === id || en.imageUrl === ch.imageUrl)
+    return this._collection.find(
+      (en) => en.id === id || en.imageUrl === ch.imageUrl
+    )
   }
 
   // Replay link for the game, derived from the stored state (`` when unavailable)
   _replayUrlFor(entry) {
-    if (!entry) return ''
-    return entry.replayUrl || (entry.state ? revealReplayUrl({ imageUrl: entry.imageUrl, state: entry.state }) : '')
+    if (!entry) return ""
+    return (
+      entry.replayUrl ||
+      (entry.state
+        ? revealReplayUrl({ imageUrl: entry.imageUrl, state: entry.state })
+        : "")
+    )
   }
 
   // Every card flips, solved or not: front is the picture (or '?'), back is the actions
@@ -1205,7 +1269,7 @@ class RevealApp extends LitElement {
     this._sharingId = null
     // Mobile hands off to the OS share sheet (no feedback needed), desktop copies to clipboard
     const result = await shareOrCopy(shortUrl)
-    if (result !== 'copied') return
+    if (result !== "copied") return
     this._sharedId = id
     setTimeout(() => {
       this._sharedId = null
@@ -1216,7 +1280,7 @@ class RevealApp extends LitElement {
     e.stopPropagation()
     const url = this._replayUrlFor(this._entryFor(ch))
     if (!url) return // muted for cards completed before the game returned a state
-    window.open(url, '_blank', 'noopener')
+    window.open(url, "_blank", "noopener")
   }
 
   // "New deck": clear the persisted collection (and deletions) so every card of the source deck
@@ -1226,16 +1290,19 @@ class RevealApp extends LitElement {
     const deleted = this._removedIds.size
     if (!solved && !deleted) return
     const parts = []
-    if (solved) parts.push(`${solved} revealed card${solved === 1 ? '' : 's'}`)
-    if (deleted) parts.push(`${deleted} deleted picture${deleted === 1 ? '' : 's'}`)
-    const ok = window.confirm(`Reset deck? This clears ${parts.join(' and ')}, setting every card back to unsolved.`)
+    if (solved) parts.push(`${solved} revealed card${solved === 1 ? "" : "s"}`)
+    if (deleted)
+      parts.push(`${deleted} deleted picture${deleted === 1 ? "" : "s"}`)
+    const ok = window.confirm(
+      `Reset deck? This clears ${parts.join(" and ")}, setting every card back to unsolved.`
+    )
     if (!ok) return
     clearCollection()
     this._collection = []
     this._completedIds = new Set()
     this._removedIds = new Set()
     this._flippedId = null
-    console.log('reveal: deck reset')
+    console.log("reveal: deck reset")
     this.requestUpdate()
   }
 
@@ -1253,7 +1320,7 @@ class RevealApp extends LitElement {
     saveRemovedIds([...removed])
     this._removedIds = removed
     if (this._flippedId === id) this._flippedId = null
-    console.log('reveal: deleted', id)
+    console.log("reveal: deleted", id)
     this.requestUpdate()
   }
 
@@ -1261,19 +1328,25 @@ class RevealApp extends LitElement {
     const id = idForChallenge(ch)
     const isCompleted = !!completedEntry
     const isFlipped = this._flippedId === id
-    const classes = ['card', isCompleted ? 'completed' : '', isFlipped ? 'is-flipped' : ''].filter(Boolean).join(' ')
+    const classes = [
+      "card",
+      isCompleted ? "completed" : "",
+      isFlipped ? "is-flipped" : "",
+    ]
+      .filter(Boolean)
+      .join(" ")
     const hasReplay = isCompleted && !!this._replayUrlFor(completedEntry)
     const stars = ch.stars
     // The pill only shows the first word of the nature, so that is the word the label has to
     // repeat. Shared with the pill below so the two cannot drift apart.
-    const natureWord = ch.pokeNature ? ch.pokeNature.split(' ')[0] : ''
+    const natureWord = ch.pokeNature ? ch.pokeNature.split(" ")[0] : ""
     // The card is a picture with no name on it, so the label describes what is on show rather
     // than repeating it. WCAG 2.5.3 (axe `label-content-name-mismatch`) wants the visible words
     // — the type and nature hints, then the Play button — to appear as a *contiguous* run of
     // words in the accessible name. The hints are rendered above Play, so they have to sit
     // immediately before "play" here: any word wedged between them fails the check.
     const hints = [ch.pokeType, natureWord].filter(Boolean)
-    const hintPrefix = hints.length ? `${hints.join(' ')} — ` : ''
+    const hintPrefix = hints.length ? `${hints.join(" ")} — ` : ""
     const label = isCompleted
       ? `${ch.name} — completed, tap for actions`
       : `Mystery picture — ${hintPrefix}play to reveal, ${stars} star rating, tap to flip`
@@ -1282,8 +1355,8 @@ class RevealApp extends LitElement {
         class="${classes}"
         role="button"
         aria-label="${label}"
-        aria-pressed="${isFlipped ? 'true' : 'false'}"
-        title="${isCompleted ? ch.name : 'Mystery picture'}"
+        aria-pressed="${isFlipped ? "true" : "false"}"
+        title="${isCompleted ? ch.name : "Mystery picture"}"
         @click=${() => this._onFlip(ch)}
       >
         <div class="flip-inner">
@@ -1294,18 +1367,29 @@ class RevealApp extends LitElement {
                 </div>`
               : html`<div class="face face-front">
                   <span class="q" aria-hidden="true">?</span>
-                  <span class="rating" role="img" aria-label="${stars} out of 5 stars">${'★'.repeat(stars)}</span>
+                  <span
+                    class="rating"
+                    role="img"
+                    aria-label="${stars} out of 5 stars"
+                    >${"★".repeat(stars)}</span
+                  >
                   ${
                     ch.pokeType
                       ? html`<div class="poke-pills" aria-hidden="true">
-                          <span class="type-pill" data-t="${ch.pokeType}">${ch.pokeType}</span>
+                          <span class="type-pill" data-t="${ch.pokeType}"
+                            >${ch.pokeType}</span
+                          >
                           ${
                             natureWord
-                              ? html`<span class="nature-pill" title="${ch.pokeNature}">${natureWord}</span>`
-                              : ''
+                              ? html`<span
+                                  class="nature-pill"
+                                  title="${ch.pokeNature}"
+                                  >${natureWord}</span
+                                >`
+                              : ""
                           }
                         </div>`
-                      : ''
+                      : ""
                   }
                 </div>`
           }
@@ -1323,7 +1407,7 @@ class RevealApp extends LitElement {
                       >${ch.name}</a
                     >
                     <button
-                      class="corner-btn corner-tr ${this._sharedId === id ? 'shared' : ''}"
+                      class="corner-btn corner-tr ${this._sharedId === id ? "shared" : ""}"
                       type="button"
                       title="Share"
                       aria-label="Share ${ch.name}"
@@ -1332,7 +1416,9 @@ class RevealApp extends LitElement {
                     >
                       ${
                         this._sharedId === id
-                          ? html`<span class="shared-tick" aria-hidden="true">✓</span>`
+                          ? html`<span class="shared-tick" aria-hidden="true"
+                              >✓</span
+                            >`
                           : html`<svg viewBox="0 0 24 24" aria-hidden="true">
                               <path
                                 d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92-1.31-2.92-2.92-2.92z"
@@ -1383,7 +1469,9 @@ class RevealApp extends LitElement {
     const deckListPresent = !!document.getElementById(this._deck().dataId)
     // Shuffled display order (see postProcessChallenges). Solved cards keep their grid position
     // and simply show their picture; deleted ones are filtered out, so the rest reflow into the gap.
-    const challenges = this._challenges.filter((ch) => !this._removedIds.has(idForChallenge(ch)))
+    const challenges = this._challenges.filter(
+      (ch) => !this._removedIds.has(idForChallenge(ch))
+    )
     return html`
       <div class="container">
         <app-topbar
@@ -1398,7 +1486,8 @@ class RevealApp extends LitElement {
             <h2>${this._deck().title}</h2>
           </div>
           <p>
-            Play billiards to uncover hidden pictures. Each successful pot reveals another part of the mystery image.
+            Play billiards to uncover hidden pictures. Each successful pot
+            reveals another part of the mystery image.
           </p>
         </section>
 
@@ -1411,13 +1500,13 @@ class RevealApp extends LitElement {
                   <button
                     class="deck-btn"
                     type="button"
-                    aria-pressed="${d.id === this._deckId ? 'true' : 'false'}"
+                    aria-pressed="${d.id === this._deckId ? "true" : "false"}"
                     title="Show the ${d.label} deck"
                     @click=${() => this._setDeck(d.id)}
                   >
                     ${d.label}
                   </button>
-                `,
+                `
               )}
             </div>
             ${
@@ -1431,7 +1520,7 @@ class RevealApp extends LitElement {
                   >
                     Reset decks
                   </button>`
-                : ''
+                : ""
             }
           </div>
           <div class="card-grid">
@@ -1445,10 +1534,10 @@ class RevealApp extends LitElement {
                 : html`<p style="color:var(--text-muted);font-size:0.78rem">
                     ${
                       this._challenges.length
-                        ? 'No pictures left — press Reset deck to restore the wall.'
+                        ? "No pictures left — press Reset deck to restore the wall."
                         : deckListPresent
-                          ? 'No pictures in this deck yet.'
-                          : 'Loading pictures…'
+                          ? "No pictures in this deck yet."
+                          : "Loading pictures…"
                     }
                   </p>`
             }
@@ -1459,4 +1548,4 @@ class RevealApp extends LitElement {
   }
 }
 
-customElements.define('reveal-app', RevealApp)
+customElements.define("reveal-app", RevealApp)

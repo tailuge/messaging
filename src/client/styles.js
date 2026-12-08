@@ -1,10 +1,10 @@
-import { css } from 'lit'
+import { css } from "lit"
 
 // CSS custom property tokens — defined on :host of lobby-app (root),
 // inherited by all child shadow roots since custom props pierce shadow DOM.
 export const THEME_VARS = css`
   :host,
-  :host([theme='light']) {
+  :host([theme="light"]) {
     --bg: #f5f5f5;
     --surface: #ffffff;
     --border: #dddddd;
@@ -49,7 +49,7 @@ export const THEME_VARS = css`
     --btn-replay-bg: #4a90d9;
     --btn-replay-border: rgba(255, 255, 255, 0.1);
   }
-  :host([theme='dark']) {
+  :host([theme="dark"]) {
     --bg: #1a1a1a;
     --surface: #2a2a2a;
     --border: #444444;
@@ -97,14 +97,14 @@ export const THEME_VARS = css`
 
 export const FONT_STYLES = css`
   :host {
-    font-family: 'Exo', 'Exo Fallback', sans-serif;
+    font-family: "Exo", "Exo Fallback", sans-serif;
     font-weight: 200;
   }
 `
 
 export const SHARED_STYLES = css`
   :host {
-    font-family: 'Exo', 'Exo Fallback', sans-serif;
+    font-family: "Exo", "Exo Fallback", sans-serif;
     font-weight: 200;
   }
   button {
@@ -593,7 +593,7 @@ export const USER_BADGE_STYLES = css`
     display: inline-flex;
     align-items: center;
     align-self: center;
-    font-family: 'Exo', 'Exo Fallback', sans-serif;
+    font-family: "Exo", "Exo Fallback", sans-serif;
     font-weight: 200;
     min-width: 0;
     overflow: hidden;
@@ -663,7 +663,7 @@ export const USER_BADGE_STYLES = css`
 export const SOLO_PANEL_STYLES = css`
   :host {
     display: block;
-    font-family: 'Exo', 'Exo Fallback', sans-serif;
+    font-family: "Exo", "Exo Fallback", sans-serif;
     font-weight: 200;
   }
   .grid {
@@ -704,7 +704,7 @@ export const INFO_PANEL_STYLES = css`
   :host {
     display: block;
     overflow-y: hidden;
-    font-family: 'Exo', 'Exo Fallback', sans-serif;
+    font-family: "Exo", "Exo Fallback", sans-serif;
     font-weight: 200;
     font-size: 0.75rem;
     color: var(--text);
@@ -995,7 +995,7 @@ export const LOBBY_APP_STYLES = [
     :host {
       display: flex;
       flex-direction: column;
-      font-family: 'Exo', 'Exo Fallback', sans-serif;
+      font-family: "Exo", "Exo Fallback", sans-serif;
       font-weight: 200;
       font-size: 0.85rem;
       box-sizing: border-box;

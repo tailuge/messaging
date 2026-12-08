@@ -1,6 +1,6 @@
-import { LitElement, html, css } from 'lit'
-import { SHARED_STYLES } from './styles.js'
-import { WS_SERVER, NCHANBASE } from './utils.js'
+import { LitElement, html, css } from "lit"
+import { SHARED_STYLES } from "./styles.js"
+import { WS_SERVER, NCHANBASE } from "./utils.js"
 
 class ArenaChat extends LitElement {
   static properties = {
@@ -93,7 +93,7 @@ class ArenaChat extends LitElement {
 
   constructor() {
     super()
-    this.arenaId = ''
+    this.arenaId = ""
     this._messages = []
     this._hidden = false
     this._ws = null
@@ -104,7 +104,7 @@ class ArenaChat extends LitElement {
   }
 
   updated(changed) {
-    if (changed.has('arenaId') && this.arenaId) {
+    if (changed.has("arenaId") && this.arenaId) {
       this._ws?.close()
       this._messages = []
       this._connect()
@@ -112,7 +112,7 @@ class ArenaChat extends LitElement {
     // Keep the newest message in view when new ones arrive or the chat is opened.
     // Defer the scroll to the next frame so the browser has laid out the new
     // messages first — avoids a forced reflow from reading scrollHeight.
-    if (changed.has('_messages') || (changed.has('_hidden') && !this._hidden)) {
+    if (changed.has("_messages") || (changed.has("_hidden") && !this._hidden)) {
       this._scheduleScrollToBottom()
     }
   }
@@ -127,7 +127,7 @@ class ArenaChat extends LitElement {
 
   _scrollToBottom() {
     if (this._hidden) return
-    const messages = this.renderRoot.querySelector('.messages')
+    const messages = this.renderRoot.querySelector(".messages")
     if (messages) messages.scrollTop = messages.scrollHeight
   }
 
@@ -155,23 +155,23 @@ class ArenaChat extends LitElement {
   }
 
   _send() {
-    const input = this.renderRoot.querySelector('input')
+    const input = this.renderRoot.querySelector("input")
     const text = input.value.trim()
     if (!text || !this.arenaId) return
     const publishBase =
-      location.hostname === 'localhost' || location.hostname === '127.0.0.1'
+      location.hostname === "localhost" || location.hostname === "127.0.0.1"
         ? `http://${location.hostname}:8080`
         : `https://${NCHANBASE}`
     fetch(`${publishBase}/publish/arena/${encodeURIComponent(this.arenaId)}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ message: text }),
     })
-    input.value = ''
+    input.value = ""
   }
 
   _onKeydown(e) {
-    if (e.key !== 'Enter') return
+    if (e.key !== "Enter") return
     e.preventDefault()
     // Enter also confirms an IME candidate (Japanese/Korean/Chinese input), so
     // ignore it while a composition is open instead of sending half-composed
@@ -190,15 +190,23 @@ class ArenaChat extends LitElement {
     return html`
       <div class="chat">
         <div class="header">
-          <button @click=${() => (this._hidden = !this._hidden)} aria-label="toggle chat">
-            ${this._hidden ? '▸' : '▾'}
+          <button
+            @click=${() => (this._hidden = !this._hidden)}
+            aria-label="toggle chat"
+          >
+            ${this._hidden ? "▸" : "▾"}
           </button>
         </div>
-        <div class="messages ${this._hidden ? 'hidden' : ''}">
+        <div class="messages ${this._hidden ? "hidden" : ""}">
           ${this._messages.map((m) => html`<div class="msg">${m}</div>`)}
         </div>
-        <div class="input-row ${this._hidden ? 'hidden' : ''}">
-          <input maxlength="120" placeholder="message…" @keydown=${this._onKeydown} @input=${this._onInput} />
+        <div class="input-row ${this._hidden ? "hidden" : ""}">
+          <input
+            maxlength="120"
+            placeholder="message…"
+            @keydown=${this._onKeydown}
+            @input=${this._onInput}
+          />
           <button @click=${this._send}>send</button>
         </div>
       </div>
@@ -206,4 +214,4 @@ class ArenaChat extends LitElement {
   }
 }
 
-customElements.define('arena-chat', ArenaChat)
+customElements.define("arena-chat", ArenaChat)

@@ -1,4 +1,4 @@
-import { LitElement, html, css } from 'lit'
+import { LitElement, html, css } from "lit"
 
 class ArenaLeaderboard extends LitElement {
   static properties = {
@@ -98,16 +98,18 @@ class ArenaLeaderboard extends LitElement {
     this.players = []
     this.onlineUsers = []
     this.expired = false
-    this.countdown = ''
+    this.countdown = ""
   }
 
   render() {
     return html`
       <div class="leaderboard-header">
-        <h2 class="title">${this.expired ? 'Final standings' : 'Leaderboard'}</h2>
-        ${this.countdown ? html`<div class="countdown" aria-label="Time remaining">${this.countdown}</div>` : ''}
+        <h2 class="title">
+          ${this.expired ? "Final standings" : "Leaderboard"}
+        </h2>
+        ${this.countdown ? html`<div class="countdown" aria-label="Time remaining">${this.countdown}</div>` : ""}
       </div>
-      ${this.expired ? html`<arena-podium .standings=${this.standings}></arena-podium>` : ''}
+      ${this.expired ? html`<arena-podium .standings=${this.standings}></arena-podium>` : ""}
       ${
         this.standings.length
           ? html`<div class="players-scroll">
@@ -123,15 +125,19 @@ class ArenaLeaderboard extends LitElement {
                 </thead>
                 <tbody>
                   ${this.standings.map((row, index) => {
-                    const record = this.players.find((player) => player.playerId === row.playerId)
+                    const record = this.players.find(
+                      (player) => player.playerId === row.playerId
+                    )
                     const online = isBotId(row.playerId)
                       ? true
-                      : this.onlineUsers.some((user) => user.userId === row.playerId)
+                      : this.onlineUsers.some(
+                          (user) => user.userId === row.playerId
+                        )
                     return html`<tr>
                       <td>#${index + 1}</td>
                       <td>
-                        ${online ? html`<span class="online-dot" role="img" aria-label="Online" title="Online"></span>` : ''}
-                        ${row.name}${record?.active === false ? ' (left)' : ''}
+                        ${online ? html`<span class="online-dot" role="img" aria-label="Online" title="Online"></span>` : ""}
+                        ${row.name}${record?.active === false ? " (left)" : ""}
                       </td>
                       <td>${row.points}</td>
                       <td>${row.wins}</td>
@@ -148,7 +154,7 @@ class ArenaLeaderboard extends LitElement {
 }
 
 function isBotId(playerId) {
-  return ['bot-thefarjaw', 'bot-clawbreak'].includes(playerId)
+  return ["bot-thefarjaw", "bot-clawbreak"].includes(playerId)
 }
 
-customElements.define('arena-leaderboard', ArenaLeaderboard)
+customElements.define("arena-leaderboard", ArenaLeaderboard)

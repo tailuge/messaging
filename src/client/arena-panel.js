@@ -1,10 +1,11 @@
-import { LitElement, html, css } from 'lit'
-import { THEME_VARS, SHARED_STYLES } from './styles.js'
-import { arenaGameIcon, fetchArena } from './utils.js'
-import './arena-chat.js'
-import './tournament/arena-view.js'
+import { html, css } from "lit"
+import { I18nElement, i18n } from "./i18n.js"
+import { THEME_VARS, SHARED_STYLES } from "./styles.js"
+import { arenaGameIcon, fetchArena } from "./utils.js"
+import "./arena-chat.js"
+import "./tournament/arena-view.js"
 
-export class ArenaPanel extends LitElement {
+export class ArenaPanel extends I18nElement {
   static properties = {
     arenaId: { type: String },
     lobby: { type: Object },
@@ -78,10 +79,10 @@ export class ArenaPanel extends LitElement {
 
   constructor() {
     super()
-    this.arenaId = ''
+    this.arenaId = ""
     this.lobby = null
-    this.theme = ''
-    this._arenaName = ''
+    this.theme = ""
+    this._arenaName = ""
   }
 
   connectedCallback() {
@@ -90,7 +91,7 @@ export class ArenaPanel extends LitElement {
   }
 
   updated(changedProperties) {
-    if (changedProperties.has('arenaId') && this.arenaId) {
+    if (changedProperties.has("arenaId") && this.arenaId) {
       this._loadArenaName()
     }
   }
@@ -103,39 +104,55 @@ export class ArenaPanel extends LitElement {
       if (data.arena) {
         const arena = data.arena
         const name = arena.creatorName
-          ? html`${arenaGameIcon(arena.ruleType, arena.options)} ${arena.creatorName}`
-          : 'Arena'
+          ? html`${arenaGameIcon(arena.ruleType, arena.options)}
+            ${arena.creatorName}`
+          : "Arena"
         this._arenaName = name
       }
     } catch (error) {
       if (error.status) {
         // Finished arenas are deleted once they roll out of the archive,
         // so an old link (trophy cabinet, shared URL) can 404 for good.
-        this._arenaName = 'Arena no longer available'
+        this._arenaName = "Arena no longer available"
       } else {
         // Transient: leave the title on "Loading..." and try again next mount.
-        console.error('Failed to load arena name:', error)
+        console.error("Failed to load arena name:", error)
       }
     }
   }
 
   _close() {
-    this.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true }))
+    this.dispatchEvent(
+      new CustomEvent("close", { bubbles: true, composed: true })
+    )
   }
 
   render() {
     return html`
       <div class="panel-bar">
-        <div class="arena-title">${this._arenaName || html`<span class="loading">Loading...</span>`}</div>
+        <div class="arena-title">
+          ${this._arenaName || html`<span class="loading">Loading...</span>`}
+        </div>
         <a class="manage-link" href="arena">Manage Arenas ↗</a>
-        <button type="button" class="btn-close" @click=${this._close} aria-label="Close Arena">✕ Close</button>
+        <button
+          type="button"
+          class="btn-close"
+          @click=${this._close}
+          aria-label=${i18n.t("Close Arena")}
+        >
+          ✕ ${i18n.t("Close")}
+        </button>
       </div>
       <div class="content">
-        <arena-view .arenaId=${this.arenaId} .lobby=${this.lobby} .theme=${this.theme}></arena-view>
+        <arena-view
+          .arenaId=${this.arenaId}
+          .lobby=${this.lobby}
+          .theme=${this.theme}
+        ></arena-view>
         <arena-chat .arenaId=${this.arenaId}></arena-chat>
       </div>
     `
   }
 }
 
-customElements.define('arena-panel', ArenaPanel)
+customElements.define("arena-panel", ArenaPanel)

@@ -33,8 +33,8 @@ export interface Seek {
  * Presence-related messages (user join/leave/heartbeat)
  */
 export interface PresenceMessage {
-  messageType: 'presence'
-  type: 'join' | 'heartbeat' | 'leave'
+  messageType: "presence"
+  type: "join" | "heartbeat" | "leave"
   userId: string
   userName: string
   ruleType?: string
@@ -53,8 +53,8 @@ export interface PresenceMessage {
  * Peer-to-peer challenge request
  */
 export interface ChallengeMessage {
-  messageType: 'challenge'
-  type: 'offer' | 'accept' | 'decline' | 'cancel'
+  messageType: "challenge"
+  type: "offer" | "accept" | "decline" | "cancel"
   challengerId: string
   challengerName: string
   challengeeId: string
@@ -70,7 +70,7 @@ export interface ChallengeMessage {
  * 1-to-1 public-broadcast chat message
  */
 export interface ChatMessage {
-  messageType: 'chat'
+  messageType: "chat"
   senderId: string
   recipientId: string
   text: string
@@ -93,7 +93,9 @@ export interface TableLeaveData {
 }
 
 export function isSpectatorTableLeave(msg: TableMessage): boolean {
-  return msg.type === 'table:leave' && !!(msg.data as TableLeaveData)?.isSpectator
+  return (
+    msg.type === "table:leave" && !!(msg.data as TableLeaveData)?.isSpectator
+  )
 }
 
 /**
@@ -104,7 +106,7 @@ export interface TableInfo {
   ruleType: string
   players: { id: string; name: string }[]
   spectatorCount: number
-  status: 'waiting' | 'playing' | 'finished'
+  status: "waiting" | "playing" | "finished"
   createdAt: number // Derived from initial join meta.ts
 }
 
@@ -120,28 +122,32 @@ export interface ActiveGame {
 /**
  * Union type for messages received via the lobby channel
  */
-export type LobbyIncomingMessage = PresenceMessage | ChallengeMessage | ChatMessage
+export type LobbyIncomingMessage =
+  PresenceMessage | ChallengeMessage | ChatMessage
 
 /**
  * Type guards
  */
 export function isPresenceMessage(msg: any): msg is PresenceMessage {
-  return msg?.messageType === 'presence'
+  return msg?.messageType === "presence"
 }
 
 export function isChallengeMessage(msg: any): msg is ChallengeMessage {
-  return msg?.messageType === 'challenge'
+  return msg?.messageType === "challenge"
 }
 
 export function isChatMessage(msg: any): msg is ChatMessage {
-  return msg?.messageType === 'chat'
+  return msg?.messageType === "chat"
 }
 
 /**
  * Predicate: can the current user challenge this target?
  * Returns true if target is not self, not in a game, and not seeking
  */
-export function canChallenge(target: PresenceMessage, currentUserId: string): boolean {
+export function canChallenge(
+  target: PresenceMessage,
+  currentUserId: string
+): boolean {
   return target.userId !== currentUserId && !target.tableId && !target.seek
 }
 
@@ -149,19 +155,24 @@ export function canChallenge(target: PresenceMessage, currentUserId: string): bo
  * Predicate: can the current user spectate this target's game?
  * Returns true if target is a player (not spectator) at a different table
  */
-export function canSpectate(target: PresenceMessage, currentTableId?: string): boolean {
-  return !!target.tableId && !target.isSpectator && target.tableId !== currentTableId
+export function canSpectate(
+  target: PresenceMessage,
+  currentTableId?: string
+): boolean {
+  return (
+    !!target.tableId && !target.isSpectator && target.tableId !== currentTableId
+  )
 }
 
 /**
  * Derived status of a user based on their presence state
  */
-export type UserStatus = 'available' | 'playing' | 'spectating'
+export type UserStatus = "available" | "playing" | "spectating"
 
 export function userStatus(user: PresenceMessage): UserStatus {
-  if (!user.tableId) return 'available'
-  if (user.isSpectator) return 'spectating'
-  return 'playing'
+  if (!user.tableId) return "available"
+  if (user.isSpectator) return "spectating"
+  return "playing"
 }
 
 /**
@@ -201,11 +212,11 @@ export function activeGames(users: PresenceMessage[]): ActiveGame[] {
  * Helper to parse incoming Nchan JSON strings
  */
 export function parseMessage<T>(data: string): T | null {
-  if (!data || data.trim() === '') return null
+  if (!data || data.trim() === "") return null
   try {
     return JSON.parse(data) as T
   } catch (e) {
-    console.error('Failed to parse Nchan message:', e)
+    console.error("Failed to parse Nchan message:", e)
     return null
   }
 }

@@ -2,13 +2,13 @@
 // only the shared site header so it matches the other game pages (reveal, lobby) without
 // rewriting the page as a Lit app. Importing the component registers <app-topbar>, which the
 // page then uses as a plain element.
-import '../topbar.js'
-import '../remote-inbox.js'
-import { logUsage } from '../logusage.js'
+import "../topbar.js"
+import "../remote-inbox.js"
+import { logUsage } from "../logusage.js"
 
-logUsage('map')
-import { userStore } from '../user-store.js'
-import { reportPageReferrer, soloUrl } from '../utils.js'
+logUsage("map")
+import { userStore } from "../user-store.js"
+import { reportPageReferrer, soloUrl } from "../utils.js"
 
 // Record where this page's visits came from for the usage dashboard.
 reportPageReferrer()
@@ -19,8 +19,17 @@ reportPageReferrer()
 // wall plaque portrait shows 🇯🇵 regardless of the player's locale — unless the club passes
 // its own `emoji` (from data-emoji) to use instead. An optional `tableSize` is forwarded as
 // a real game option; it is not shown in any list — it lives only in this launch URL.
-export function mapGameUrl({ raceTo, clubId, clubJapaneseName, emoji, tableSize } = {}) {
-  const custom = { ...userStore.getCustom(), emoji: emoji || '\u{1F1EF}\u{1F1F5}' }
+export function mapGameUrl({
+  raceTo,
+  clubId,
+  clubJapaneseName,
+  emoji,
+  tableSize,
+} = {}) {
+  const custom = {
+    ...userStore.getCustom(),
+    emoji: emoji || "\u{1F1EF}\u{1F1F5}",
+  }
   const options = {
     raceTo,
     club: clubId,
@@ -29,12 +38,12 @@ export function mapGameUrl({ raceTo, clubId, clubJapaneseName, emoji, tableSize 
   if (tableSize) options.tableSize = tableSize
 
   return soloUrl(
-    { ruletype: 'threecushion', options },
+    { ruletype: "threecushion", options },
     userStore.clientId,
     userStore.userName,
     userStore.lod,
     userStore.flip,
-    custom,
+    custom
   )
 }
 

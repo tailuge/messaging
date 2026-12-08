@@ -1,5 +1,5 @@
 // Mock lit to run in Node
-jest.mock('lit', () => ({
+jest.mock("lit", () => ({
   html: (strings: any, ..._values: any[]) => strings[0],
   css: (strings: any, ..._values: any[]) => strings[0],
   LitElement: class {
@@ -19,7 +19,8 @@ function mulberry32(seed: number) {
 
 function hashSeed(s: string) {
   let h = 0
-  for (let i = 0; i < s.length; i++) h = (Math.imul(31, h) + s.charCodeAt(i)) | 0
+  for (let i = 0; i < s.length; i++)
+    h = (Math.imul(31, h) + s.charCodeAt(i)) | 0
   return h >>> 0
 }
 
@@ -42,21 +43,36 @@ function postProcessChallenges(challenges: any[]) {
   return processed
 }
 
-describe('reveal deck postProcessChallenges', () => {
+describe("reveal deck postProcessChallenges", () => {
   // Deck lists are authored easiest-first, so a card's position is its rank.
   const rawDeck = [
-    { id: 'easy', name: 'Easy Card', rating: 0.1, imageUrl: 'https://x.com/easy.jpg' },
-    { id: 'mid', name: 'Mid Card', rating: 0.5, imageUrl: 'https://x.com/mid.jpg' },
-    { id: 'hard', name: 'Hard Card', rating: 1.0, imageUrl: 'https://x.com/hard.jpg' },
+    {
+      id: "easy",
+      name: "Easy Card",
+      rating: 0.1,
+      imageUrl: "https://x.com/easy.jpg",
+    },
+    {
+      id: "mid",
+      name: "Mid Card",
+      rating: 0.5,
+      imageUrl: "https://x.com/mid.jpg",
+    },
+    {
+      id: "hard",
+      name: "Hard Card",
+      rating: 1.0,
+      imageUrl: "https://x.com/hard.jpg",
+    },
   ]
 
-  it('assigns normalized ratings and stars by list position', () => {
+  it("assigns normalized ratings and stars by list position", () => {
     const processed = postProcessChallenges(rawDeck)
     expect(processed.length).toBe(3)
 
-    const easy = processed.find((c) => c.id === 'easy')
-    const mid = processed.find((c) => c.id === 'mid')
-    const hard = processed.find((c) => c.id === 'hard')
+    const easy = processed.find((c) => c.id === "easy")
+    const mid = processed.find((c) => c.id === "mid")
+    const hard = processed.find((c) => c.id === "hard")
 
     expect(easy.normRating).toBeCloseTo(1 / 3)
     expect(easy.stars).toBe(2)
@@ -68,8 +84,8 @@ describe('reveal deck postProcessChallenges', () => {
     expect(hard.stars).toBe(5)
   })
 
-  it('keeps every card in the deck after shuffling', () => {
+  it("keeps every card in the deck after shuffling", () => {
     const processed = postProcessChallenges(rawDeck)
-    expect(processed.map((c) => c.id).sort()).toEqual(['easy', 'hard', 'mid'])
+    expect(processed.map((c) => c.id).sort()).toEqual(["easy", "hard", "mid"])
   })
 })
