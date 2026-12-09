@@ -322,7 +322,7 @@ class AppTopbar extends LitElement {
       const protocol = location.protocol === "https:" ? "https:" : "http:"
       baseUrl = `${protocol}//${location.host}`
     }
-    const client = new MessagingClient({ baseUrl })
+    const client = new MessagingClient({ baseUrl, slimPresence: true })
     client.setVersion(formatVersion(CLIENTVERSION))
     this._client = client
     const lobby = await client.joinLobby({

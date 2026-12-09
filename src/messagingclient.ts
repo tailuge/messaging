@@ -34,8 +34,14 @@ export class MessagingClient {
   private stopPromise: Promise<void> | null = null
   private joiningLobbies: Map<string, Promise<Lobby>> = new Map()
 
-  constructor(options: { baseUrl: string; nchan?: NchanClient }) {
-    this.nchan = options.nchan ?? new NchanClient(options.baseUrl)
+  constructor(options: {
+    baseUrl: string
+    nchan?: NchanClient
+    slimPresence?: boolean
+  }) {
+    this.nchan =
+      options.nchan ??
+      new NchanClient(options.baseUrl, { slimPresence: options.slimPresence })
   }
 
   /**

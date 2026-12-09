@@ -1,4 +1,4 @@
-import { encodeWire, decodeWire } from "../src/wire"
+import { encodeWire, decodeWire, decodeWireValue } from "../src/wire"
 
 // UTF-8 byte length without relying on Node globals (Buffer is not typed here).
 const bytes = (s: string) =>
@@ -236,6 +236,40 @@ describe("wire codec (P1 keys)", () => {
     )
     expect(Object.keys(parsed)).toEqual(["__proto__", "constructor"])
     expect(parsed.constructor).toBe("c")
+  })
+
+  it("decodeWireValue decodes compact and canonical objects without stringifying", () => {
+    const compactPresence = {
+      m: "p",
+      t: "h",
+      u: "u1",
+      n: "Alice",
+      e: "u2",
+      r: "8ball",
+      T: "t1",
+      s: { T: "t1", r: "8ball" },
+      meta: { t: 100, c: "GB" },
+    }
+    const compactChallenge = {
+      m: "c",
+      t: "o",
+      u: "u1",
+      n: "Alice",
+      e: "u2",
+      r: "8ball",
+    }
+    expect(decodeWireValue(compactPresence)).toEqual(
+      JSON.parse(decodeWire(JSON.stringify(compactPresence)))
+    )
+    expect(decodeWireValue(compactChallenge)).toEqual(
+      JSON.parse(decodeWire(JSON.stringify(compactChallenge)))
+    )
+    expect(decodeWireValue(canonicalHeartbeat)).toEqual(
+      JSON.parse(decodeWire(JSON.stringify(canonicalHeartbeat)))
+    )
+    expect(decodeWireValue("raw")).toBe("raw")
+    expect(decodeWireValue(null)).toBeNull()
+    expect(decodeWireValue([1, 2])).toEqual([1, 2])
   })
 
   describe("golden sizes (payload.md §4, phase P1)", () => {

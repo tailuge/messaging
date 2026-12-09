@@ -2144,14 +2144,32 @@ function presenceSnapshotFrame(frame) {
   return copy;
 }
 
+function presenceNames(frames) {
+  const names = [];
+  for (let i = 0; i < frames.length; i++) {
+    const id = presenceUserId(frames[i]);
+    if (!id) continue;
+    names.push(String(frames[i].n || frames[i].userName || ""));
+    names.push(id);
+  }
+  return names;
+}
+
 // Phase 1 snapshot: every online user's full enriched presence frame, in one
-// response. With ?uid=<userId> it also carries that user's held offers, so a
-// target who (re)joins the lobby receives offers sent while they were away.
+// response (or a flat [name, id, ...] projection when ?s=1). With ?uid=<userId>
+// it also carries that user's held offers when non-empty, so a target who
+// (re)joins the lobby receives offers sent while they were away.
 function online_presence_api(r) {
   const uid = r.args.uid;
   const challenges = uid ? heldOffersFor(uid) : [];
-  const users = getPresenceFrames().map(presenceSnapshotFrame);
-  const payload = JSON.stringify({ ts: Date.now(), users: users, challenges: challenges });
+  const frames = getPresenceFrames();
+  const ts = Date.now();
+  const body =
+    r.args.s === "1"
+      ? { ts: ts, names: presenceNames(frames) }
+      : { ts: ts, users: frames.map(presenceSnapshotFrame) };
+  if (challenges.length > 0) body.challenges = challenges;
+  const payload = JSON.stringify(body);
   noteApiOut(r, payload);
   r.headersOut["Content-Type"] = "application/json";
   r.headersOut["Cache-Control"] = "no-store";

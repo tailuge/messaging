@@ -158,17 +158,11 @@ export function encodeWire(msg: Obj): string {
 }
 
 /**
- * Compact or canonical frame -> canonical JSON string. Anything not in a table
- * passes through unchanged. Non-JSON input is returned as-is.
+ * Compact or canonical parsed frame -> canonical plain object. Non-objects pass
+ * through unchanged.
  */
-export function decodeWire(raw: string): string {
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(raw)
-  } catch {
-    return raw
-  }
-  if (!isObj(parsed)) return raw
+export function decodeWireValue(parsed: unknown): unknown {
+  if (!isObj(parsed)) return parsed
 
   // Expand the messageType value first: it selects the role and type tables.
   // Canonical words pass through because they are not codes.
@@ -182,7 +176,7 @@ export function decodeWire(raw: string): string {
   const typeCodes =
     typeof messageType === "string" ? TYPE_DECODE.get(messageType) : undefined
 
-  const out = Object.fromEntries(
+  return Object.fromEntries(
     Object.entries(parsed).map(([k, v]) => {
       const key = roles?.get(k) ?? TOP_DECODE.get(k) ?? k
       let value: unknown = v
@@ -194,5 +188,19 @@ export function decodeWire(raw: string): string {
       return [key, value]
     })
   )
-  return JSON.stringify(out)
+}
+
+/**
+ * Compact or canonical frame -> canonical JSON string. Anything not in a table
+ * passes through unchanged. Non-JSON input is returned as-is.
+ */
+export function decodeWire(raw: string): string {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return raw
+  }
+  if (!isObj(parsed)) return raw
+  return JSON.stringify(decodeWireValue(parsed))
 }

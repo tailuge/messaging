@@ -785,6 +785,89 @@ describe("nchan_meta online users derived from presence_live", () => {
     expect(storedC.options).toEqual({})
   })
 
+  test("slim snapshot (?s=1) returns names pairs, omits empty challenges, and keeps held offers", () => {
+    const now = Date.now()
+    const meta = load({
+      "user-b": {
+        messageType: "presence",
+        type: "join",
+        userId: "user-b",
+        userName: "Bob",
+        meta: { t: now },
+      },
+      "user-a": {
+        m: "p",
+        t: "h",
+        u: "user-a",
+        n: "Alice",
+        meta: { t: now },
+      },
+      "user-nameless": {
+        m: "p",
+        t: "h",
+        u: "user-nameless",
+        meta: { t: now },
+      },
+    })
+    const makeReq = (args: Record<string, string>) => {
+      const r: any = {
+        uri: "/api/online/presence",
+        method: "GET",
+        args,
+        headersIn: {},
+        headersOut: {},
+        return: (status: number, text = "") => {
+          r.status = status
+          r.responseBody = text
+        },
+      }
+      return r
+    }
+
+    // Plain URL omits empty challenges and returns users.
+    const plainReq = makeReq({})
+    meta.online_presence_api(plainReq)
+    const plainBody = JSON.parse(plainReq.responseBody)
+    expect(typeof plainBody.ts).toBe("number")
+    expect(plainBody.users).toHaveLength(3)
+    expect(plainBody.challenges).toBeUndefined()
+
+    // ?s=1 returns flat [name, id, ...] sorted by display name and omits users/challenges.
+    const slimReq = makeReq({ s: "1" })
+    meta.online_presence_api(slimReq)
+    const slimBody = JSON.parse(slimReq.responseBody)
+    expect(typeof slimBody.ts).toBe("number")
+    expect(slimBody.users).toBeUndefined()
+    expect(slimBody.challenges).toBeUndefined()
+    expect(slimBody.names).toEqual([
+      "",
+      "user-nameless",
+      "Alice",
+      "user-a",
+      "Bob",
+      "user-b",
+    ])
+
+    // Held offers for uid still ride ?s=1&uid=<id>.
+    const offer = {
+      m: "c",
+      t: "o",
+      u: "user-b",
+      n: "Bob",
+      e: "user-a",
+      r: "8ball",
+      T: "tbl-9",
+    }
+    meta.ngx.shared.challenges_live = fakePresenceDict({
+      "c:user-b|user-a": JSON.stringify(offer),
+    })
+    const slimUidReq = makeReq({ s: "1", uid: "user-a" })
+    meta.online_presence_api(slimUidReq)
+    const slimUidBody = JSON.parse(slimUidReq.responseBody)
+    expect(slimUidBody.names).toEqual(slimBody.names)
+    expect(slimUidBody.challenges).toEqual([offer])
+  })
+
   test("drops frames older than the presence TTL", () => {
     const now = Date.now()
     const meta = load({

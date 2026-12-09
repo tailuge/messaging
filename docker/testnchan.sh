@@ -124,6 +124,17 @@ run_test "API: online presence snapshot is not cached" bash -c '
 	curl -sS -i --max-time 5 "http://localhost/api/online/presence" | grep -qi "^cache-control: no-store"
 '
 
+run_test "API: online presence slim snapshot (?s=1) returns names pairs without users" bash -c '
+	curl -fsS --max-time 5 -X POST -d "{\"m\":\"p\",\"t\":\"j\",\"u\":\"reg-probe-a\",\"n\":\"Reg A\"}" "http://localhost/publish/presence/lobby" >/dev/null
+	curl -fsS --max-time 5 -X POST -d "{\"m\":\"p\",\"t\":\"h\",\"u\":\"reg-probe-b\",\"n\":\"Reg B\"}" "http://localhost/publish/presence/lobby" >/dev/null
+	slim=$(curl -fsS --max-time 5 "http://localhost/api/online/presence?s=1")
+	printf "%s\n" "$slim" | grep -q "\"names\":\[.*\"Reg A\",\"reg-probe-a\""
+	! printf "%s\n" "$slim" | grep -q "\"users\":"
+	plain=$(curl -fsS --max-time 5 "http://localhost/api/online/presence")
+	printf "%s\n" "$plain" | grep -q "\"users\":\["
+	curl -sS -i --max-time 5 "http://localhost/api/online/presence?s=1" | grep -qi "^cache-control: no-store"
+'
+
 run_test "Publish to Table" curl -fsS --max-time 5 -X POST \
 	-d '{"type": "accept", "tableId": "testtable", "userId": "player1", "userName": "Alice"}' "http://localhost/publish/table/testtable"
 

@@ -4,7 +4,7 @@ import type {
   TableMessage,
   ChatMessage,
 } from "./types"
-import { encodeWire, decodeWire } from "./wire"
+import { encodeWire, decodeWire, decodeWireValue } from "./wire"
 
 const PATHS = {
   PRESENCE_PUBLISH: "/publish/presence/lobby",
@@ -15,6 +15,34 @@ const PATHS = {
 
 /** Nchan subprotocol that prefixes each frame with its message id and content type. */
 const WS_META_SUBPROTOCOL = "ws+meta.nchan"
+
+function presenceDefaults(
+  userId: string,
+  userName: string,
+  ts: number
+): PresenceMessage {
+  return {
+    messageType: "presence",
+    type: "join", // inert: snapshot records carry no type; required by the interface
+    userId,
+    userName,
+    tableId: "",
+    arenaId: "",
+    ruleType: "",
+    options: {},
+    meta: { ts },
+  }
+}
+
+function expandSlimNames(names: unknown[], ts: number): PresenceMessage[] {
+  const users: PresenceMessage[] = []
+  for (let i = 0; i + 1 < names.length; i += 2) {
+    users.push(
+      presenceDefaults(String(names[i + 1]), String(names[i] ?? ""), ts)
+    )
+  }
+  return users
+}
 
 export type Subscription = {
   stop: () => void
@@ -27,9 +55,11 @@ export type Subscription = {
 export class NchanClient {
   private server: string
   private version?: string
+  private slimPresence: boolean
   private _recordedMessages: string[] = []
 
-  constructor(server: string) {
+  constructor(server: string, options?: { slimPresence?: boolean }) {
+    this.slimPresence = options?.slimPresence ?? false
     // Ensure server string doesn't end with a slash
     this.server = server.replace(/\/$/, "")
 
@@ -205,9 +235,7 @@ export class NchanClient {
    * at snapshot time, comparable with `meta.ts` on live presence frames.
    * Throws on non-2xx or after a short timeout; the caller decides the fallback.
    */
-  async fetchPresenceSnapshot(
-    userId?: string
-  ): Promise<{
+  async fetchPresenceSnapshot(userId?: string): Promise<{
     ts: number
     users: PresenceMessage[]
     challenges: ChallengeMessage[]
@@ -215,18 +243,23 @@ export class NchanClient {
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), 3000)
     try {
-      const query = userId ? `?uid=${encodeURIComponent(userId)}` : ""
+      const params: string[] = []
+      if (userId) params.push(`uid=${encodeURIComponent(userId)}`)
+      if (this.slimPresence) params.push("s=1")
+      const query = params.length > 0 ? `?${params.join("&")}` : ""
       const res = await fetch(this.getHttpUrl(`/api/online/presence${query}`), {
         cache: "no-store",
         signal: controller.signal,
       })
       if (!res.ok) throw new Error(`Snapshot failed: ${res.status}`)
       const body = await res.json()
-      const decode = (u: unknown) => JSON.parse(decodeWire(JSON.stringify(u)))
+      const users = Array.isArray(body.names)
+        ? expandSlimNames(body.names, body.ts)
+        : body.users.map(decodeWireValue)
       return {
         ts: body.ts,
-        users: body.users.map(decode),
-        challenges: (body.challenges ?? []).map(decode),
+        users,
+        challenges: (body.challenges ?? []).map(decodeWireValue),
       }
     } finally {
       clearTimeout(timer)
