@@ -58,6 +58,8 @@ export class Table<T = any> {
   private bothJoinedListeners: (() => void)[] = []
   private bothJoinedResolved = false
   private seenIds = new Set<string>()
+  /** Last `joined` server timestamp per opponent sender (auto-leave grace). */
+  private opponentJoinTs = new Map<string, number>()
   private preJoinQueue: TableMessage<T>[] = []
   /**
    * Reconnect replay dedup. A reconnect resumes from the last message id, but
@@ -71,6 +73,11 @@ export class Table<T = any> {
    */
   private seenMsgIds = new Map<string, true>()
   private static readonly MAX_SEEN_MSG_IDS = 8192
+  /**
+   * Window in which a server auto-leave is treated as belonging to the
+   * connection the opponent has already replaced (see isStaleAutoLeave).
+   */
+  private static readonly AUTO_LEAVE_GRACE_MS = 1000
   /** True once leave() has completed; join() rejects afterwards. */
   public get closed(): boolean {
     return this.isClosed
@@ -406,6 +413,7 @@ export class Table<T = any> {
     this.spectatorListeners = []
     this.opponentLeftListeners = []
     this.opponentRejoinedListeners = []
+    this.opponentJoinTs.clear()
     this.isJoined = false
     this.joinPromise = null
     // Reject any held publishes: every held publish settles exactly once and
@@ -450,13 +458,24 @@ export class Table<T = any> {
 
     // Handle system messages internally and filter them from generic onMessage.
     if (msg.type === "table:leave") {
-      if (msg.senderId !== this.userId && !isSpectatorTableLeave(msg)) {
+      if (
+        msg.senderId !== this.userId &&
+        !isSpectatorTableLeave(msg) &&
+        !this.isStaleAutoLeave(msg)
+      ) {
         this.notifyOpponentLeft()
       }
       return // Filter out internal "table:leave" messages from onMessage listeners
     }
 
     if (msg.type === "joined") {
+      // Remember when each opponent last announced itself. The server auto-leave
+      // for that sender's *previous* connection can arrive right after this
+      // join, so the timestamp is what tells the two apart (isStaleAutoLeave).
+      if (msg.senderId !== this.userId && typeof msg.meta?.ts === "number") {
+        this.opponentJoinTs.set(msg.senderId, msg.meta.ts)
+      }
+
       const joinData = msg.data as any
       const joinedId = joinData?.id || msg.senderId
       if (joinedId) {
@@ -487,6 +506,33 @@ export class Table<T = any> {
       return
     }
     this.messageListeners.forEach((cb) => cb(msg))
+  }
+
+  /**
+   * True for a server-generated auto-leave that belongs to a connection the
+   * opponent has already replaced.
+   *
+   * On a page refresh the new page's `joined` can be published before nginx
+   * notices the old socket is gone (the dead peer is often only detected when
+   * the next broadcast write fails), so the unsub hook's `table:leave` for the
+   * *previous* subscription lands a millisecond or two after the new join —
+   * consecutive `msgId`s, ascending, in true channel order. Applying it would
+   * latch `opponentLeft` for an opponent who is already back, and no later
+   * `joined` arrives to clear it.
+   *
+   * Only server-generated leaves qualify: table publishes carry no `origin`
+   * (src/nchanclient.ts -> the server's createIdMeta), while the unsub hook
+   * stamps `origin: "internal"`. An explicit leave is never ignored, and
+   * spectator departures and our own leave are filtered before this runs.
+   * Timestamps are server stamps, so no local clock is involved.
+   */
+  private isStaleAutoLeave(msg: TableMessage<T>): boolean {
+    if (msg.meta?.origin !== "internal") return false
+    const joinedAt = this.opponentJoinTs.get(msg.senderId)
+    if (joinedAt === undefined) return false
+    const ts = msg.meta.ts
+    if (typeof ts !== "number") return false
+    return ts - joinedAt < Table.AUTO_LEAVE_GRACE_MS
   }
 
   private notifyOpponentLeft(): void {
