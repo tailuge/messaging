@@ -1,6 +1,7 @@
 import { LitElement, html, css } from "lit"
 import { THEME_VARS } from "./styles.js"
 import { ruleIcon, ruleLabel } from "./utils.js"
+import { i18n } from "./i18n.js"
 import { userStore } from "./user-store.js"
 import "./message-modal.js"
 
@@ -191,6 +192,14 @@ class RemoteInbox extends LitElement {
     }
   }
 
+  // The offer's heading and the card's accessible name, in the page language.
+  // The dictionary keys are the same ones the lobby's challenge banner uses.
+  _title(c) {
+    return i18n.t("Challenge from {name}", {
+      name: c.challengerName || c.challengerId,
+    })
+  }
+
   // Hand the offer back to the lobby, which seeds the pending challenge, publishes the
   // accept, sets presence and launches the game. Nothing about accepting lives here.
   _accept() {
@@ -259,18 +268,18 @@ class RemoteInbox extends LitElement {
                   class="modal"
                   role="dialog"
                   aria-modal="true"
-                  aria-label="Challenge from ${c.challengerName || c.challengerId}"
+                  aria-label=${this._title(c)}
                 >
-                  <h3>Challenge from ${c.challengerName || c.challengerId}</h3>
+                  <h3>${this._title(c)}</h3>
                   <p class="rule">
-                    ${ruleIcon(c.ruleType)} ${ruleLabel(c.ruleType)}
+                    ${ruleIcon(c.ruleType)} ${i18n.t(ruleLabel(c.ruleType))}
                   </p>
                   <div class="row">
                     <button class="accept" @click=${() => this._accept()}>
-                      Accept
+                      ${i18n.t("Accept")}
                     </button>
                     <button class="decline" @click=${() => this._decline()}>
-                      Decline
+                      ${i18n.t("Decline")}
                     </button>
                   </div>
                 </div>

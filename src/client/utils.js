@@ -1,6 +1,6 @@
 import { html } from "lit"
 
-export const CLIENTVERSION = 1647
+export const CLIENTVERSION = 1665
 export const formatVersion = (v) =>
   `v${Math.floor(v / 100)}.${String(v % 100).padStart(2, "0")}`
 
@@ -533,6 +533,20 @@ const RULE_EMOJI = {
   nineball: "⑨",
   sagu: "④",
 }
+// The rule icons live in one folder at the site root, while the standalone game
+// pages sit one level down (`/challenge/`, `/map/`, `/reveal/`). A bare
+// `assets/…` resolves against the page's own URL there, so the browser asked
+// for `/challenge/assets/sagu.png` and the icon was missing. Resolve the folder
+// from the page's depth instead: root pages get `assets/…`, a page in its own
+// directory gets `../assets/…`, and a nested copy keeps working too.
+const assetUrl = (file) => {
+  const path =
+    typeof location === "undefined"
+      ? ""
+      : location.pathname.replace(/[^/]*$/, "")
+  const depth = path.split("/").filter(Boolean).length
+  return `${"../".repeat(depth)}assets/${file}`
+}
 const RULE_SUFFIXES = {
   "-club": "⛩️",
   "-bot": "🤖",
@@ -555,7 +569,7 @@ export const ruleIcon = (rule) => {
   const name = RULE_ASSETS[rule]
   return name
     ? html`<img
-        src="assets/${name}.png"
+        src=${assetUrl(`${name}.png`)}
         alt="${rule}"
         title="${rule}"
         width="18"

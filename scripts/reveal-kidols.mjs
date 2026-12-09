@@ -3,8 +3,10 @@
 // src/client/reveal/index.html). Collects one entry per famous female
 // celebrity — South Korean — one per Taiwanese pop star of either gender, a
 // "tokyo" deck of that city's landmarks, a "taipei" deck of Taipei's and
-// Taiwan's, a "kfood" deck of Korean late-night food and street snacks linked to
-// ko.wikipedia, and writes a human-review page to docker/html/decks.html,
+// Taiwan's, a "movies" deck of hand-picked cult films, a "vogue" deck of
+// British Vogue cover models read off the list article, a "kfood" deck of Korean
+// late-night food and street snacks linked to ko.wikipedia, and writes a
+// human-review page to docker/html/decks.html,
 // served by nginx alongside the client, so the
 // candidate links, images and licences can be eyeballed in a browser before any
 // of it is pasted into index.html. Each deck gets its own collapsed section and
@@ -56,6 +58,7 @@ const API = "https://en.wikipedia.org/w/api.php";
 const wikiApi = (lang = "en") => `https://${lang}.wikipedia.org/w/api.php`;
 // The image files live here; only their attribution metadata is read.
 const COMMONS_API = "https://commons.wikimedia.org/w/api.php";
+const WIKIDATA_API = "https://www.wikidata.org/w/api.php";
 const USER_AGENT =
   "tailuge-reveal-kidols/1.0 (https://billiards.tailuge.workers.dev/reveal/)";
 
@@ -665,6 +668,120 @@ const DECKS = [
     },
   },
   {
+    // Cult films, pinned by article title like the anime and manga decks: no
+    // Wikipedia category holds "the cult movies everyone recognises", and
+    // walking "Cult films" drags in thousands of obscure regional and
+    // direct-to-video entries. The list is the hand-checked shortlist, ordered
+    // most recognisable first.
+    //
+    // Every card's picture is the film's poster from its own article's lead
+    // image, which is a **non-free** (fair-use) file on enwiki, so `--nonfree`
+    // is required to get any images at all and none of them are reusable. As
+    // with the anime deck they are small (Wikipedia hosts only a low-resolution
+    // copy of a non-free poster).
+    //
+    // `keepOrder` makes the list order the rank: article size says nothing about
+    // how well a player knows a film. The parenthesised titles are the film
+    // articles rather than the novel, song or franchise pages — "The Thing
+    // (1982 film)", "Oldboy (2003 film)", "A Clockwork Orange (film)" — and
+    // a title with no article or no lead image is skipped with a note rather
+    // than breaking the run.
+    id: "movies",
+    label: "Cult movies",
+    // The <ul> this deck is pasted into in src/client/reveal/index.html, and the
+    // id/mode the client's DECKS table in reveal.js registers it under.
+    dataId: "movies-data",
+    keepOrder: true,
+    titles: [
+      // Easiest — the ones quoted at strangers.
+      "The Big Lebowski",
+      "Donnie Darko",
+      "Pulp Fiction",
+      "The Rocky Horror Picture Show",
+      "Fear and Loathing in Las Vegas (film)",
+      "Eraserhead",
+      "Blade Runner",
+      "Clerks (film)",
+      "A Clockwork Orange (film)",
+      "Trainspotting (film)",
+      // Middle — the midnight-movie and video-shop canon.
+      "Brazil (1985 film)",
+      "The Warriors (film)",
+      "Repo Man (film)",
+      "The Wicker Man (1973 film)",
+      "They Live",
+      "The Crow (1994 film)",
+      "Withnail and I",
+      "Pink Flamingos",
+      "Oldboy (2003 film)",
+      "Akira (1988 film)",
+      "Videodrome",
+      "The Thing (1982 film)",
+      // The comedies that found their audience on video.
+      "Office Space",
+      "Napoleon Dynamite",
+      "Gummo",
+      "The Fifth Element",
+      "Evil Dead II",
+      "Dazed and Confused (film)",
+      // Hardest — the deep cuts. The Holy Mountain was in this list but its
+      // enwiki article carries no lead image, so Battle Royale takes its slot.
+      "Lost Highway (film)",
+      "Bad Taste",
+      "Battle Royale (film)",
+      "Tetsuo: The Iron Man",
+    ],
+  },
+  {
+    // British Vogue cover models from 1969 on, read straight off the list
+    // article instead of typed out: the page gains an issue every month, and the
+    // image/licence pipeline already drops any name whose article has no lead
+    // picture, so the deck stays correct as the list grows.
+    //
+    // The list runs back to 1940, where covers are mostly illustrations and
+    // unlinked names; `fromYear` starts the pool at 1969. `keepOrder` then takes
+    // the deck in issue order, so it reads as a run of covers from 1969 on
+    // rather than a pageview leaderboard of everyone who ever appeared (which
+    // floats Malala, Jacinda Ardern and the Beckham children above the models).
+    //
+    // Names repeat with different spellings and link forms ("Patti Boyd" and
+    // "Pattie Boyd"), so the build keeps only the first card per resolved
+    // article. `femalesOnly` drops the men (actors, musicians and designers
+    // photographed beside the models) so the run keeps filling from further down
+    // the list, and `skip` removes the specific faces the reviewer rejected.
+    id: "vogue",
+    label: "British Vogue covers",
+    // The <ul> this deck is pasted into in src/client/reveal/index.html, and the
+    // id/mode the client's DECKS table in reveal.js registers it under.
+    dataId: "vogue-data",
+    listPage: "List of British Vogue cover models",
+    fromYear: 1969,
+    keepOrder: true,
+    femalesOnly: true,
+    skip: [
+      "Isabella Rossellini",
+      "Kim Alexis",
+      "Jerry Hall",
+      "Susana Giménez",
+      "Twiggy",
+      "Anne, Princess Royal",
+      "Moria Casán",
+      "Dominique Sanda",
+      "Jacqueline Bisset",
+      "Bianca Jagger",
+      "Anjelica Huston",
+      "Liza Minnelli",
+      "Britt Ekland",
+      "Alan Bates",
+      "Manolo Blahnik",
+      // Covers the reviewer rejected. `skip` drops them so the run keeps
+      // filling from further down the list without them.
+      "Diana, Princess of Wales",
+      "Marisa Berenson",
+      "Uma Thurman",
+    ],
+  },
+  {
     // Korean late-night food and street snacks — the things you order to a KTV
     // room or grab from a stall on the way to a billiard hall. Pinned by title
     // like the cars deck: no Wikipedia category holds "the food everyone wants at
@@ -1264,6 +1381,63 @@ async function fetchOverrideImages(overrides) {
   return out;
 }
 
+// `sex or gender` (P21) on Wikidata; Q6581072 is female. A cover list mixes the
+// models with the actors, musicians and designers they were photographed beside,
+// so the gender comes from Wikidata rather than from a hand-kept list of names.
+async function femaleWikidata(records) {
+  const ids = [...new Set(records.map((record) => record.wikidata).filter(Boolean))];
+  const female = new Set();
+  for (let i = 0; i < ids.length; i += 50) {
+    const data = await api(
+      {
+        action: "wbgetentities",
+        ids: ids.slice(i, i + 50).join("|"),
+        props: "claims",
+      },
+      { host: WIKIDATA_API },
+    );
+    for (const [id, entity] of Object.entries(data.entities ?? {})) {
+      const gender = entity.claims?.P21?.[0]?.mainsnak?.datavalue?.value?.id;
+      if (gender === "Q6581072") female.add(id);
+    }
+    console.error(`  gender ${Math.min(i + 50, ids.length)}/${ids.length}`);
+  }
+  return female;
+}
+
+// A deck given `listPage` is sourced from a Wikipedia list article: its wikitext
+// is parsed for the names in each issue row, from `fromYear` on, in the order
+// they appear. Only linked names become candidates — an unlinked cover credit
+// has no article to fetch an image or a rating from.
+async function fetchListTitles(page, fromYear) {
+  const data = await api({ action: "parse", page, prop: "wikitext" });
+  const titles = [];
+  const seen = new Set();
+  let year = 0;
+  for (const line of data.parse?.wikitext?.split("\n") ?? []) {
+    const heading = line.match(/^===\s*(\d{4})\s*===\s*$/);
+    if (heading) {
+      year = Number(heading[1]);
+      continue;
+    }
+    if (year < fromYear) continue;
+    // One issue per row: `| January || models || photographer`, where the model
+    // cell can hold several names joined by <br>. Splitting on `||` keeps the
+    // photographer out; a piped link `[[Patti Boyd|Pattie Boyd]]` contributes
+    // only its target, because that is what the article is called.
+    const row = line.match(/^\|\s*[^|]+?\s*\|\|(.*)$/);
+    if (!row) continue;
+    const models = row[1].split("||")[0];
+    for (const link of models.matchAll(/\[\[([^\]|]+)(?:\|[^\]]+)?\]\]/g)) {
+      const title = link[1].trim();
+      if (!title || seen.has(title)) continue;
+      seen.add(title);
+      titles.push(title);
+    }
+  }
+  return titles;
+}
+
 // A deck given `titles` is a fixed, hand-picked list rather than a category
 // walk: the titles are fetched directly in one batched call. This is the only
 // way to get a deck of specific models, because Wikipedia has no category that
@@ -1343,11 +1517,31 @@ async function buildDeck(deck) {
   let candidates;
   let found = 0;
   let excluded = 0;
-  if (deck.titles) {
-    console.error(`Fetching ${deck.titles.length} pinned titles…`);
-    const found = await fetchTitles(deck.titles, deck.images, deck.wiki);
+  // A deck is either pinned (`titles`) or read from a list article
+  // (`listPage`); turning the list into titles first means both share the same
+  // fetch, skip and sort pipeline below.
+  const pinned = deck.titles
+    ? deck.titles
+    : deck.listPage
+      ? await fetchListTitles(deck.listPage, deck.fromYear ?? 0)
+      : null;
+  if (pinned) {
+    console.error(
+      `Fetching ${pinned.length} ${deck.listPage ? `titles from ${deck.listPage}` : "pinned titles"}…`,
+    );
+    // The API takes 50 titles per call and a list article runs to hundreds.
+    const found = new Map();
+    for (let i = 0; i < pinned.length; i += 50) {
+      const batch = await fetchTitles(
+        pinned.slice(i, i + 50),
+        deck.images,
+        deck.wiki,
+      );
+      for (const [asked, person] of batch) found.set(asked, person);
+    }
     candidates = [];
-    for (const title of deck.titles) {
+    const articles = new Set();
+    for (const title of pinned) {
       const person = found.get(title);
       if (!person) {
         console.error(`  no such article: ${title}`);
@@ -1357,6 +1551,11 @@ async function buildDeck(deck) {
         console.error(`  no image: ${title}`);
         continue;
       }
+      // A list names one person twice under different spellings ("Patti Boyd"
+      // and "Pattie Boyd"), which resolve to one article and would otherwise
+      // be two identical cards. Pinned decks are untouched by this.
+      if (deck.listPage && articles.has(person.name)) continue;
+      articles.add(person.name);
       if ((deck.skip ?? []).includes(person.asked)) continue;
       if (person[SORT_KEY] < MIN_SCORE) continue;
       // Keep the name that was asked for, so the card reads the way the deck
@@ -1416,6 +1615,13 @@ async function buildDeck(deck) {
     }
   }
 
+  // A list covers everyone who was ever on a cover; a deck of women drops the
+  // men before the LIMIT slice so the run keeps filling from further down.
+  if (deck.femalesOnly) {
+    const female = await femaleWikidata(candidates);
+    candidates = candidates.filter((person) => female.has(person.wikidata));
+  }
+
   if (!candidates.length) throw new Error(`${deck.label}: no candidates with an image found`);
 
   // `keepOrder` skips the size/pageviews ranking: the deck is already authored
@@ -1462,8 +1668,10 @@ async function buildDeck(deck) {
         .reverse();
 
   const metric = SORT_KEY === "views" ? "60-day pageviews" : "article size";
-  const how = deck.titles
-    ? `${deck.titles.length} pinned titles`
+  const how = pinned
+    ? deck.listPage
+      ? `${pinned.length} titles from ${deck.listPage}`
+      : `${pinned.length} pinned titles`
     : `${found} people -> ${excluded} excluded`;
   console.error(`${how} -> ${entries.length} entries with image/wiki, ranked by ${metric}`);
   return { ...deck, entries };

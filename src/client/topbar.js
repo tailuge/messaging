@@ -27,10 +27,11 @@ const storedTheme = () => {
  * `<app-topbar>` — the site header used by the standalone game pages (reveal, map).
  *
  * It owns everything the header needs and nothing page-specific: the brand/logo, the version,
- * the centred link back to the lobby (which becomes a pulsing icon when a challenge offer
- * arrives), the trophy cabinet, the user badge and the settings modal. It also establishes
+ * the centred link back to the lobby (which carries the live online count on the pages that
+ * ask for it), the trophy cabinet, the user badge and the settings modal. It also establishes
  * lobby presence, then announces the joined lobby with a `lobby-ready` event so that
- * `<remote-inbox>` can show chat on these pages with the lobby's own message window.
+ * `<remote-inbox>` can show chat on these pages with the lobby's own message window — which
+ * is where an incoming challenge is answered, so the button itself never flags one.
  * A host page that hands chat and challenges to another document for a while (the
  * game iframe) pauses them with `pauseMessages()` and restores them with
  * `resumeMessages()`.
@@ -43,7 +44,10 @@ class AppTopbar extends LitElement {
   static properties = {
     theme: { type: String, reflect: true, attribute: "theme" },
     ruleType: { type: String, attribute: "rule-type" },
-    _hasMessage: { state: true },
+    // Opt-in live user count in the lobby button (the Korean pages use it).
+    onlineCount: { type: Boolean, attribute: "online-count" },
+    _onlineUsers: { state: true },
+    _glinting: { state: true },
   }
 
   static styles = [
@@ -124,9 +128,9 @@ class AppTopbar extends LitElement {
         flex-shrink: 0;
       }
       /* Always shown, centred over the top bar (absolute, out of the flex flow) so it never
-         shoves or overlaps the trophy cups and other header controls. By default it is the
-         only route back to the lobby; when a challenge offer arrives it swaps to a pulsing
-         icon. Either state is just a link to the lobby, which owns the challenge banner. */
+         shoves or overlaps the trophy cups and other header controls. It is just a link to
+         the lobby (which owns the challenge banner); the online count it shows on pages that
+         opt in is the only thing that varies, and it glints when the figure moves. */
       .top-link {
         position: absolute;
         left: 50%;
@@ -137,18 +141,76 @@ class AppTopbar extends LitElement {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        min-width: 28px;
-        height: 28px;
-        padding: 0 0.55rem;
+        min-width: 26px;
+        height: 26px;
+        padding: 0 4px;
         background: var(--bg);
-        font-size: 0.72rem;
+        font-size: 12px;
         letter-spacing: 0.06em;
         text-transform: uppercase;
         line-height: 1;
         text-decoration: none;
         border: 1px solid var(--border);
-        border-radius: 6px;
+        border-radius: 3px;
         color: inherit;
+        /* The glint sweep's colour: white on the dark theme, a dark sheen on
+           the light one, where a white gradient would vanish into the page. */
+        --glint-bg: linear-gradient(
+          135deg,
+          rgb(255 255 255 / 0%) 46%,
+          rgb(255 255 255 / 90%) 50%,
+          rgb(255 255 255 / 0%) 54%
+        );
+      }
+
+      /* A live count that moved: the lobby's challenge glint, swept once along
+         the button's border. The gradient is drawn as a 1px ring by masking out
+         the content box, so it highlights the edge rather than the label. */
+      .top-link::after {
+        content: "";
+        position: absolute;
+        inset: -1px;
+        padding: 1px;
+        border-radius: inherit;
+        background-image: var(--glint-bg);
+        background-size: 200% 200%;
+        background-position: 100% 100%;
+        mask:
+          linear-gradient(#000 0 0) content-box,
+          linear-gradient(#000 0 0);
+        mask-composite: exclude;
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      :host([theme="light"]) .top-link {
+        --glint-bg: linear-gradient(
+          135deg,
+          rgb(0 0 0 / 0%) 46%,
+          rgb(0 0 0 / 45%) 50%,
+          rgb(0 0 0 / 0%) 54%
+        );
+      }
+
+      .top-link--glint::after {
+        animation: online-glint 0.5s ease-out 1;
+      }
+
+      @keyframes online-glint {
+        0% {
+          opacity: 0;
+          background-position: 100% 100%;
+        }
+        12% {
+          opacity: 1;
+        }
+        85% {
+          opacity: 1;
+        }
+        100% {
+          opacity: 0;
+          background-position: 0% 0%;
+        }
       }
       .top-link:hover {
         border-color: var(--text-dim);
@@ -157,15 +219,22 @@ class AppTopbar extends LitElement {
         outline: 2px solid #007bff;
         outline-offset: 1px;
       }
-      /* Message/challenge state: the width collapses back to a square icon. */
-      .top-link--alert {
-        width: 28px;
-        min-width: 0;
-        padding: 0;
-        font-size: 1rem;
-        animation: msg-pulse 2s ease-in-out infinite;
+      /* The live count is Hangul plus digits: no uppercase and no tracking, so
+         the phrase stays compact between the brand and the trophy rail. */
+      .top-link--online {
+        letter-spacing: 0;
+        text-transform: none;
+        white-space: nowrap;
       }
-      @keyframes msg-pulse {
+      /* The figure is the part that moves with presence, so it carries both the
+         emphasis and the throb: 600 is the heaviest weight the page's Exo faces
+         ship, and only the number breathes, so the surrounding 온라인 … 명 stays
+         steady while the figure draws the eye. */
+      .top-link--online strong {
+        font-weight: 600;
+        animation: online-pulse 2s ease-in-out infinite;
+      }
+      @keyframes online-pulse {
         0%,
         100% {
           opacity: 1;
@@ -175,7 +244,10 @@ class AppTopbar extends LitElement {
         }
       }
       @media (prefers-reduced-motion: reduce) {
-        .top-link--alert {
+        .top-link--online strong {
+          animation: none;
+        }
+        .top-link--glint::after {
           animation: none;
         }
       }
@@ -185,8 +257,9 @@ class AppTopbar extends LitElement {
   constructor() {
     super()
     this.theme = storedTheme()
-    this._hasMessage = false
-    this._messagesPaused = false
+    this._onlineUsers = 0
+    this._glinting = false
+    this._countKnown = false
     this._lobby = null
     this._client = null
   }
@@ -262,6 +335,17 @@ class AppTopbar extends LitElement {
       ...(this.ruleType ? { ruleType: this.ruleType } : {}),
     })
     this._lobby = lobby
+    // Live presence, for the lobby button's online count. The callback fires at
+    // once with the current list, then on every meaningful presence change.
+    lobby.onUsersChange((users) => {
+      const count = users.length
+      // That first call is the current snapshot, not a change, so only a later
+      // count that differs gets the glint.
+      const changed = this._countKnown && count !== this._onlineUsers
+      this._countKnown = true
+      this._onlineUsers = count
+      if (changed && this.onlineCount) this._glint()
+    })
     // Hand the joined lobby to <remote-inbox>, which opens the lobby's own chat window for
     // messages that arrive while the player is on this page.
     this.dispatchEvent(
@@ -271,15 +355,6 @@ class AppTopbar extends LitElement {
         composed: true,
       })
     )
-    // A challenge offer still has no UI here: flag it so the top bar shows the message icon,
-    // which links back to the lobby. Accepts and declines are for the challenger, not for us.
-    lobby.onChallenge((msg) => {
-      // While the game document owns the offer it answers it itself, so flagging
-      // it here would light this page's icon for a challenge already handled.
-      if (msg.type === "offer" && !this._messagesPaused) {
-        this._flagPendingMessage()
-      }
-    })
   }
 
   // The joined Lobby (null until presence is up). <remote-inbox> reads this when it connects
@@ -318,14 +393,12 @@ class AppTopbar extends LitElement {
   // (the challenge page's game iframe): the inbox drops them instead of opening
   // its own chat window or challenge card for them.
   pauseMessages() {
-    this._messagesPaused = true
     const inbox = document.querySelector("remote-inbox")
     if (inbox) inbox.paused = true
   }
 
   // Hand chat and challenges back once the game document has closed.
   resumeMessages() {
-    this._messagesPaused = false
     const inbox = document.querySelector("remote-inbox")
     if (inbox) inbox.paused = false
   }
@@ -341,13 +414,42 @@ class AppTopbar extends LitElement {
       .catch((err) => console.error("topbar: updatePresence failed", err))
   }
 
-  // Lights the top-bar message icon; it stays lit until the page is left for the lobby.
-  _flagPendingMessage() {
-    if (this._hasMessage) return
-    this._hasMessage = true
+  // Sweep the glint once along the count button. Removing the class and letting
+  // Lit paint without it first is what restarts a sweep that is already running,
+  // so two quick presence changes read as two sweeps rather than one long one.
+  async _glint() {
+    if (this._glinting) {
+      this._glinting = false
+      await this.updateComplete
+    }
+    this._glinting = true
   }
 
   render() {
+    // With `online-count`, the lobby button reads as the live population
+    // ("온라인 21명") instead of a bare "Lobby"; before the presence snapshot
+    // lands it keeps the plain Korean label.
+    const showCount = this.onlineCount && this._onlineUsers > 0
+    // An odd table is one player short of a pair, so the count gives way to the
+    // invitation to join; an even one keeps reading as the live population.
+    const oddCount = showCount && this._onlineUsers % 2 === 1
+    const countText = `온라인 ${this._onlineUsers}명`
+    const countLabel = html`온라인 <strong>${this._onlineUsers}</strong>명`
+    const label = oddCount
+      ? "혼자 먹지 말고 같이 먹어요!"
+      : showCount
+        ? countLabel
+        : this.onlineCount
+          ? "로비"
+          : "Lobby"
+    const lobbyLabel = oddCount
+      ? "혼자 먹지 말고 같이 먹어요! — 로비 열기"
+      : showCount
+        ? `${countText} — 로비 열기`
+        : this.onlineCount
+          ? "로비 열기"
+          : "Back to the lobby"
+    const linkClass = showCount ? "top-link--online" : ""
     return html`
       <header class="topbar">
         <a href=${LOBBY_HREF} class="topbrand" aria-label="Billiards lobby"
@@ -364,11 +466,16 @@ class AppTopbar extends LitElement {
           >
         </h1>
         <a
-          class="top-link ${this._hasMessage ? "top-link--alert" : ""}"
+          class="top-link ${linkClass} ${
+            this._glinting ? "top-link--glint" : ""
+          }"
           href=${LOBBY_HREF}
-          aria-label=${this._hasMessage ? "New challenge — open the lobby" : "Back to the lobby"}
-          title=${this._hasMessage ? "New challenge" : "Back to the lobby"}
-          >${this._hasMessage ? "💬" : "Lobby"}</a
+          aria-label=${lobbyLabel}
+          title=${lobbyLabel}
+          @animationend=${() => {
+            this._glinting = false
+          }}
+          >${label}</a
         >
         <trophy-item></trophy-item>
         <user-badge></user-badge>

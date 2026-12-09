@@ -101,6 +101,16 @@ const DECKS = [
     mode: "yasik",
     dataId: "kfood-data",
   },
+  {
+    // British Vogue cover models (generated deck, `<ul id="vogue-data">` in
+    // index.html). The script calls the deck "vogue"; the page shows it as Stars,
+    // and `mode` stays ASCII so the shareable `?mode=` link is URL-safe.
+    id: "stars",
+    label: "Stars",
+    title: "Stars",
+    mode: "stars",
+    dataId: "vogue-data",
+  },
 ]
 
 // The collection is shared by every deck, so its cap has to cover all of them: a flat 20 silently
