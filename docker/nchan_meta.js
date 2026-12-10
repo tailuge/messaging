@@ -1427,19 +1427,18 @@ function getReferrerCache() {
 // as separate entries: the known high-volume sources roll up onto their site
 // root, the rest are added up per URL.
 //
-// Our own Cloudflare host is excluded. The referrer is the page the visitor
-// came from, and a lobby -> game -> lobby hop never leaves that host, so its
-// rows are self-navigation rather than an inbound source. Filtering by host
-// (not URL) drops every page of it at once.
+// Our own deployments are self-navigation (a lobby -> game -> lobby hop never
+// leaves them), so they are labelled with their path only - "/lobby.html",
+// and "/" for the bare origin - and sorted ahead of the inbound sites, which
+// is how dashboard.html also shows them. The per-page table still drops these
+// hosts: there the question is where a visit came from, and a hop between our
+// own pages is not an inbound source.
 const REFERRER_ROLLUPS = [
   { prefix: "https://tailuge.github.io/", label: "https://tailuge.github.io/" },
   { prefix: "https://github.com/tailuge/billiards", label: "https://github.com/tailuge/billiards" },
   { prefix: "http://localhost/", label: "http://localhost/" },
 ];
-// Our own deployments, not inbound sources: a visit that starts on one of our
-// pages is self-navigation, so neither the Cloudflare site host nor the Render
-// deployment is counted as a referrer.
-const REFERRER_EXCLUDED_HOSTS = [
+const REFERRER_SELF_HOSTS = [
   "billiards.tailuge.workers.dev",
   "billiards-network.onrender.com",
 ];
@@ -1461,7 +1460,19 @@ function referrerHost(ref) {
   return (slash === -1 ? rest : rest.substring(0, slash)).toLowerCase();
 }
 
+// Path-only label for one of our own pages, "" for any other host. The bare
+// origin (no path, or a path-less query) collapses to "/".
+function selfReferrerPath(ref) {
+  if (REFERRER_SELF_HOSTS.indexOf(referrerHost(ref)) === -1) return "";
+  const scheme = ref.indexOf("://");
+  const start = scheme === -1 ? 0 : scheme + 3;
+  const slash = ref.indexOf("/", start);
+  return slash === -1 ? "/" : ref.substring(slash);
+}
+
 function rollupReferrer(ref) {
+  const selfPath = selfReferrerPath(ref);
+  if (selfPath) return selfPath;
   const lower = ref.toLowerCase();
   // 127.* and localhost:* are the same machine, with or without a port or path.
   if (/^(https?:\/\/)?(127\.|localhost[:/])/.test(lower)) {
@@ -1489,15 +1500,19 @@ function aggregateReferrers(entries) {
       if (!(count > 0)) continue;
       const ref = rollupReferrer(decodeReferrer(parts[i].substring(sep + 1)));
       if (!ref) continue;
-      if (REFERRER_EXCLUDED_HOSTS.indexOf(referrerHost(ref)) !== -1) continue;
       counts[ref] = (counts[ref] || 0) + count;
     }
   }
   const list = [];
   const refs = Object.keys(counts);
   for (let i = 0; i < refs.length; i++) list.push({ ref: refs[i], count: counts[refs[i]] });
-  // Ties fall back to the URL so an unchanged cache renders the same table.
+  // Our own pages carry a leading "/" (see rollupReferrer) and lead the table,
+  // busiest first; then the inbound sites by count. Ties fall back to the URL
+  // so an unchanged cache renders the same table.
   list.sort((a, b) => {
+    const selfA = a.ref.charAt(0) === "/";
+    const selfB = b.ref.charAt(0) === "/";
+    if (selfA !== selfB) return selfA ? -1 : 1;
     if (b.count !== a.count) return b.count - a.count;
     if (a.ref === b.ref) return 0;
     return a.ref < b.ref ? -1 : 1;
@@ -1537,7 +1552,7 @@ function normalizePageReferrer(raw) {
   if (ref.indexOf("/", 8) === -1) ref += "/";
   const host = referrerHost(ref);
   if (host === "") return "";
-  if (REFERRER_EXCLUDED_HOSTS.indexOf(host) !== -1) return "";
+  if (REFERRER_SELF_HOSTS.indexOf(host) !== -1) return "";
   return ref;
 }
 
@@ -1605,7 +1620,7 @@ function page_referrers_api(r) {
         if (!(count > 0)) continue;
         // Re-checked at read time so entries stored before a host was excluded
         // drop out of the table (and out of the total) without a restart.
-        if (REFERRER_EXCLUDED_HOSTS.indexOf(referrerHost(names[j])) !== -1) continue;
+        if (REFERRER_SELF_HOSTS.indexOf(referrerHost(names[j])) !== -1) continue;
         total += count;
         refs.push({ ref: names[j], count: count });
       }

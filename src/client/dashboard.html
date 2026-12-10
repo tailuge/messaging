@@ -668,10 +668,12 @@
         { prefix: "http://localhost/", label: "http://localhost/" },
       ]
 
-      // Our own Cloudflare host is shown as a path only: a row reads "/lobby.html"
+      // Our own deployments are shown as a path only: a row reads "/lobby.html"
       // instead of the full origin, and the bare origin collapses to "/".
+      // Those path rows lead the table (see the sort below), the way the usage
+      // page's RECENT REFERRER lists them.
       const SELF_ORIGIN =
-        /^https:\/\/billiards\.tailuge\.workers\.dev(?=[/?#]|$)/i
+        /^https:\/\/(?:billiards\.tailuge\.workers\.dev|billiards-network\.onrender\.com)(?=[/?#]|$)/i
 
       function rollupReferrer(ref) {
         const self = ref.match(SELF_ORIGIN)
@@ -913,21 +915,14 @@
           }
           const sorted = Object.entries(aggregated).sort((a, b) => {
             const refA = a[0]
-            const countA = a[1]
             const refB = b[0]
-            const countB = b[1]
-
-            const isTailugeA = refA.includes("billiards.tailuge.")
-            const isTailugeB = refB.includes("billiards.tailuge.")
-
-            if (isTailugeA && !isTailugeB) {
-              return -1
-            }
-            if (!isTailugeA && isTailugeB) {
-              return 1
-            }
-            // If both are in the same category, sort by count descending
-            return countB - countA
+            // Our own pages (path-only labels) lead, busiest first; then the
+            // inbound sites by count descending.
+            const selfA = refA.startsWith("/")
+            const selfB = refB.startsWith("/")
+            if (selfA !== selfB) return selfA ? -1 : 1
+            if (a[1] !== b[1]) return b[1] - a[1]
+            return refA < refB ? -1 : refA > refB ? 1 : 0
           })
           refTableBody.innerHTML = sorted
             .map(

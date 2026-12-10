@@ -262,6 +262,28 @@ describe("Dashboard UI Unit Tests", () => {
     )
   })
 
+  test("our own pages sort ahead of inbound sites, busiest first", () => {
+    const encode = (url: string) => encodeURIComponent(url)
+    updateUIFunction({
+      referrer_cache: {
+        "10.x.x.1": [
+          `9|${encode("https://example.com/page")}`,
+          `2|${encode("https://billiards.tailuge.workers.dev/game.html")}`,
+          `5|${encode("https://billiards-network.onrender.com/usage.html")}`,
+          `1|${encode("https://github.com/tailuge/billiards")}`,
+        ].join(","),
+      },
+    })
+
+    const body = mockDocument.getElementById("ref-tbody").innerHTML
+    expect(body).toBe(
+      '<tr><td class="count-col">5</td><td>/usage.html</td></tr>' +
+        '<tr><td class="count-col">2</td><td>/game.html</td></tr>' +
+        '<tr><td class="count-col">9</td><td>https://example.com/page</td></tr>' +
+        '<tr><td class="count-col">1</td><td>https://github.com/tailuge/billiards</td></tr>'
+    )
+  })
+
   test("OS and Browser section groups by OS and sorts correctly", () => {
     const mockData = {
       ip_cache: {

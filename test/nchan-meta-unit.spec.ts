@@ -1322,7 +1322,7 @@ describe("nchan_meta error log tail reader", () => {
 
 // /api/referrers feeds the usage page: the per-IP rref: lists are summed per
 // site, the known high-volume sources roll up to their root, and our own
-// Cloudflare host is dropped as self-navigation.
+// hosts are labelled with their path and lead the table as self-navigation.
 describe("referrer aggregation for the usage page", () => {
   const meta = loadNchanMeta()
   const encode = (url: string) => encodeURIComponent(url)
@@ -1349,16 +1349,23 @@ describe("referrer aggregation for the usage page", () => {
     ])
   })
 
-  test("drops our own hosts but keeps other referrers", () => {
+  test("labels our own hosts with their path and lists them first", () => {
     const rows = meta.aggregateReferrers(
       cache([
+        `1|${encode("https://billiards.tailuge.workers.dev/game.html")},1|${encode("https://billiards.tailuge.workers.dev/game.html")}`,
         `4|${encode("https://billiards.tailuge.workers.dev/lobby")},1|${encode("https://billiards.tailuge.workers.dev/")}`,
         `1|${encode("https://nchanproxy.tailuge.workers.dev/")}`,
         `2|${encode("https://billiards-network.onrender.com/usage.html")}`,
+        `9|${encode("https://example.com/page")}`,
       ])
     )
 
     expect(rows).toEqual([
+      { ref: "/lobby", count: 4 },
+      { ref: "/game.html", count: 2 },
+      { ref: "/usage.html", count: 2 },
+      { ref: "/", count: 1 },
+      { ref: "https://example.com/page", count: 9 },
       { ref: "https://nchanproxy.tailuge.workers.dev/", count: 1 },
     ])
   })
