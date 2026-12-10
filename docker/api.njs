@@ -627,6 +627,11 @@ async function tidyFinishedArenas() {
                     return JSON.stringify({ userName: e.userName, arenaId: e.arenaId });
                 });
                 await kvArena.redis.apply(null, ["LPUSH", K_WINNERS].concat(serialised));
+                // Drop the memoized /api/arena/winners response as soon as the
+                // write lands, so a new winner is visible immediately rather
+                // than after the 30-minute TTL. Deleting before the LTRIM keeps
+                // a failed trim from leaving a stale list behind.
+                invalidateArenaWinners();
                 await kvArena.redis("LTRIM", K_WINNERS, "0", String(RESULT_HISTORY_LIMIT - 1));
             }
         }
@@ -691,7 +696,28 @@ async function tidyFinishedArenas() {
     }
 }
 
+// The winners list only changes when tidyFinishedArenas() archives an arena, so
+// the serialised response is memoized in the summary_cache zone (the one
+// /api/summary and the usage reads already use) for the 30 minutes the
+// Cache-Control header advertises, and dropped at that one write. A hit costs
+// no Upstash round trip at all; a miss is the same one LRANGE it always was.
+// In-memory, so a restart simply refills on the next request.
+const WINNERS_CACHE_KEY = "arena:winners";
+const WINNERS_CACHE_TTL_MS = 30 * 60 * 1000;
+
+function invalidateArenaWinners() {
+    ngx.shared.summary_cache.delete(WINNERS_CACHE_KEY);
+}
+
 async function arenaWinnersGet(r) {
+    // The whole response body is cached, so a hit needs no serialisation of its
+    // own; the path below only runs on a miss.
+    const cached = ngx.shared.summary_cache.get(WINNERS_CACHE_KEY);
+    if (cached) {
+        r.headersOut['Cache-Control'] = 'public, max-age=1800';
+        return jsonText(r, 200, cached);
+    }
+
     // Plain LRANGE read: no tidy, no parsing, no compute. The list is bounded
     // by LPUSH+LTRIM at write time and already ordered newest-first.
     // Each entry is a JSON-encoded {userName, arenaId} object; plain strings
@@ -717,8 +743,10 @@ async function arenaWinnersGet(r) {
     // The list only changes when an arena finishes, so half an hour of browser
     // cache is cheap and keeps repeat lobby/arena page loads off the network.
     // Set on the success path only, so an upstream error is never cached.
+    const payload = JSON.stringify({ status: "success", winners });
+    ngx.shared.summary_cache.set(WINNERS_CACHE_KEY, payload, WINNERS_CACHE_TTL_MS);
     r.headersOut['Cache-Control'] = 'public, max-age=1800';
-    return json(r, 200, { status: "success", winners });
+    return jsonText(r, 200, payload);
 }
 
 async function arenaList(r) {
