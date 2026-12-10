@@ -434,7 +434,10 @@ class AppTopbar extends LitElement {
     // invitation to join; an even one keeps reading as the live population.
     const oddCount = showCount && this._onlineUsers % 2 === 1
     const countText = `온라인 ${this._onlineUsers}명`
-    const countLabel = html`온라인 <strong>${this._onlineUsers}</strong>명`
+    // The button lays its label out as an inline-flex row, so the trailing space in a
+    // plain "온라인 " text node is dropped at the end of the line box and the figure
+    // butts against the word; the nbsp keeps the gap between them.
+    const countLabel = html`온라인&nbsp;<strong>${this._onlineUsers}</strong>명`
     const label = oddCount
       ? "혼자 먹지 말고 같이 먹어요!"
       : showCount
