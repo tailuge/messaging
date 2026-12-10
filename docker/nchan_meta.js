@@ -220,6 +220,13 @@ function createMeta(r, country, city) {
   return meta;
 }
 
+// How long the per-IP ip_cache entries live: the geo/UA/origin entry and the
+// "rref:" referrer list next to it. Both are passed explicitly to every set(),
+// so the zone timeout in docker/nginx.conf is only the fallback. The referrer
+// window /api/referrers reports is the same value. Declared above its first use:
+// geoForRequest() runs from the publish and heartbeat paths.
+const IP_CACHE_TTL_MS = 3 * 24 * 60 * 60 * 1000;
+
 // Country and city for the request's client IP: the ip_cache entry when there is
 // one, otherwise one bounded country.is lookup whose result seeds that entry.
 // Shared with the match-result upload, which stores the same two fields, so this
@@ -355,6 +362,9 @@ const PRESENCE_TTL_MS = 130 * 1000;
 const PRESENCE_KEY_PREFIX = "u:";
 const LEAVE_GRACE_MS = 5 * 1000;
 const INTERNAL_PUBLISH_TIMEOUT_MS = 2000;
+
+// Players remembered per table for /api/tables/recent, written by table_sub().
+const TABLE_UIDS_LIMIT = 8;
 // A departure reaches the server twice: the page's own leave through publish()
 // and the auto-leave when its socket closes (presence_unsub). The second one is
 // dropped by remembering the leave rather than inferring it from the registry —
@@ -383,6 +393,14 @@ const PRESENCE_ENVELOPE = {
   compact: ["m", "t", "u"],
   canonical: ["messageType", "type", "userId"],
 };
+
+// Empty fields dropped from both the first fanout frame and the served snapshot:
+// the `""` table/arena clear and `{}` options every publish carries read
+// identically when absent. Both key spellings are listed because the registry
+// stores whatever the publisher sent. Declared here, above its first use in
+// trimFirstPresenceFrame() — a later top-level const is not initialized yet when
+// the publish path runs.
+const PRESENCE_EMPTY_TRIM_KEYS = ["T", "tableId", "A", "arenaId", "o", "options"];
 const HISTORY_KEY_PREFIX = "s:";
 const HISTORY_LAST_KEY = "last";
 const HISTORY_BUCKET_MS = 60 * 1000;
@@ -1251,12 +1269,6 @@ async function publish(r) {
   }
 }
 
-// How long the per-IP ip_cache entries live: the geo/UA/origin entry and the
-// "rref:" referrer list next to it. Both are passed explicitly to every set(),
-// so the zone timeout in docker/nginx.conf is only the fallback. The referrer
-// window /api/referrers reports is the same value.
-const IP_CACHE_TTL_MS = 3 * 24 * 60 * 60 * 1000;
-
 // nginx forwards the subscriber's uid as the raw query argument
 // (proxy_set_header X-User-Id $arg_uid in nchan.conf, which is not
 // percent-decoded), while a join frame carries the id straight from JSON.
@@ -2072,7 +2084,6 @@ function net_history_api(r) {
 // response stays small. Filled by table_sub. Each entry is a JSON string
 // {ts, uids}; uids are the players who subscribed, most recent first.
 const RECENT_TABLES_LIMIT = 50;
-const TABLE_UIDS_LIMIT = 8;
 function readTableEntry(raw) {
   try {
     const parsed = JSON.parse(raw);
@@ -2161,8 +2172,8 @@ function heldOffersFor(userId) {
 // mutated: the registry parse is already a throwaway object, but the projection
 // stays at the response boundary so the stored body (elision base, TTL timestamp,
 // required keys, the `""` explicit-clear spelling) is untouched by construction.
-const PRESENCE_EMPTY_TRIM_KEYS = ["T", "tableId", "A", "arenaId", "o", "options"];
-
+// The trim key list is declared with the presence constants near the top of this
+// file, above trimFirstPresenceFrame(), which shares it.
 function presenceSnapshotFrame(frame) {
   if (!frame || typeof frame !== "object") return frame;
   const meta = frame.meta;
