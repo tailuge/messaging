@@ -509,11 +509,12 @@ hiscorePopover.addEventListener("pointerup", releaseHiscorePopover)
 hiscorePopover.addEventListener("focusin", holdHiscorePopover)
 hiscorePopover.addEventListener("focusout", releaseHiscorePopover)
 
-// A run that would make the rail is only uploaded under a name the player
-// picked. The generated `Anon…` names say nothing about who set the score, so
-// the page asks for a real one instead of posting a placeholder: the score is
-// dropped, and the run has to be played again after reloading with the new
-// name. A native <dialog>, so it covers the open game overlay.
+// A run is only uploaded under a name the player picked. The generated `Anon…`
+// names say nothing about who set the score, so the page asks for a real one
+// instead of posting a placeholder: every scoring run under one of them is
+// dropped and the player is asked to choose, whether or not the score would
+// have made the rail. The run has to be played again after reloading with the
+// new name. A native <dialog>, so it covers the open game overlay.
 const usernameDialog = document.getElementById("username-dialog")
 const usernameDialogOk = document.getElementById("username-dialog-ok")
 
@@ -583,8 +584,9 @@ function scoreFromSagu(score) {
 }
 
 // Sagu HiScore upload. The scoreboard keeps the top 60 of the rail list; a run
-// is uploaded only when it would rank there, or when the list is not yet full,
-// and only when it beats the player's own worst row already in the table.
+// is uploaded only under a name the player chose, when it would rank there (or
+// when the list is not yet full), and when it beats the player's own worst row
+// already in the table.
 const HISCORE_TOP_N = 60
 
 // Replay states already sent this session, so one run never uploads twice.
@@ -621,6 +623,17 @@ async function maybeUploadSaguScore(data) {
 
   const name =
     [...(userStore.userName || "").trim()].slice(0, 12).join("") || "Anon"
+  // A run under a generated `Anon…` name is never uploaded: the name says
+  // nothing about who set the score. Asking before the rank gates puts the call
+  // to action in front of every scoring run, not only the ones that would have
+  // made the rail. Nothing is kept — no local row, no upload — so the run has
+  // to be played again afterwards.
+  if (isAnonymousName(name)) {
+    console.log("hiscore: not uploaded, no chosen name", { score, name })
+    promptForUsername()
+    return
+  }
+
   if (!wouldRankInTopN(score)) {
     const cutoff = topNCutoffScore()
     showHiscorePopover(
@@ -633,15 +646,6 @@ async function maybeUploadSaguScore(data) {
     showHiscorePopover(
       `내 기록 중 가장 낮은 ${worst}점보다 높아야 하이런 뷔페에 오를 수 있어요.`
     )
-    return
-  }
-
-  // The run ranks, but under a generated name: ask the player to choose one
-  // first rather than putting `Anon-…` on the table. Nothing is kept — no
-  // local row, no upload — so the run has to be played again afterwards.
-  if (isAnonymousName(name)) {
-    console.log("hiscore: not uploaded, no chosen name", { score, name })
-    promptForUsername()
     return
   }
 

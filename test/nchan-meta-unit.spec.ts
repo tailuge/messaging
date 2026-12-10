@@ -1833,6 +1833,53 @@ describe("nchan_meta presence fanout elision", () => {
     expect(typeof frame.meta.i).toBe("string")
   })
 
+  test("on: a first frame drops empty table, arena and options", async () => {
+    const { request } = setup(true)
+    // The lobby's presenceFrame() always carries these, and no base is stored
+    // for an empty value to clear.
+    const { frame } = await request({ ...alice, T: "", A: "", o: {} })
+
+    expect(frame.T).toBeUndefined()
+    expect(frame.A).toBeUndefined()
+    expect(frame.o).toBeUndefined()
+    // The rest of the frame is whole, meta.i included.
+    expect(frame.meta).toMatchObject({ c: "GB", y: "Blackwood" })
+    expect(typeof frame.meta.i).toBe("string")
+  })
+
+  test("on: a first frame keeps a real table and arena id", async () => {
+    const { request } = setup(true)
+    const { frame } = await request({ ...alice, T: "tbl-1", A: "arena-1" })
+
+    expect(frame.T).toBe("tbl-1")
+    expect(frame.A).toBe("arena-1")
+  })
+
+  test("on: a first frame still carries the build version", async () => {
+    const { request } = setup(true)
+    // The version only rides this frame (elided frames drop it), so the trim
+    // must not be a trip through elidePresence().
+    const { frame } = await request({
+      ...alice,
+      T: "",
+      A: "",
+      meta: { version: "v16.16" },
+    })
+
+    expect(frame.T).toBeUndefined()
+    expect(frame.meta.v).toBe("v16.16")
+  })
+
+  test("on: the stored frame keeps the empty clear", async () => {
+    const { meta, request } = setup(true)
+    await request({ ...alice, T: "", A: "" })
+
+    // The registry keeps the full body: it is the next frame's diff base.
+    const stored = JSON.parse(meta.ngx.shared.presence_live.get("u:user-1"))
+    expect(stored.T).toBe("")
+    expect(stored.A).toBe("")
+  })
+
   test("on: a later frame carries the required fields and only what changed", async () => {
     const { request } = setup(true)
     await request(alice)
@@ -2025,6 +2072,44 @@ describe("nchan_meta presence fanout elision", () => {
     })
     expect(published).toHaveLength(2)
     expect(JSON.parse(published[1]).n).toBe("Alice Updated")
+  })
+
+  test("on: a first heartbeat frame drops an empty arena", async () => {
+    const { meta, published } = setup(true)
+    const r: any = {
+      uri: "/api/presence/heartbeat",
+      method: "POST",
+      remoteAddress: "203.0.113.5",
+      requestText: JSON.stringify({
+        m: "p",
+        t: "h",
+        u: "user-1",
+        n: "Alice",
+        r: "sagu",
+        T: "",
+        A: "",
+        o: {},
+      }),
+      headersIn: {
+        origin: "https://example.com",
+        "user-agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
+      },
+      headersOut: {},
+      subrequest: async (_path: string, opts: { body: string }) => {
+        published.push(opts.body)
+        return { status: 200, responseText: "" }
+      },
+      return: () => {},
+    }
+    await meta.presence_heartbeat(r)
+
+    // No stored base, so the empty state is padding rather than a clear.
+    const frame = JSON.parse(published[0])
+    expect(frame.T).toBeUndefined()
+    expect(frame.A).toBeUndefined()
+    expect(frame.o).toBeUndefined()
+    expect(frame.r).toBe("sagu")
   })
 })
 

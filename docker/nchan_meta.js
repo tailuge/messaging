@@ -577,6 +577,25 @@ function elidePresence(previous, next) {
   return null;
 }
 
+// First frame of a session: the registry holds nothing for this user, so an
+// empty T/A/o has no previous value to clear and every reader already treats it
+// as "nothing set" (same list and emptiness rule as the snapshot projection). A
+// real id still rides: presenceEmpty() is false for it. meta is left alone on
+// purpose — meta.i and meta.v only ever ride this frame, and elidePresence()
+// drops both, so this is deliberately not a trip through it (slim.md).
+function trimFirstPresenceFrame(frame) {
+  if (!frame || typeof frame !== "object") return frame;
+  let copy = null;
+  for (let i = 0; i < PRESENCE_EMPTY_TRIM_KEYS.length; i++) {
+    const key = PRESENCE_EMPTY_TRIM_KEYS[i];
+    if (key in frame && presenceEmpty(frame[key])) {
+      if (copy === null) copy = Object.assign({}, frame);
+      delete copy[key];
+    }
+  }
+  return copy === null ? frame : copy;
+}
+
 // Called after the enriched body is built and before it is forwarded. Must never
 // affect the publish: the caller wraps it in try/catch and the request continues
 // unchanged whichever way this goes.
@@ -1196,7 +1215,14 @@ async function publish(r) {
       try { next = JSON.parse(body); } catch (e) { next = null; }
     }
     // An unparseable body is forwarded whole rather than risked as a patch.
-    const elided = next === null ? body : elidePresence(previous, next);
+    // A first frame has no stored base to diff or clear against, so it is
+    // forwarded whole minus the empty table/arena/options padding.
+    const elided =
+      next === null
+        ? body
+        : previous === null
+          ? trimFirstPresenceFrame(next)
+          : elidePresence(previous, next);
     if (elided === null) {
       noteNetMetric("presence.in", inBytes);
       noteNetMetric("presence.msg.unchanged", 1);
@@ -2135,7 +2161,7 @@ function heldOffersFor(userId) {
 // mutated: the registry parse is already a throwaway object, but the projection
 // stays at the response boundary so the stored body (elision base, TTL timestamp,
 // required keys, the `""` explicit-clear spelling) is untouched by construction.
-const SNAPSHOT_EMPTY_TRIM_KEYS = ["T", "tableId", "A", "arenaId", "o", "options"];
+const PRESENCE_EMPTY_TRIM_KEYS = ["T", "tableId", "A", "arenaId", "o", "options"];
 
 function presenceSnapshotFrame(frame) {
   if (!frame || typeof frame !== "object") return frame;
@@ -2143,8 +2169,8 @@ function presenceSnapshotFrame(frame) {
   const hasMeta = meta && typeof meta === "object";
   const dropType = "t" in frame || "type" in frame;
   let dropEmpty = false;
-  for (let i = 0; i < SNAPSHOT_EMPTY_TRIM_KEYS.length; i++) {
-    const key = SNAPSHOT_EMPTY_TRIM_KEYS[i];
+  for (let i = 0; i < PRESENCE_EMPTY_TRIM_KEYS.length; i++) {
+    const key = PRESENCE_EMPTY_TRIM_KEYS[i];
     if (key in frame && presenceEmpty(frame[key])) {
       dropEmpty = true;
       break;
@@ -2154,8 +2180,8 @@ function presenceSnapshotFrame(frame) {
   const copy = Object.assign({}, frame);
   delete copy.t;
   delete copy.type;
-  for (let i = 0; i < SNAPSHOT_EMPTY_TRIM_KEYS.length; i++) {
-    const key = SNAPSHOT_EMPTY_TRIM_KEYS[i];
+  for (let i = 0; i < PRESENCE_EMPTY_TRIM_KEYS.length; i++) {
+    const key = PRESENCE_EMPTY_TRIM_KEYS[i];
     if (key in copy && presenceEmpty(copy[key])) delete copy[key];
   }
   if (hasMeta) {
@@ -2244,7 +2270,9 @@ async function presence_heartbeat(r) {
     // also trims the ones that do change. With it off, the full frame goes out
     // whenever a meaningful field moved, exactly as before.
     const outgoing = PRESENCE_ELIDE
-      ? elidePresence(previous, presence)
+      ? previous
+        ? elidePresence(previous, presence)
+        : trimFirstPresenceFrame(presence)
       : !previous || presenceMeaningfullyChanged(previous, presence)
         ? presence
         : null;

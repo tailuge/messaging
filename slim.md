@@ -31,7 +31,7 @@ consumer; `docker/html/dashboard.html` is the other.
 | --- | --- | --- |
 | `m` | Keep | Semantically redundant (the array is all presence), but `src/wire.ts` `decodeWire` picks the role table from `parsed.m`; without it `u`/`n`/`e` stay compact and `setUsers` keys the map on `undefined.userId`. The live fanout frame drops it instead and the client restores it from the subscription (see *Fanout* below). |
 | `t` | **Drop** (implemented) | Nothing reads it on a snapshot. `applyPresence` only tests `type === 'leave'`, and a leave never reaches the registry. Join-vs-heartbeat is a transport event, not state. Must stay on the stored body and on live frames (`PRESENCE_REQUIRED`). Dropped with the canonical `type` spelling by `presenceSnapshotFrame()`. |
-| `T` / `A` when `""` | **Drop when empty** (implemented) | Required in the *publish* protocol: `Lobby.presenceFrame()` always carries them, because `presenceEmpty()` treats `null`/`undefined`/`false` as the same nothing and a `null` clear gets swallowed. Every snapshot reader is truthiness-based, so an omitted key reads identically. Both spellings are trimmed, and `null` counts as empty too. |
+| `T` / `A` when `""` | **Drop when empty** (implemented) | Required in the *publish* protocol: `Lobby.presenceFrame()` always carries them, because `presenceEmpty()` treats `null`/`undefined`/`false` as the same nothing and a `null` clear gets swallowed. Every snapshot reader is truthiness-based, so an omitted key reads identically. Both spellings are trimmed, and `null` counts as empty too. The live first frame is trimmed as well — see *First frame* below. |
 | `o` when `{}` | **Drop when empty** (implemented) | Same as above: read only when it has content (`getEmoji`'s `options = {}` default and `options?.tableSize`, the spectate URL's falsy `appendOptions`; `activeGames` does not touch it). Both spellings are trimmed. |
 | `meta.i` | **Drop** (implemented) | Already excluded from fanout by `elidePresence()` ("nothing on the presence path reads it") and absent from `PRESENCE_REQUIRED`. It was in the snapshot only because the registry stores the full enriched body. Counter values carry no information. Dropped by `presenceSnapshotFrame()`. |
 | `meta.t` | **Drop** (implemented) | Server-side only: `presenceBodyTs()` feeds the leave sweep's `lastSeen > leavingAt` check and the stored body is the elision diff base. Live fanout frames still carry it (`PRESENCE_REQUIRED`). The dashboard's per-user age was the last client consumer and no longer renders it. |
@@ -202,6 +202,38 @@ reason to do it is that the channel makes `m` redundant and nothing reads `o`, n
   decodes identically with the flag.
 - `docker/autoleave-check.mjs` and the matching `testnchan.sh` case: expect
   `{"t":"l","u":"autoprobe"` — no `m`, no `meta.o` — and still `"meta":{"t":`.
+
+## First frame: drop empty `T`/`A`/`o` from the presence fanout
+
+**Status: implemented.** The snapshot projection above drops these too; this is the live channel.
+
+`Lobby.presenceFrame()` always carries `tableId`/`arenaId` so an explicit clear can be expressed,
+and `elidePresence()` treats `""`, `null` and an absent key as the same nothing. The first frame
+of a session has no stored base at all, so an empty value has nothing to clear:
+`trimFirstPresenceFrame()` drops it, reusing `PRESENCE_EMPTY_TRIM_KEYS` and `presenceEmpty()` from
+the snapshot projection.
+
+- Only the whole-frame path is trimmed: `previous === null`, in `publish()` and in
+  `presence_heartbeat()`. A diffed frame keeps an empty `T`/`A`, because it is there precisely
+  because it differs from a real id — that is the clear. The spelling-mismatch fallback keeps it
+  too: a record exists, in the other spelling.
+- A real id always rides, and `meta` is untouched. `meta.i` and `meta.v` only ever appear on this
+  frame and `elidePresence()` drops both, so the trim is deliberately not a trip through it.
+- No client change: `applyPresence()` builds the row from the frame when it has none, and every
+  reader tests `tableId`/`arenaId`/`options` for truthiness.
+- The registry still stores the full body, the `""` included, so a later heartbeat diffs against
+  the explicit-clear spelling and is suppressed as unchanged.
+
+Known consequence, accepted: a `presence_live` entry that expires by the 130 s TTL is not a
+publish — no auto-leave is fanned out, and clients never age users out. A user who expires while a
+peer still renders their row, then returns to the lobby, used to clear that stale table/arena with
+the first frame's `""`; now it lasts until their next real table or arena transition. Every path
+that goes through a leave is unaffected, because a leave deletes the entry and publishes the
+removal.
+
+Covered by `test/nchan-meta-unit.spec.ts`: a first join drops empty `T`/`A`/`o` but keeps
+`meta.i`/`meta.v`; a first join keeps a real id; a first heartbeat drops an empty arena; the
+stored entry keeps both `""`.
 
 ## Projection request: names-only snapshot (`?s=1`)
 
