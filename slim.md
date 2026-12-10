@@ -29,7 +29,7 @@ consumer; `docker/html/dashboard.html` is the other.
 
 | Field | Verdict | Why |
 | --- | --- | --- |
-| `m` | Keep | Semantically redundant (the array is all presence), but `src/wire.ts` `decodeWire` picks the role table from `parsed.m`; without it `u`/`n`/`e` stay compact and `setUsers` keys the map on `undefined.userId`. |
+| `m` | Keep | Semantically redundant (the array is all presence), but `src/wire.ts` `decodeWire` picks the role table from `parsed.m`; without it `u`/`n`/`e` stay compact and `setUsers` keys the map on `undefined.userId`. The live fanout frame drops it instead and the client restores it from the subscription (see *Fanout* below). |
 | `t` | **Drop** (implemented) | Nothing reads it on a snapshot. `applyPresence` only tests `type === 'leave'`, and a leave never reaches the registry. Join-vs-heartbeat is a transport event, not state. Must stay on the stored body and on live frames (`PRESENCE_REQUIRED`). Dropped with the canonical `type` spelling by `presenceSnapshotFrame()`. |
 | `T` / `A` when `""` | **Drop when empty** (implemented) | Required in the *publish* protocol: `Lobby.presenceFrame()` always carries them, because `presenceEmpty()` treats `null`/`undefined`/`false` as the same nothing and a `null` clear gets swallowed. Every snapshot reader is truthiness-based, so an omitted key reads identically. Both spellings are trimmed, and `null` counts as empty too. |
 | `o` when `{}` | **Drop when empty** (implemented) | Same as above: read only when it has content (`getEmoji`'s `options = {}` default and `options?.tableSize`, the spectate URL's falsy `appendOptions`; `activeGames` does not touch it). Both spellings are trimmed. |
@@ -90,9 +90,123 @@ entry through `stringify` + `decodeWire` + `parse`), the `JSON.stringify` work i
 and dropping `meta.i`, which the project has already declared noise. The first two get a
 light-touch fix in the projection section below, once it is built.
 
+## Fanout: drop `m` from presence frames
+
+**Status: design, not implemented.** The sections above are about the snapshot and keep `m`; this
+is the other direction, on the live lobby channel.
+
+`"m":"p",` is 8 bytes on every frame fanned out to every lobby subscriber. On
+`/subscribe/presence/lobby` the channel already identifies presence: challenges carry `"m":"c"`
+and chat `"m":"m"`, so an absent coded type means presence. Dropping `m` at the fanout and
+restoring it on receipt is behaviourally identical, provided the strip lands after the frame has
+been used server-side and before it reaches Nchan.
+
+### Server: one strip, in `internalPublish()`
+
+All three presence fanout routes end in `internalPublish()` (`docker/nchan_meta.js:1069`):
+`publish()` (`:1202`), `publish_auto_leave()` (`:1289`, reached from `flushExpiredLeaves()` at
+`:450`; `presence_unsub` only calls `deferLeave`) and `presence_heartbeat()` (`:2228`, changed
+heartbeats). That is the latest point before nginx hands the body to the Nchan publisher, and the
+only one a future route cannot forget.
+
+```js
+async function internalPublish(path, method, body) {
+  if (typeof body === "string" && path.indexOf("/publish/presence/") !== -1) {
+    body = body.replace('"m":"p",', "");
+  }
+  ...
+}
+```
+
+- No `JSON.parse`/`JSON.stringify`: a plain string replace, so nothing is re-encoded and key
+  order, escaping and `meta` are untouched.
+- The presence-path guard leaves table publishes (and their 3000-frame replay buffers) alone.
+- The match includes the coded value, so `"m":"c"` and `"m":"m"` published to the same endpoint
+  survive; `publish_auto_leave`'s canonical table leaves are on a different path anyway.
+- Accepted miss: an `m` that is the last key (no trailing comma) keeps its 8 bytes. In practice
+  the coded form has `m` first — `encodeWire` writes `messageType` first and `elidePresence`
+  builds from `PRESENCE_REQUIRED` — so this covers the real traffic.
+- Ordering is automatic: `updatePresenceRegistry()` stores the unstripped body and
+  `elidePresence()` diffs against that stored frame before `internalPublish()` runs, so
+  `presenceSpelling()`, the required-key base and `presenceSnapshotFrame()` are unchanged. A
+  heartbeat still refreshes a frame elision can read, and the snapshot still serves `m`.
+
+One consequence: `notePublishBytes()` runs at the three call sites, before the strip, so
+`presence.out`/`t:total` keep counting bytes that no longer leave. Accepted — making the number
+exact would mean duplicating the strip or returning a length from `internalPublish`, and the
+metric is an estimate already.
+
+### Leaves: drop `meta.o` rather than shortening it
+
+`flushExpiredLeaves()` builds the presence auto-leave meta as `{ t: now, o: "internal" }`
+(`docker/nchan_meta.js:450`), so every leave carries `,"o":"internal"` — 15 bytes. Shortening the
+value to `"i"` saves 7; omitting `o` saves all 15 and adds no new magic value to match up in a
+caller.
+
+Nothing reads a presence leave's origin:
+
+- `Lobby.applyPresence()` deletes the user on `type === "leave"` (`src/lobby.ts:553-558`), so no
+  renderer sees the frame; `getEmoji()` reads `meta.origin` only for a listed user
+  (`src/client/user-list.js:198`, `:233`).
+- The frame never reaches `presence_live` or `/api/online/presence`, so the dashboard cannot see it
+  either.
+- The guard that did distinguish a server auto-leave from a page's explicit leave
+  (`Lobby.shouldIgnoreAutoLeave`) was removed with `meta.t`; the surviving equivalent is table-only
+  (`src/table.ts:529-530`), and `table_unsub` keeps `origin: "internal"` on table leaves
+  (`docker/nchan_meta.js:1338`) because that check is live.
+
+So the presence call becomes
+`publish_auto_leave(r, "/internal/publish/presence/lobby", { m: "p", t: "l", u: userId }, { t: now })`.
+`meta.t` stays: the join-buffer cutoff (`(msg.meta?.ts ?? 0) <= snapshot.ts`, `src/lobby.ts:201`)
+and the sweep's `lastSeen` comparisons use the server stamp. This is a source-side change in
+`flushExpiredLeaves()`, independent of the `internalPublish()` strip, and both ship together.
+
+An explicit leave still carries whatever `buildMeta()` wrote for the page's own request, so only
+the server-generated frame loses `origin`, and only that frame has no reader for it.
+
+### Client: restore on receipt, before the existing decode
+
+The subscription knows the channel, so it supplies the default and `decodeWire` stays
+context-free everywhere else:
+
+- `subscribePresence()` (`src/nchanclient.ts:270`) passes `assumePresence: true` to the private
+  `subscribe()`; `subscribeTable()` does not.
+- `socket.onmessage` (`:401`) becomes `onMessage(decodeWire(raw, assumePresence))` — the one line
+  that sees every frame, before role-key expansion and before the `Lobby`/`Table` handlers.
+- `decodeWire(raw, assumePresence)` (`src/wire.ts:197`) parses, and when the object has neither
+  `m` nor `messageType` it sets `messageType = "presence"` on the copy it hands to
+  `decodeWireValue()`. Existing compact and canonical frames — and any frame that still carries
+  `m` — take exactly the path they take today, and a table frame never sees the flag.
+
+No public signature changes: `Lobby`, `Table`, `setUsers`, `onUsersChange` and the snapshot path
+are untouched, and `fetchPresenceSnapshot()` needs no change because the snapshot keeps `m`.
+`recordedMessages` (`:143`) decodes without the flag, so presence frames lose `messageType` in
+that debug view only.
+
+### Cost
+
+8 bytes × subscribers per fanned presence frame, uncompressed (WebSocket frames are not gzipped).
+Measured fanout was 7 subscribers (`minbandwidth.md`), so ~56 B per publish, on a path now limited
+to joins, state changes, changed heartbeats and auto-leaves. An auto-leave drops a further 15
+bytes for `meta.o` (above) on a frame that is otherwise only `t`/`u`. The saving is small; the
+reason to do it is that the channel makes `m` redundant and nothing reads `o`, not the bytes.
+
+### Tests
+
+- `test/nchan-meta-unit.spec.ts`: fanned frames from all three routes (`publish` join/change,
+  auto-leave, changed heartbeat) carry no `"m":"p"`; the stored `presence_live` entry and
+  `/api/online/presence` still do; a challenge and a chat publish still carry theirs; a body with
+  `m` last keeps it (pins the accepted miss).
+- `test/wire.spec.ts`: `decodeWire(strippedPresence, true)` equals the canonical record; the same
+  input without the flag is unchanged (the table-channel guard); a frame that still has `m`
+  decodes identically with the flag.
+- `docker/autoleave-check.mjs` and the matching `testnchan.sh` case: expect
+  `{"t":"l","u":"autoprobe"` — no `m`, no `meta.o` — and still `"meta":{"t":`.
+
 ## Projection request: names-only snapshot (`?s=1`)
 
-**Status: design, not implemented.** Everything above is shipped.
+**Status: design, not implemented.** Everything above is shipped apart from the fanout strip,
+which is design only.
 
 The idea: a page that only shows an online count (and maybe the names) asks for a projection
 instead of the full frames. The server answers with a flat name/id list; the library expands it
