@@ -258,7 +258,9 @@ async function usageSeries(r) {
 // GET /api/summary — lobby scoreboard, backed by the same Upstash KV the
 // scoreboard writes. The whole response is cached in the njs shared dict for
 // the zone's 30s timeout, keyed by both params.
-const RULE_TYPES = ["snooker", "nineball", "threecushion", "eightball", "sagu"];
+// Order is not alphabetical: the lobby renders one rankings table per key in
+// this list, top to bottom, so this array is the panel's layout.
+const RULE_TYPES = ["threecushion", "sagu", "snooker", "nineball", "eightball", "libre"];
 // The ELO ranking reads every player in every rule type, so it is cached for an
 // hour independently of the response cache's 30s zone default. Same
 // milliseconds rule as ONE_HOUR_MS above.
@@ -281,24 +283,50 @@ function parseHiscores(result) {
     }));
 }
 
+// Inactivity decay, mirroring the scoreboard's applyInactivity(): RD grows with
+// the days since the last rated game, up to 350, and the rating itself is left
+// alone. Glicko's tuning constant is 50, same as the TS side.
+const INACTIVITY_C = 50;
+const MAX_RD = 350;
+const MS_PER_DAY = 86400000;
+
+function decayedRd(p) {
+    const storedRd = typeof p.rd === "number" ? p.rd : MAX_RD;
+    // A missing or zero lastUpdated means "never", which the cap already covers.
+    const days = (Date.now() - (p.lastUpdated || 0)) / MS_PER_DAY;
+    return Math.min(Math.sqrt(storedRd * storedRd + INACTIVITY_C * INACTIVITY_C * days), MAX_RD);
+}
+
 function parseTopPlayers(result, limitElo) {
     // The hash field is the player name; the stored value has no name of its own.
     const hash = scoresFromHgetall(result);
-    // Ranked on the rating itself, rounded first, so the order matches the number the
-    // lobby renders. Equal ratings keep the hash's arbitrary order.
+    // Ordered on the rounded conservative rating (rating - 2*decayed RD), the same
+    // key /elo sorts on, so these rows are the scoreboard's rows in the same order.
+    // The number kept for the lobby stays the rating itself: decay only inflates
+    // RD, so the shown values are /elo's Rating column and need not descend. Equal
+    // conservative ratings keep the hash's arbitrary order, as on /elo.
     const players = Object.keys(hash).map((name) => {
         const p = JSON.parse(hash[name]);
-        return { name: name, rating: Math.round(p.rating) };
+        const rd = decayedRd(p);
+        return {
+            name: name,
+            rating: Math.round(p.rating),
+            conservativeRating: Math.round(p.rating - 2 * rd),
+        };
     });
-    players.sort((a, b) => b.rating - a.rating);
-    return players.slice(0, limitElo);
+    players.sort((a, b) => b.conservativeRating - a.conservativeRating);
+    // Trimmed here, while the ELO list is built for the cache, so only the rows the
+    // lobby draws ever leave the box; the response body is cached from that result.
+    return players.slice(0, limitElo).map((p) => ({ name: p.name, rating: p.rating }));
 }
 
 // Only the rules whose HiScore table the lobby renders. Sagu has its own feed
 // (/api/hiscores/sagu) for the challenge page, and eightball has no HiScore
-// table in the panel at all. Its ELO rankings are unaffected: those come from
-// summaryTopPlayers(), which still reads every rule's hash.
-const HISCORE_RULE_TYPES = RULE_TYPES.filter((rule) => rule !== "sagu" && rule !== "eightball");
+// table in the panel at all. Pinned rather than derived from RULE_TYPES: the
+// HiScore row is a fixed three-column grid, so a rule added for its rankings
+// (libre) must not add a fourth table there. ELO rankings are unaffected either
+// way - summaryTopPlayers() reads every rule's hash.
+const HISCORE_RULE_TYPES = ["snooker", "nineball", "threecushion"];
 
 // ZREVRANGE, because the sorted set is scored by the game score: index 0 is the
 // best run. ZRANGE here would return the four worst scores instead. The three

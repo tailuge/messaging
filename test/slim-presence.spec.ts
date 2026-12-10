@@ -18,7 +18,9 @@ describe("slimPresence snapshot projection", () => {
         json: async () => ({
           ts: 1796629452008,
           names: ["Alice", "u1", "Bob", "u2"],
-          challenges: [{ m: "c", t: "o", u: "u2", n: "Bob", e: "u1", r: "8ball" }],
+          challenges: [
+            { m: "c", t: "o", u: "u2", n: "Bob", e: "u1", r: "8ball" },
+          ],
         }),
       } as unknown as Response
     })
@@ -28,9 +30,7 @@ describe("slimPresence snapshot projection", () => {
     })
 
     const withUid = await client.fetchPresenceSnapshot("u1")
-    expect(urls[0]).toBe(
-      "https://nchan.example/api/online/presence?uid=u1&s=1"
-    )
+    expect(urls[0]).toBe("https://nchan.example/api/online/presence?uid=u1&s=1")
     expect(withUid.ts).toBe(1796629452008)
     expect(withUid.users).toEqual([
       {
@@ -131,9 +131,7 @@ describe("slimPresence snapshot projection", () => {
       slimPresence: true,
     })
     await (mc as any).nchan.fetchPresenceSnapshot("u1")
-    expect(urls[0]).toBe(
-      "https://nchan.example/api/online/presence?uid=u1&s=1"
-    )
+    expect(urls[0]).toBe("https://nchan.example/api/online/presence?uid=u1&s=1")
   })
 
   it("Lobby keeps count and merges live heartbeat updates over slim defaults", async () => {
@@ -152,12 +150,10 @@ describe("slimPresence snapshot projection", () => {
     const nchan = new NchanClient("https://nchan.example", {
       slimPresence: true,
     })
-    jest
-      .spyOn(nchan, "subscribePresence")
-      .mockImplementation((_uid, cb) => {
-        onMessage = cb
-        return { stop: jest.fn(), ready: Promise.resolve() }
-      })
+    jest.spyOn(nchan, "subscribePresence").mockImplementation((_uid, cb) => {
+      onMessage = cb
+      return { stop: jest.fn(), ready: Promise.resolve() }
+    })
     jest.spyOn(nchan, "publishPresence").mockResolvedValue(undefined)
 
     const lobby = new Lobby(
@@ -171,8 +167,9 @@ describe("slimPresence snapshot projection", () => {
       { heartbeatInterval: 999999 }
     )
 
-    const seen: Array<{ userId: string; tableId?: string; ruleType?: string }[]> =
-      []
+    const seen: Array<
+      { userId: string; tableId?: string; ruleType?: string }[]
+    > = []
     lobby.onUsersChange((users) => seen.push(users))
 
     await lobby.join()

@@ -221,8 +221,9 @@ class InfoPanel extends I18nElement {
     const { topPlayers, recentMatches } = this._data
     // One Rankings table per rule with an ELO hash. Keyed off topPlayers rather
     // than hiscores: the summary fetches HiScores only for the rules that have a
-    // table above, but every rule still has rankings. Sagu is left out here too.
-    const games = Object.keys(topPlayers).filter((game) => game !== "sagu")
+    // table above, but every rule still has rankings. The server already trims
+    // each list to the rows below.
+    const games = Object.keys(topPlayers)
     return html` <div class="bottom-row">
       <div class="group recent">
         <div class="group-body">
