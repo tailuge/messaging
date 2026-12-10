@@ -141,7 +141,7 @@ export class NchanClient {
    * raw and decoded on read.
    */
   get recordedMessages(): string[] {
-    return this._recordedMessages.map(decodeWire)
+    return this._recordedMessages.map((raw) => decodeWire(raw))
   }
 
   // Publishing
@@ -281,7 +281,9 @@ export class NchanClient {
       params += `&ref=${encodeURIComponent(referrer.split(/[?#]/)[0])}`
     }
     const path = `${PATHS.PRESENCE_SUBSCRIBE}?${params}`
-    return this.subscribe(path, onMessage)
+    // Presence frames leave the server without their coded message type; the
+    // subscription knows the channel, so it restores it on receipt.
+    return this.subscribe(path, onMessage, { assumePresence: true })
   }
 
   subscribeTable(
@@ -305,7 +307,7 @@ export class NchanClient {
   private subscribe(
     path: string,
     onMessage: (data: string) => void,
-    options?: { wsMeta?: boolean }
+    options?: { wsMeta?: boolean; assumePresence?: boolean }
   ): Subscription {
     const url = this.getWsUrl(path)
     const ts = () => new Date().toISOString().slice(11, 23) // HH:MM:SS.mmm
@@ -398,7 +400,7 @@ export class NchanClient {
           }
         }
         this.record(raw)
-        onMessage(decodeWire(raw))
+        onMessage(decodeWire(raw, options?.assumePresence === true))
       }
 
       socket.onopen = () => {

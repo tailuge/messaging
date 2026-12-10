@@ -457,6 +457,21 @@
           </table>
         </div>
       </section>
+
+      <section class="routes-section referrers-section" aria-label="Origins">
+        <h2 class="chart-panel-title">ORIGINS (SINCE UPTIME)</h2>
+        <div class="table-scroll">
+          <table class="routes-table routes-table-wide referrers-table">
+            <thead>
+              <tr>
+                <th scope="col">Visitors</th>
+                <th scope="col">Origin</th>
+              </tr>
+            </thead>
+            <tbody id="origin-rows"></tbody>
+          </table>
+        </div>
+      </section>
     </main>
 
     <footer class="source-pages" aria-label="Measured pages">
@@ -1346,6 +1361,15 @@
         })
       }
 
+      // Both the world map and the origin table read /api/stats, whose payload
+      // carries the whole ip_cache and the network summary, so one response
+      // serves both instead of a second request on every page load.
+      let statsPromise = null
+      function loadStats() {
+        if (!statsPromise) statsPromise = getData("/api/stats")
+        return statsPromise
+      }
+
       async function loadGeoMap() {
         const canvas = document.getElementById("geo-map-canvas")
         if (!canvas) return
@@ -1358,7 +1382,7 @@
           return
         }
         const [stats, coords] = await Promise.all([
-          getData("/api/stats").catch((error) => {
+          loadStats().catch((error) => {
             console.error(`Could not load visitor countries: ${error.message}`)
             return null
           }),
@@ -1907,10 +1931,89 @@
         })
       }
 
+      // The publishing origins the server recorded: field 4 of each ip_cache
+      // entry ("country|city|hits|origins|os|browser") is a comma-joined set of
+      // origins, written on every lobby join by geoForRequest in
+      // docker/nchan_meta.js. It carries no per-origin count and no timestamp,
+      // so the figure below is the masked visitors that listed an origin, over
+      // the life of the in-memory cache (since the process started). Repeated
+      // joins from one address count once, and the server masks every octet but
+      // the last, so IPv4 collapses into at most 256 of those buckets.
+      function originSite(origin) {
+        const value = String(origin).trim()
+        if (!value) return null
+        try {
+          const url = new URL(value)
+          // `.origin` reads "null" for a non-special scheme, so an app shell
+          // (tauri://localhost) keeps its own form instead of becoming that.
+          return url.protocol === "http:" || url.protocol === "https:"
+            ? url.origin
+            : value
+        } catch (error) {
+          return value
+        }
+      }
+
+      // The stored value keeps the page path, which would split one site across
+      // every page it serves, so each entry is cut back to scheme + host here.
+      function visitorOrigins(ipCache) {
+        const counts = new Map()
+        Object.values(ipCache || {}).forEach((value) => {
+          const origins = String(value).split("|")[3]
+          if (!origins) return
+          const seen = new Set()
+          origins.split(",").forEach((entry) => {
+            const site = originSite(entry)
+            if (!site || seen.has(site)) return
+            seen.add(site)
+            counts.set(site, (counts.get(site) || 0) + 1)
+          })
+        })
+        return [...counts.entries()]
+          .map(([origin, count]) => ({ origin, count }))
+          .sort((a, b) => b.count - a.count || (a.origin < b.origin ? -1 : 1))
+      }
+
+      async function loadOrigins() {
+        const body = document.getElementById("origin-rows")
+        let rows = []
+        try {
+          const data = await loadStats()
+          rows = visitorOrigins(data && data.ip_cache)
+        } catch (error) {
+          console.error(`Could not load publishing origins: ${error.message}`)
+        }
+        body.textContent = ""
+        if (rows.length === 0) {
+          const empty = body.insertRow().insertCell()
+          empty.colSpan = 2
+          empty.textContent = "nothing recorded yet"
+          return
+        }
+        rows.forEach((row) => {
+          const tr = body.insertRow()
+          tr.insertCell().textContent = row.count
+          // Same treatment as a referrer: http(s) origins link out, anything
+          // else (an app scheme) stays text rather than becoming a dead link.
+          const link = referrerHref(row.origin)
+            ? document.createElement("a")
+            : document.createElement("span")
+          link.className = "referrer-name"
+          link.textContent = row.origin
+          if (link.tagName === "A") {
+            link.href = referrerHref(row.origin)
+            link.target = "_blank"
+            link.rel = "noreferrer noopener nofollow"
+          }
+          tr.insertCell().appendChild(link)
+        })
+      }
+
       loadUsage()
       loadActivity()
       loadReferrers()
       loadPageReferrers()
+      loadOrigins()
       loadGeoMap()
     </script>
   </body>

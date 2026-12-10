@@ -447,7 +447,7 @@ async function flushExpiredLeaves(r) {
     ngx.shared.presence_live.delete(PRESENCE_KEY_PREFIX + userId);
     clearChallengesFrom(userId);
     if (leaveAlreadyPublished(userId)) continue;
-    await publish_auto_leave(r, "/internal/publish/presence/lobby", { m: "p", t: "l", u: userId }, { t: now, o: "internal" });
+    await publish_auto_leave(r, "/internal/publish/presence/lobby", { m: "p", t: "l", u: userId }, { t: now });
     return;
   }
 }
@@ -1066,7 +1066,16 @@ function netSummary(minutes) {
   };
 }
 
+// Every presence fanout route ends here, so this is the one place to trim the
+// coded message type: on the lobby channel an absent `m` means presence
+// (challenges carry "m":"c", chat "m":"m") and the client restores it from
+// the subscription. Table frames, which share this function, are untouched.
+// The stored frame and the snapshot keep `m`; elision diffs against those, not
+// against the body below.
 async function internalPublish(path, method, body) {
+  if (typeof body === "string" && path.indexOf("/publish/presence/") !== -1) {
+    body = body.replace('"m":"p",', "");
+  }
   return ngx.fetch(`http://127.0.0.1:8080${path}`, {
     method: method,
     body: body,
@@ -1274,9 +1283,9 @@ function presence_sub(r) {
   }
 }
 
-// The caller supplies the meta. Presence leaves get the compact minimum
-// ({t,o}) and table leaves the canonical shape, since the table channel is out
-// of scope (leave.md).
+// The caller supplies the meta. Presence leaves get the compact minimum ({t})
+// and table leaves the canonical shape, since the table channel is out of
+// scope (leave.md). Nothing reads a presence leave's origin, so it is not set.
 async function publish_auto_leave(r, publishPath, payload, meta) {
   const enriched = Object.assign({}, payload, { meta: meta });
   const body = JSON.stringify(enriched);

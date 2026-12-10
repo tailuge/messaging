@@ -584,6 +584,47 @@ describe("nchan_meta publish meta per channel", () => {
     expect(typeof published.meta.i).toBe("string")
   })
 
+  test("presence fanout drops the coded message type but the registry keeps it", async () => {
+    const meta = loadNchanMeta()
+    prepare(meta)
+    const registry: Record<string, string> = {}
+    meta.ngx.shared.presence_live = {
+      get: (key: string) => registry[key],
+      set: (key: string, value: string) => {
+        registry[key] = value
+      },
+      delete: (key: string) => {
+        delete registry[key]
+      },
+      keys: () => Object.keys(registry),
+    }
+    const join = fakeRequest(meta, "/publish/presence/lobby", {
+      m: "p",
+      t: "j",
+      u: "user-1",
+      n: "Alice",
+    })
+
+    await meta.publish(join)
+
+    // The lobby channel implies presence; the client restores `m` on receipt.
+    expect(join.published[0]).not.toContain('"m":"p",')
+    expect(JSON.parse(join.published[0])).toMatchObject({ t: "j", u: "user-1" })
+    // Elision diffs against the stored frame and the snapshot serves it, so
+    // both keep the coded type.
+    expect(JSON.parse(registry["u:user-1"]).m).toBe("p")
+
+    // Other message types on the same channel keep theirs.
+    const challenge = fakeRequest(meta, "/publish/presence/lobby", {
+      m: "c",
+      t: "o",
+      u: "user-1",
+      e: "user-2",
+    })
+    await meta.publish(challenge)
+    expect(challenge.published[0]).toContain('"m":"c",')
+  })
+
   function requestWithOrigin(meta: any, origin: string) {
     const r = fakeRequest(meta, "/publish/presence/lobby", {
       messageType: "presence",
@@ -1762,11 +1803,12 @@ describe("nchan_meta presence fanout elision", () => {
     const second = await request({ ...alice, T: "tbl-1" })
 
     expect(first.frame).toMatchObject({
-      m: "p",
       t: "j",
       u: "user-1",
       n: "Alice",
     })
+    // The fanout drops the coded type on top of whatever elision does.
+    expect(first.frame.m).toBeUndefined()
     expect(second.frame.meta).toMatchObject({
       u: "Win Chr",
       c: "GB",
@@ -1792,7 +1834,6 @@ describe("nchan_meta presence fanout elision", () => {
     const { frame } = await request({ ...alice, T: "tbl-1" })
 
     expect(frame).toEqual({
-      m: "p",
       t: "j",
       u: "user-1",
       n: "Alice",
@@ -2156,7 +2197,7 @@ describe("nchan_meta duplicate leave suppression", () => {
     }
 
     expect(published.map((frame) => JSON.parse(frame))).toContainEqual(
-      expect.objectContaining({ m: "p", t: "l", u: "user-1" })
+      expect.objectContaining({ t: "l", u: "user-1" })
     )
   })
 
@@ -2200,10 +2241,12 @@ describe("nchan_meta duplicate leave suppression", () => {
     })
 
     expect(published).toHaveLength(1)
-    expect(JSON.parse(published[0])).toMatchObject({
-      m: "p",
+    // The fanout drops the coded message type and the auto-leave carries no
+    // origin: only the timestamp, the type and the user id leave.
+    expect(JSON.parse(published[0])).toEqual({
       t: "l",
       u: "autoprobe",
+      meta: { t: expect.any(Number) },
     })
   })
 

@@ -193,8 +193,12 @@ export function decodeWireValue(parsed: unknown): unknown {
 /**
  * Compact or canonical frame -> canonical JSON string. Anything not in a table
  * passes through unchanged. Non-JSON input is returned as-is.
+ *
+ * `assumePresence` is set by the presence subscription only: the lobby fanout
+ * drops the coded `m` from presence frames, so a frame carrying neither `m` nor
+ * `messageType` is one. Table subscriptions leave it off.
  */
-export function decodeWire(raw: string): string {
+export function decodeWire(raw: string, assumePresence = false): string {
   let parsed: unknown
   try {
     parsed = JSON.parse(raw)
@@ -202,5 +206,12 @@ export function decodeWire(raw: string): string {
     return raw
   }
   if (!isObj(parsed)) return raw
+  if (
+    assumePresence &&
+    parsed.m === undefined &&
+    parsed.messageType === undefined
+  ) {
+    parsed = { ...parsed, messageType: "presence" }
+  }
   return JSON.stringify(decodeWireValue(parsed))
 }

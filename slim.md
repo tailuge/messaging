@@ -92,7 +92,7 @@ light-touch fix in the projection section below, once it is built.
 
 ## Fanout: drop `m` from presence frames
 
-**Status: design, not implemented.** The sections above are about the snapshot and keep `m`; this
+**Status: implemented.** The sections above are about the snapshot and keep `m`; this
 is the other direction, on the live lobby channel.
 
 `"m":"p",` is 8 bytes on every frame fanned out to every lobby subscriber. On
@@ -205,8 +205,7 @@ reason to do it is that the channel makes `m` redundant and nothing reads `o`, n
 
 ## Projection request: names-only snapshot (`?s=1`)
 
-**Status: design, not implemented.** Everything above is shipped apart from the fanout strip,
-which is design only.
+**Status: design, not implemented.** Everything above is shipped, apart from this projection.
 
 The idea: a page that only shows an online count (and maybe the names) asks for a projection
 instead of the full frames. The server answers with a flat name/id list; the library expands it

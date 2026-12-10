@@ -226,6 +226,29 @@ describe("wire codec (P1 keys)", () => {
     expect(JSON.parse(decodeWire(JSON.stringify(table)))).toEqual(table)
   })
 
+  it("restores the dropped presence message type when the subscription says so", () => {
+    const stripped = { t: "l", u: "u1", meta: { t: 9 } }
+    expect(JSON.parse(decodeWire(JSON.stringify(stripped), true))).toEqual({
+      messageType: "presence",
+      type: "leave",
+      userId: "u1",
+      meta: { ts: 9 },
+    })
+    // A table subscription does not assume presence: no message type is added,
+    // so the role keys stay compact.
+    const tableDecoded = JSON.parse(decodeWire(JSON.stringify(stripped)))
+    expect(tableDecoded.messageType).toBeUndefined()
+    expect(tableDecoded.userId).toBeUndefined()
+    // A frame that still carries `m`, and the other message types, are untouched.
+    const compact = { m: "p", t: "h", u: "u1" }
+    expect(JSON.parse(decodeWire(JSON.stringify(compact), true))).toEqual(
+      JSON.parse(decodeWire(JSON.stringify(compact)))
+    )
+    expect(
+      JSON.parse(decodeWire(JSON.stringify({ m: "c", t: "o", u: "a" }), true))
+    ).toMatchObject({ messageType: "challenge", type: "offer" })
+  })
+
   it("returns non-JSON input unchanged", () => {
     expect(decodeWire("not json")).toBe("not json")
   })

@@ -164,7 +164,8 @@ run_test "Counters: compact presence leave increments presence_leave_total" bash
 	[ -n "$before" ] && [ -n "$after" ] && [ "$after" -gt "$before" ]
 '
 
-# Server-generated leave on unsubscribe must use the compact form too.
+# Server-generated leave on unsubscribe must use the slim form too: no message
+# type (the channel implies presence) and no meta.origin.
 # Uses a WebSocket: nchan fires nchan_unsubscribe_request (-> presence_unsub) on WebSocket close, not on long-poll drop.
 run_test "Auto-leave on disconnect is compact" node "$SCRIPT_DIR/autoleave-check.mjs"
 
