@@ -261,6 +261,21 @@
         text-align: left;
         width: auto;
       }
+      /* Origins: the two counts are narrow numeric columns, the origin takes
+       the rest of the width. */
+      .origins-table th:first-child,
+      .origins-table td:first-child,
+      .origins-table th:nth-child(2),
+      .origins-table td:nth-child(2) {
+        text-align: left;
+        width: 70px;
+        white-space: nowrap;
+      }
+      .origins-table th:last-child,
+      .origins-table td:last-child {
+        text-align: left;
+        width: auto;
+      }
       .page-referrers-table .page-name {
         color: #e6edf3;
         font-weight: 600;
@@ -461,10 +476,13 @@
       <section class="routes-section referrers-section" aria-label="Origins">
         <h2 class="chart-panel-title">ORIGINS (SINCE UPTIME)</h2>
         <div class="table-scroll">
-          <table class="routes-table routes-table-wide referrers-table">
+          <table
+            class="routes-table routes-table-wide referrers-table origins-table"
+          >
             <thead>
               <tr>
                 <th scope="col">Visitors</th>
+                <th scope="col">Hits</th>
                 <th scope="col">Origin</th>
               </tr>
             </thead>
@@ -1937,8 +1955,9 @@
       // docker/nchan_meta.js. It carries no per-origin count and no timestamp,
       // so the figure below is the masked visitors that listed an origin, over
       // the life of the in-memory cache (since the process started). Repeated
-      // joins from one address count once, and the server masks every octet but
-      // the last, so IPv4 collapses into at most 256 of those buckets.
+      // joins from one address count once. The server masks the digits before
+      // each dot and drops the trailing octet (211.255.172.199 reads
+      // 21x.25x.17x.x), so a row counts blocks, not addresses.
       function originSite(origin) {
         const value = String(origin).trim()
         if (!value) return null
@@ -1956,22 +1975,35 @@
 
       // The stored value keeps the page path, which would split one site across
       // every page it serves, so each entry is cut back to scheme + host here.
+      // `hits` is the per-address counter geoForRequest bumps on each geolocated
+      // request (joins and presence publishes; heartbeats are read-only), so it
+      // counts requests, not visitors. It is stored once per address, not per
+      // origin, so an address that used two origins adds its whole count to
+      // both rows.
       function visitorOrigins(ipCache) {
-        const counts = new Map()
+        const rows = new Map()
         Object.values(ipCache || {}).forEach((value) => {
-          const origins = String(value).split("|")[3]
+          const fields = String(value).split("|")
+          const origins = fields[3]
           if (!origins) return
+          const hits = parseInt(fields[2], 10) || 0
           const seen = new Set()
           origins.split(",").forEach((entry) => {
             const site = originSite(entry)
             if (!site || seen.has(site)) return
             seen.add(site)
-            counts.set(site, (counts.get(site) || 0) + 1)
+            const row = rows.get(site) || { origin: site, count: 0, hits: 0 }
+            row.count += 1
+            row.hits += hits
+            rows.set(site, row)
           })
         })
-        return [...counts.entries()]
-          .map(([origin, count]) => ({ origin, count }))
-          .sort((a, b) => b.count - a.count || (a.origin < b.origin ? -1 : 1))
+        return [...rows.values()].sort(
+          (a, b) =>
+            b.count - a.count ||
+            b.hits - a.hits ||
+            (a.origin < b.origin ? -1 : 1)
+        )
       }
 
       async function loadOrigins() {
@@ -1986,13 +2018,14 @@
         body.textContent = ""
         if (rows.length === 0) {
           const empty = body.insertRow().insertCell()
-          empty.colSpan = 2
+          empty.colSpan = 3
           empty.textContent = "nothing recorded yet"
           return
         }
         rows.forEach((row) => {
           const tr = body.insertRow()
           tr.insertCell().textContent = row.count
+          tr.insertCell().textContent = row.hits
           // Same treatment as a referrer: http(s) origins link out, anything
           // else (an app scheme) stays text rather than becoming a dead link.
           const link = referrerHref(row.origin)

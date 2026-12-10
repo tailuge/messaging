@@ -176,7 +176,7 @@ describe("nchan_meta geoForRequest", () => {
 
   test("a cache hit returns the stored geo and refreshes that entry", async () => {
     // The cache is keyed by the obfuscated address, not the raw one.
-    cacheStore["x.x.x.4"] = "US|Boydton|4|https://example.com|Win|Chr"
+    cacheStore["x.x.x.x"] = "US|Boydton|4|https://example.com|Win|Chr"
 
     const geo = await meta.geoForRequest({
       headersIn: {
@@ -189,7 +189,7 @@ describe("nchan_meta geoForRequest", () => {
     expect(geo).toEqual({ country: "US", city: "Boydton" })
     expect(cacheWrites).toEqual([
       {
-        key: "x.x.x.4",
+        key: "x.x.x.x",
         value: "US|Boydton|5|https://example.com|Win|Chr",
         ttl: 259200000,
       },
@@ -197,7 +197,7 @@ describe("nchan_meta geoForRequest", () => {
   })
 
   test("a read-only hit returns the stored geo without rewriting the entry", async () => {
-    cacheStore["x.x.x.4"] = "US|Boydton|4|https://example.com|Win|Chr"
+    cacheStore["x.x.x.x"] = "US|Boydton|4|https://example.com|Win|Chr"
 
     const geo = await meta.geoForRequest(
       {
@@ -230,7 +230,7 @@ describe("nchan_meta geoForRequest", () => {
 
     expect(geo).toEqual({ country: "GB", city: "London" })
     expect(fetches).toBe(1)
-    expect(cacheStore["x.x.x.8"]).toBe("GB|London|1||Win|Chr")
+    expect(cacheStore["x.x.x.x"]).toBe("GB|London|1||Win|Chr")
   })
 
   test("a failed lookup returns the XX sentinel and still caches an entry", async () => {
@@ -241,7 +241,7 @@ describe("nchan_meta geoForRequest", () => {
     })
 
     expect(geo).toEqual({ country: "XX", city: "" })
-    expect(cacheStore["x.x.x.9"]).toBe("XX||1||Unknown|Unknown")
+    expect(cacheStore["x.x.x.x"]).toBe("XX||1||Unknown|Unknown")
   })
 
   test("is reachable through the module's default export", () => {
@@ -2042,9 +2042,10 @@ describe("nchan_meta heartbeat IP cache", () => {
 
   test("reads the cached geo without rewriting the entry", async () => {
     const meta = loadNchanMeta()
-    // obfuscateIp() masks only the digit in front of each dot.
+    // obfuscateIp() masks the digits in front of each dot and drops the last
+    // octet, so 203.0.113.5 and its neighbours share this entry.
     const ipCache = makeDict({
-      "20x.x.11x.5": "GB|London|3|https://example.com|Win|Chr",
+      "20x.x.11x.x": "GB|London|3|https://example.com|Win|Chr",
     })
     meta.ngx.shared.ip_cache = ipCache
     meta.ngx.shared.presence_live = makeDict()

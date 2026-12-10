@@ -211,10 +211,12 @@ run_test "API: ip_cache keeps the raw user agent when the OS is unclassified" ba
 '
 
 # ChromeOS was previously unclassified because its user agent has no Linux token;
-# it is now read from the X11 platform comment and stored as Chr.
+# it is now read from the X11 platform comment and stored as Chr. The probe needs
+# its own masked block: obfuscateIp drops the last octet, so 203.0.113.10 would
+# reuse the PlayStation entry the test above seeded for 203.0.113.9.
 run_test "API: ip_cache classifies ChromeOS from the X11 platform token" bash -c '
 	ua="Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/110.0.0.0 Safari/537.36"
-	curl -fsS --max-time 5 -X POST -H "X-Forwarded-For: 203.0.113.10" -H "User-Agent: $ua" -d "{\"messageType\":\"presence\",\"type\":\"join\",\"userId\":\"ua-probe-cros\"}" "http://localhost/publish/presence/lobby" >/dev/null
+	curl -fsS --max-time 5 -X POST -H "X-Forwarded-For: 198.51.100.10" -H "User-Agent: $ua" -d "{\"messageType\":\"presence\",\"type\":\"join\",\"userId\":\"ua-probe-cros\"}" "http://localhost/publish/presence/lobby" >/dev/null
 	curl -fsS --max-time 5 "http://localhost/api/stats" | grep -qF "|Chr|Chr"
 '
 

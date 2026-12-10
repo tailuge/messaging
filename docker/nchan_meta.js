@@ -20,7 +20,11 @@ function obfuscateIp(ip) {
   if (ip.includes(":")) {
     return ip.replace(/[0-9a-f](?=:)/gi, "x");
   }
-  return ip.replace(/\d(?=\.)/g, "x");
+  // The trailing octet changes between sessions for the same subscriber, so it
+  // is dropped with the leading digits: one cache entry per block, not per
+  // address, which is what keeps a lookup (and the entry) shared by the many
+  // addresses of one connection.
+  return ip.replace(/\.\d+$/, ".x").replace(/\d(?=\.)/g, "x");
 }
 
 function obfuscateOrigin(origin) {
