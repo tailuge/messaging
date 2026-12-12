@@ -585,9 +585,13 @@ function scoreFromSagu(score) {
 
 // Sagu HiScore upload. The scoreboard keeps the top 60 of the rail list; a run
 // is uploaded only under a name the player chose, when it would rank there (or
-// when the list is not yet full), and when it beats the player's own worst row
-// already in the table.
+// when the list is not yet full), and, for a small run, when it beats the
+// player's own worst row already in the table.
 const HISCORE_TOP_N = 60
+
+// The own-worst gate only guards small runs. A run scoring this much or more
+// goes in on the top-60 gate alone.
+const OWN_WORST_GATE_MAX = 5
 
 // Replay states already sent this session, so one run never uploads twice.
 const sentStates = new Set()
@@ -604,9 +608,9 @@ function wouldRankInTopN(score) {
 }
 
 // The second gate: a player keeps every run of theirs that already made the
-// table, so a new run is only worth sending if it beats their own worst row in
-// it. A player with no row yet has nothing to beat (null) and goes in on the
-// top-60 gate alone.
+// table, so a small new run (below OWN_WORST_GATE_MAX) is only worth sending if
+// it beats their own worst row in it. A player with no row yet has nothing to
+// beat (null) and goes in on the top-60 gate alone.
 function ownWorstScore(name) {
   const own = saguScores
     .filter((row) => (row?.name ?? "") === name)
@@ -641,12 +645,14 @@ async function maybeUploadSaguScore(data) {
     )
     return
   }
-  const worst = ownWorstScore(name)
-  if (worst !== null && !(score > worst)) {
-    showHiscorePopover(
-      `내 기록 중 가장 낮은 ${worst}점보다 높아야 하이런 뷔페에 오를 수 있어요.`
-    )
-    return
+  if (score < OWN_WORST_GATE_MAX) {
+    const worst = ownWorstScore(name)
+    if (worst !== null && !(score > worst)) {
+      showHiscorePopover(
+        `내 기록 중 가장 낮은 ${worst}점보다 높아야 하이런 뷔페에 오를 수 있어요.`
+      )
+      return
+    }
   }
 
   sentStates.add(replayData)

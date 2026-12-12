@@ -18,7 +18,7 @@ import nchanMeta from './nchan_meta.js';
 // One upload is a read (HMGET for the Elo maths) plus one write pipeline, so it
 // gets its own line in the per-caller KV counters.
 const kvMatch = upstash.scoped("match");
-const netBucket = upstash.netBucket;
+const netBucketBatch = upstash.netBucketBatch;
 const estimateResponseHeaderBytes = upstash.estimateResponseHeaderBytes;
 const geoForRequest = nchanMeta.geoForRequest;
 
@@ -60,11 +60,14 @@ const DEFAULT_RATING = 1500;
 // count, and the request body total the footer chart reads.
 function noteResponseBytes(r, payload, status) {
     const minute = Math.floor(Date.now() / 60000);
-    netBucket(minute, "e:" + ROUTE_SLUG, payload.length);
-    netBucket(minute, "c:" + ROUTE_SLUG, 1);
-    netBucket(minute, "api.hdr_out", estimateResponseHeaderBytes(r, status || 200));
+    const updates = [
+        ["e:" + ROUTE_SLUG, payload.length],
+        ["c:" + ROUTE_SLUG, 1],
+        ["api.hdr_out", estimateResponseHeaderBytes(r, status || 200)],
+    ];
     const inBytes = parseInt(r.headersIn['content-length'], 10);
-    if (inBytes > 0) netBucket(minute, 'api.in', inBytes);
+    if (inBytes > 0) updates.push(['api.in', inBytes]);
+    netBucketBatch(minute, updates);
 }
 
 // The response writer, the one place a reply leaves this module. It counts the

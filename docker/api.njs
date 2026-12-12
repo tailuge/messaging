@@ -13,6 +13,7 @@ import matchresult from './matchresult.njs';
 import crypto from 'crypto';
 
 const netBucket = upstash.netBucket;
+const netBucketBatch = upstash.netBucketBatch;
 const estimateResponseHeaderBytes = upstash.estimateResponseHeaderBytes;
 // One KV scope per feature that reaches Upstash, so /api/net/history can rank
 // them separately instead of showing a single `up.*` lump: the usage pipeline,
@@ -58,11 +59,14 @@ function apiSlug(uri) {
 function noteApiOut(r, payload, status) {
     const minute = Math.floor(Date.now() / 60000);
     const slug = apiSlug(r.uri);
-    netBucket(minute, 'e:' + slug, payload.length);
-    netBucket(minute, 'c:' + slug, 1);
-    netBucket(minute, 'api.hdr_out', estimateResponseHeaderBytes(r, status || 200));
+    const updates = [
+        ['e:' + slug, payload.length],
+        ['c:' + slug, 1],
+        ['api.hdr_out', estimateResponseHeaderBytes(r, status || 200)],
+    ];
     const inBytes = parseInt(r.headersIn['content-length'], 10);
-    if (inBytes > 0) netBucket(minute, 'api.in', inBytes);
+    if (inBytes > 0) updates.push(['api.in', inBytes]);
+    netBucketBatch(minute, updates);
 }
 
 // Liveness test endpoint. Deliberately reports nothing about the environment
@@ -207,7 +211,7 @@ async function usageStats(r) {
     // invisible — there is deliberately no invalidation on write.
     const cacheKey = "usage:all";
     const cached = ngx.shared.summary_cache.get(cacheKey);
-    if (cached) return jsonText(r, 200, cached);
+    if (cached) return etagJsonText(r, cached);
 
     let results;
     try {
@@ -227,7 +231,7 @@ async function usageStats(r) {
     }
     const payload = JSON.stringify(data);
     ngx.shared.summary_cache.set(cacheKey, payload, USAGE_CACHE_TTL_MS);
-    return jsonText(r, 200, payload);
+    return etagJsonText(r, payload);
 }
 
 // GET /api/usage/<metric> — daily counts for one metric, shaped as
@@ -246,13 +250,13 @@ async function usageSeries(r) {
     const keyName = metric.endsWith("Usage") ? metric : metric + "Usage";
     const cacheKey = "usage:" + keyName;
     const cached = ngx.shared.summary_cache.get(cacheKey);
-    if (cached) return jsonText(r, 200, cached);
+    if (cached) return etagJsonText(r, cached);
 
     const result = await kvUsage.redis("ZRANGE", keyName, "0", "-1", "WITHSCORES");
     const rows = normalizeUsage(result);
     const payload = JSON.stringify(rows);
     ngx.shared.summary_cache.set(cacheKey, payload, USAGE_CACHE_TTL_MS);
-    return jsonText(r, 200, payload);
+    return etagJsonText(r, payload);
 }
 
 // GET /api/summary — lobby scoreboard, backed by the same Upstash KV the
@@ -320,18 +324,19 @@ function parseTopPlayers(result, limitElo) {
     return players.slice(0, limitElo).map((p) => ({ name: p.name, rating: p.rating }));
 }
 
-// Only the rules whose HiScore table the lobby renders. Sagu has its own feed
-// (/api/hiscores/sagu) for the challenge page, and eightball has no HiScore
-// table in the panel at all. Pinned rather than derived from RULE_TYPES: the
-// HiScore row is a fixed three-column grid, so a rule added for its rankings
-// (libre) must not add a fourth table there. ELO rankings are unaffected either
-// way - summaryTopPlayers() reads every rule's hash.
-const HISCORE_RULE_TYPES = ["snooker", "nineball", "threecushion"];
+// Only the rules whose HiScore table the lobby renders. Eightball has no
+// HiScore table in the panel at all. Sagu has its own feed (/api/hiscores/sagu)
+// for the challenge page, and the summary reads the same set for the panel's
+// four rows. Pinned rather than derived from RULE_TYPES, because the panel's
+// table list is a layout choice. The set name is `hiscore<rule>`, so an id with
+// a colon reads `hiscorethreecushion:traditional`. ELO rankings are unaffected
+// either way - summaryTopPlayers() reads every rule's hash.
+const HISCORE_RULE_TYPES = ["snooker", "nineball", "threecushion", "threecushion:traditional", "sagu", "libre"];
 
 // ZREVRANGE, because the sorted set is scored by the game score: index 0 is the
-// best run. ZRANGE here would return the four worst scores instead. The three
-// reads ride in one pipeline request: commands are still billed individually, so
-// this saves round trips, not bytes. Order is preserved, so results[i] is still
+// best run. ZRANGE here would return the four worst scores instead. The reads
+// ride in one pipeline request: commands are still billed individually, so this
+// saves round trips, not bytes. Order is preserved, so results[i] is still
 // HISCORE_RULE_TYPES[i]'s set.
 async function readHiscores() {
     const results = await kvSummary.redisPipeline(
@@ -345,9 +350,9 @@ async function readHiscores() {
 }
 
 // GET /api/hiscores/sagu — only the sagu HiScores, best run first. The lobby's
-// /api/summary reads the other rules' sorted sets plus the ELO hashes and the
-// recent matches (no sagu hiscores); a page that shows one rule should not pay
-// for the other four. No TTL argument, so the entry lives for the
+// /api/summary reads every rule's sorted set plus the ELO hashes and the recent
+// matches, but trims each to four rows; a page that shows one rule and a longer
+// list should not pay for the other five. No TTL argument, so the entry lives for the
 // summary_cache zone's 30s default, the same lifetime the summary response gets.
 // The browser and shared-cache window matches /api/summary's 60s, so the whole
 // summary family has one staleness budget; the challenge page reads this feed
@@ -359,7 +364,7 @@ async function saguHiscores(r) {
     const limit = Math.min(Math.max(positiveInt(r.args.limit, 40), 1), 100);
     const cacheKey = "hiscores:" + rule + ":" + limit;
     const cached = ngx.shared.summary_cache.get(cacheKey);
-    if (cached) return jsonText(r, 200, cached);
+    if (cached) return etagJsonText(r, cached);
 
     // The challenge page's rail lists the top 60 and asks for that many; the
     // read is an inclusive 0-(limit-1) range, best first.
@@ -372,7 +377,7 @@ async function saguHiscores(r) {
     }
     const payload = JSON.stringify({ ruleType: rule, hiscores: parseHiscores(result) });
     ngx.shared.summary_cache.set(cacheKey, payload);
-    return jsonText(r, 200, payload);
+    return etagJsonText(r, payload);
 }
 
 async function summaryTopPlayers(limitElo) {
@@ -398,7 +403,7 @@ async function summaryTopPlayers(limitElo) {
 // 32 bits is ample for a cache validator, where a collision costs one stale body.
 // Weak, because gzip weakens a strong tag anyway (the filter rewrites it to W/...
 // when it compresses the body).
-function summaryBody(r, payload) {
+function etagJsonText(r, payload) {
     const etag = 'W/"' + crypto.createHash('md5').update(payload).digest('hex').slice(0, 8) + '"';
     r.headersOut['ETag'] = etag;
     if (r.headersIn['if-none-match'] === etag) {
@@ -422,7 +427,7 @@ async function summary(r) {
 
     const cached = ngx.shared.summary_cache.get(key);
     if (cached) {
-        return summaryBody(r, cached);
+        return etagJsonText(r, cached);
     }
 
     const results = await Promise.all([
@@ -432,7 +437,7 @@ async function summary(r) {
     ]);
     const payload = JSON.stringify({ hiscores: results[0], topPlayers: results[1], recentMatches: results[2] });
     ngx.shared.summary_cache.set(key, payload);
-    return summaryBody(r, payload);
+    return etagJsonText(r, payload);
 }
 
 const K_ACTIVE = "arena:active";
@@ -561,12 +566,87 @@ function parseHashEntries(result) {
     return entries;
 }
 
+// ---- scheduled restart -----------------------------------------------------
+// Render restarts this service once a day, at 22:00 GMT, but only when the
+// process has been up for more than 36 hours. A fresh process gives back the
+// in-memory slabs (Nchan's 32M message buffer, the njs zones) and clears
+// whatever a long uptime collects, without a manual redeploy.
+//
+// The arena roll is the hook: tidyFinishedArenas() is the one server-side job
+// that already runs on its own low-frequency schedule (an <active-arenas>
+// mount or a results read). Outside 22:00 GMT, after the day is marked, or with
+// too little uptime, this returns before any network call, so the cost is one
+// Render request per day at most. Without RENDER_API_KEY the whole thing is a
+// no-op.
+const RESTART_HOUR_GMT = 22;
+// The uptime gate is what stops a loop. A restart brings the process back with
+// an uptime near zero, so the rest of that 22:00 hour (and the next day, until
+// it has been up long enough) cannot restart it again.
+const RESTART_MIN_UPTIME_SECONDS = 36 * 60 * 60;
+// One entry in system_stats, holding the GMT day of the last request. It lives
+// as long as the process, which is exactly the restart it asked for: a second
+// mount in the same hour finds the mark and stays quiet, and the restarted
+// process starts with an empty dict.
+const RESTART_DAY_KEY = "restart_day";
+// The Render service this container runs in: the srv- id in the dashboard URL.
+// Used when RENDER_SERVICE_ID is not set, so a fork can point at its own service
+// without editing this file.
+const RENDER_SERVICE_ID = "srv-ctk5bmtds78s73eteil0";
+
+// Uptime of this process in seconds, from the `start_time` entry nchan_meta.js
+// keeps in system_stats. That zone has no timeout, so the entry lasts as long
+// as the process. No entry means no uptime to trust: the caller does nothing.
+function uptimeSeconds() {
+    const dict = ngx.shared.system_stats;
+    const startTime = dict ? parseInt(dict.get("start_time"), 10) : NaN;
+    if (!(startTime > 0)) return null;
+    return Math.max(0, Math.floor((Date.now() - startTime) / 1000));
+}
+
+async function restart() {
+    const apiKey = process.env.RENDER_API_KEY;
+    if (!apiKey) return false;
+    const now = new Date();
+    if (now.getUTCHours() !== RESTART_HOUR_GMT) return false;
+    const uptime = uptimeSeconds();
+    if (uptime === null || uptime < RESTART_MIN_UPTIME_SECONDS) return false;
+    const serviceId = process.env.RENDER_SERVICE_ID || RENDER_SERVICE_ID;
+    const day = now.toISOString().split("T")[0];
+    // Marked before the request, not after: a failed or slow call must not be
+    // retried by every arena mount in the rest of the hour.
+    const dict = ngx.shared.system_stats;
+    if (dict) {
+        if (dict.get(RESTART_DAY_KEY) === day) return false;
+        dict.set(RESTART_DAY_KEY, day);
+    }
+    try {
+        const res = await ngx.fetch(
+            `https://api.render.com/v1/services/${serviceId}/restart`,
+            {
+                method: "POST",
+                headers: { Authorization: `Bearer ${apiKey}`, Accept: "application/json" },
+                // The endpoint takes no parameters; the body only gives the POST
+                // a Content-Length.
+                body: "{}",
+            }
+        );
+        logApi("restart requested service=" + serviceId + " uptime=" + uptime + "s status=" + res.status);
+        return res.status >= 200 && res.status < 300;
+    } catch (e) {
+        logApi("restart failed service=" + serviceId + ": " + (e && e.message ? e.message : e));
+        return false;
+    }
+}
+
 // Reads arena:active, archives/finalizes every ended arena, and returns the
 // entries still in the hash. Callers that list the active arenas (arenaList)
 // use that return value instead of reading the same hash a second time. Returns
 // null when the read or the tidy failed, so a listing caller can fall back to
 // reading the hash itself.
 async function tidyFinishedArenas() {
+    // This sweep is the server's own clock, so the daily restart rides here. In
+    // all but one call a day restart() returns without touching the network.
+    await restart();
     try {
         const raw = await kvArena.redis("HGETALL", K_ACTIVE);
         const entries = parseHashEntries(raw);

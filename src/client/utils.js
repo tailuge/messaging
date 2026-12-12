@@ -1,6 +1,6 @@
 import { html } from "lit"
 
-export const CLIENTVERSION = 1683
+export const CLIENTVERSION = 1690
 export const formatVersion = (v) =>
   `v${Math.floor(v / 100)}.${String(v % 100).padStart(2, "0")}`
 
@@ -513,6 +513,7 @@ export const RULE_LABELS = {
   nineball: "Nine Ball",
   snooker: "Snooker",
   threecushion: "Three Cushion",
+  "threecushion:traditional": "Three Cushion (Traditional)",
   sagu: "Sagu",
   libre: "Libre",
 }
@@ -522,6 +523,7 @@ const RULE_ASSETS = {
   eightball: "eightball",
   snooker: "snooker",
   threecushion: "threecushion",
+  "threecushion:traditional": "threecushion",
   nineball: "nineball",
   sagu: "sagu",
   libre: "libre",

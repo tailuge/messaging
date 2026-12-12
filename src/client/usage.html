@@ -1020,8 +1020,8 @@
         return layout
       }
 
-      // Presence samples are edge-triggered, so a player reconnecting for a minute
-      // shows up as a one-point spike. A centred 3-point moving average softens
+      // Presence samples are edge-triggered, so a player reconnecting inside one
+      // 10 minute bucket shows up as a one-point spike. A centred 3-point moving average softens
       // those (each interior sample becomes the mean of itself and its two
       // neighbours) while passing longer trends through.
       //
@@ -1042,8 +1042,9 @@
         })
       }
 
-      // Presence points exist only for minutes in which the count changed, so they
-      // stay sparse: the live count at `ts` extends the line to now. The average is
+      // Presence points exist only for 10 minute buckets in which the count
+      // changed, so they stay sparse: the live count at `ts` extends the line to
+      // now. The average is
       // applied to the recorded samples only, then the live count is appended as
       // sent — it is what the server reports now, not a point to smooth.
       function userPoints(data) {

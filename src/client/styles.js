@@ -1,5 +1,12 @@
 import { css } from "lit"
 
+// One breakpoint for every narrow-screen layout in the lobby. CSS media
+// queries cannot read custom properties, so the value lives here as a JS
+// constant. The query is a css`` result because lit's css tag only accepts
+// other css`` values (or unsafeCSS) as interpolation.
+const NARROW_BREAKPOINT = 670
+const NARROW_MEDIA = css`(max-width: ${NARROW_BREAKPOINT}px)`
+
 // CSS custom property tokens — defined on :host of lobby-app (root),
 // inherited by all child shadow roots since custom props pierce shadow DOM.
 export const THEME_VARS = css`
@@ -325,7 +332,7 @@ export const USER_LIST_STYLES = css`
   .expand-toggle:hover {
     background: var(--btn-hover);
   }
-  @media (max-width: 730px) {
+  @media ${NARROW_MEDIA} {
     .expand-toggle {
       visibility: hidden;
       pointer-events: none;
@@ -775,12 +782,12 @@ export const INFO_PANEL_STYLES = css`
     white-space: nowrap;
     font-size: 0.8rem;
   }
-  @media (max-width: 600px) {
+  @media ${NARROW_MEDIA} {
     .sagu-hi {
       display: none;
     }
   }
-  @media (max-width: 500px) {
+  @media ${NARROW_MEDIA} {
     .city-col {
       display: none;
     }
@@ -828,21 +835,30 @@ export const INFO_PANEL_STYLES = css`
   }
   /* Narrow screens keep the cabinet beside the HiScores rather than stacking
        it above; the cabinet shrinks so the tables still get room. */
-  @media (max-width: 640px) {
+  @media ${NARROW_MEDIA} {
     .top-row .cabinet {
       flex: 0 0 calc(230px * 0.5 - 10px);
     }
   }
-  /* The HiScore tables must always sit three-across. A wrapping flex line
-       breaks each item at its max-content width, which varies by engine (table
-       intrinsic sizing, emoji advances) and by reload (the names are live), so
-       the third table randomly folds under on Blink/WebKit. A fixed 3-column
-       grid decides the count up front instead of leaving it to measurement. */
+  /* The HiScore tables sit six-across on a wide panel and three-across on a
+       narrow one. A wrapping flex line breaks each item at its max-content
+       width, which varies by engine (table intrinsic sizing, emoji advances) and
+       by reload (the names are live), so a table randomly folds under on
+       Blink/WebKit. A fixed column count decides the count up front instead of
+       leaving it to measurement. */
   .top-row .hiscores .group-body {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     justify-content: space-evenly;
     justify-items: center;
+  }
+  /* Narrower screens keep three tracks: six tables would leave each one too
+       narrow for a name beside the score pill. The extra tables flow to a
+       second row. */
+  @media ${NARROW_MEDIA} {
+    .top-row .hiscores .group-body {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
   }
   .top-row .hiscores .tbl {
     min-width: 0;
@@ -1128,7 +1144,7 @@ export const LOBBY_APP_STYLES = [
       grid-area: 3 / 1 / 4 / 3;
     }
 
-    @media (max-width: 640px) {
+    @media ${NARROW_MEDIA} {
       .info-row {
         flex-direction: column;
       }

@@ -41,6 +41,7 @@ function loadMatchResult(options: any = {}): any {
     store.set(key, value as string)
   const upstash = {
     netBucket: () => {},
+    netBucketBatch: () => {},
     estimateResponseHeaderBytes: loadHeaderEstimator(),
     redis: redisStub,
     redisPipeline: pipelineStub,

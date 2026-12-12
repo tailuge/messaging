@@ -492,7 +492,7 @@ describe("nchan_meta cpu throttling summary", () => {
 // whole handler runs here against stubs.
 describe("nchan_meta publish meta per channel", () => {
   function prepare(meta: any) {
-    meta.ngx.shared.system_stats = { get: () => "0", set: () => {} }
+    meta.ngx.shared.system_stats = { get: () => "0", set: () => {}, incr: () => 1 }
     meta.ngx.shared.ip_cache = { get: () => undefined, set: () => {} }
     meta.ngx.fetch = async () => ({
       text: async () => JSON.stringify({ country: "GB", city: "Blackwood" }),
@@ -938,8 +938,8 @@ describe("nchan_meta online users derived from presence_live", () => {
   })
 })
 
-// The history sampler buckets samples by minute and stores that minute's peak
-// count; an unchanged count (heartbeats) writes nothing.
+// The history sampler buckets samples by 10 minutes and stores that bucket's
+// peak count; an unchanged count (heartbeats) writes nothing.
 describe("nchan_meta presence history sampling", () => {
   function load(count: number, last?: string) {
     const meta = loadNchanMeta()
@@ -998,7 +998,7 @@ describe("nchan_meta presence history sampling", () => {
     expect(writes[1]).toEqual(["last", "0"])
   })
 
-  test("keeps one bucket per minute, holding that minute's peak count", () => {
+  test("keeps one bucket per 10 minutes, holding its peak count", () => {
     jest.useFakeTimers().setSystemTime(new Date("2026-10-21T10:00:05Z"))
     const { meta, writes, store, setCount } = load(2, "1")
 
@@ -1017,19 +1017,19 @@ describe("nchan_meta presence history sampling", () => {
     expect(store.get("last")).toBe("3")
   })
 
-  test("rolls over to a new bucket when the minute changes", () => {
-    jest.useFakeTimers().setSystemTime(new Date("2026-10-21T10:00:59Z"))
+  test("rolls over to a new bucket at the 10 minute boundary", () => {
+    jest.useFakeTimers().setSystemTime(new Date("2026-10-21T10:09:59Z"))
     const { meta, writes, setCount } = load(4, "3")
 
     meta.recordPresenceCount()
-    jest.setSystemTime(new Date("2026-10-21T10:01:00Z"))
+    jest.setSystemTime(new Date("2026-10-21T10:10:00Z"))
     setCount(1)
     meta.recordPresenceCount()
 
     expect(writes.map(([key]) => key)).toEqual([
       "s:1792576800000",
       "last",
-      "s:1792576860000",
+      "s:1792577400000",
       "last",
     ])
   })
@@ -1617,6 +1617,29 @@ describe("nchan net_stats breakdown and reconciliation", () => {
     expect(history.unaccounted_bytes).toBe(10000 - history.accounted_bytes)
   })
 
+  // `start_time` is a shared-dict entry and used to expire after a day, which
+  // rebased it to "now": the chart then started at that minute and hid the
+  // minutes already recorded. The buckets decide what was measured.
+  test("keeps minutes recorded before a rewritten start time", () => {
+    const meta = setupNetMeta()
+    const nowMinute = Math.floor(Date.now() / 60000)
+    meta.ngx.shared.net_stats.set(
+      "n:" + (nowMinute - 90),
+      JSON.stringify({ "presence.out": 4096 })
+    )
+    meta.ngx.shared.system_stats.set(
+      "start_time",
+      String((nowMinute - 5) * 60000)
+    )
+
+    const historyReq = makeReq("/api/net/history")
+    meta.net_history_api(historyReq)
+    const history = JSON.parse(historyReq.responseBody)
+
+    expect(history.minutes).toBe(91)
+    expect(history.totals["presence.out"]).toBe(4096)
+  })
+
   test("counts KV request bytes as egress and leaves KV responses out of it", async () => {
     const procNetDev = [
       "Inter-|   Receive                                                |  Transmit",
@@ -1766,7 +1789,7 @@ describe("nchan_meta presence fanout elision", () => {
     meta.ngx.shared.presence_history = makeDict()
     meta.ngx.shared.challenges_live = makeDict()
     meta.ngx.shared.net_stats = makeDict()
-    meta.ngx.shared.system_stats = { get: () => "0", set: () => {} }
+    meta.ngx.shared.system_stats = { get: () => "0", set: () => {}, incr: () => 1 }
     meta.ngx.shared.ip_cache = { get: () => undefined, set: () => {} }
 
     const published: string[] = []
@@ -2128,6 +2151,11 @@ describe("nchan_meta heartbeat IP cache", () => {
         store.set(k, v)
       },
       delete: (k: string) => store.delete(k),
+      incr: (k: string, delta: number) => {
+        const next = (parseInt(store.get(k) || "0", 10) || 0) + delta
+        store.set(k, String(next))
+        return next
+      },
       keys: () => Array.from(store.keys()),
     }
   }
@@ -2194,6 +2222,11 @@ describe("nchan_meta duplicate leave suppression", () => {
         store.set(k, String(v))
       },
       delete: (k: string) => store.delete(k),
+      incr: (k: string, delta: number) => {
+        const next = (parseInt(store.get(k) || "0", 10) || 0) + delta
+        store.set(k, String(next))
+        return next
+      },
       keys: () => Array.from(store.keys()),
     }
   }

@@ -20,8 +20,7 @@
 const NET_PREFIX = "n:";
 const NET_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
-function netBucket(minute, metric, delta) {
-    if (!(delta > 0)) return;
+function netBucketBatch(minute, updates) {
     const dict = ngx.shared.net_stats;
     if (!dict) return;
     const key = NET_PREFIX + minute;
@@ -30,8 +29,20 @@ function netBucket(minute, metric, delta) {
     if (raw) {
         try { bucket = JSON.parse(raw) || {}; } catch (e) { bucket = {}; }
     }
-    bucket[metric] = (parseInt(bucket[metric], 10) || 0) + delta;
-    dict.set(key, JSON.stringify(bucket), NET_TTL_MS);
+    let dirty = false;
+    for (let i = 0; i < updates.length; i += 1) {
+        const metric = updates[i][0];
+        const delta = updates[i][1];
+        if (!(delta > 0)) continue;
+        bucket[metric] = (parseInt(bucket[metric], 10) || 0) + delta;
+        dirty = true;
+    }
+    if (dirty) dict.set(key, JSON.stringify(bucket), NET_TTL_MS);
+}
+
+function netBucket(minute, metric, delta) {
+    if (!(delta > 0)) return;
+    netBucketBatch(minute, [[metric, delta]]);
 }
 
 // `scope` names the feature that issued the call. Every call is counted in the
@@ -40,18 +51,24 @@ function netBucket(minute, metric, delta) {
 // "other".
 function noteUpstash(scope, calls, reqBytes, respBytes, ms, failed) {
     const minute = Math.floor(Date.now() / 60000);
-    netBucket(minute, 'up.calls', calls);
-    netBucket(minute, 'up.in', reqBytes);
-    netBucket(minute, 'up.out', respBytes);
-    netBucket(minute, 'up.ms', ms);
-    if (failed) netBucket(minute, 'up.err', 1);
-    if (!scope) return;
-    const prefix = 'up.' + scope + '.';
-    netBucket(minute, prefix + 'calls', calls);
-    netBucket(minute, prefix + 'in', reqBytes);
-    netBucket(minute, prefix + 'out', respBytes);
-    netBucket(minute, prefix + 'ms', ms);
-    if (failed) netBucket(minute, prefix + 'err', 1);
+    const updates = [
+        ['up.calls', calls],
+        ['up.in', reqBytes],
+        ['up.out', respBytes],
+        ['up.ms', ms],
+    ];
+    if (failed) updates.push(['up.err', 1]);
+    if (scope) {
+        const prefix = 'up.' + scope + '.';
+        updates.push(
+            [prefix + 'calls', calls],
+            [prefix + 'in', reqBytes],
+            [prefix + 'out', respBytes],
+            [prefix + 'ms', ms]
+        );
+        if (failed) updates.push([prefix + 'err', 1]);
+    }
+    netBucketBatch(minute, updates);
 }
 
 // Approximate HTTP/1.1 response header block size in bytes for net_stats.
@@ -201,6 +218,7 @@ async function callPipeline(scope, commands) {
 export default {
     estimateResponseHeaderBytes: estimateResponseHeaderBytes,
     netBucket: netBucket,
+    netBucketBatch: netBucketBatch,
     noteUpstash: noteUpstash,
     redis: redis,
     redisPipeline: redisPipeline,

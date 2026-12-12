@@ -403,7 +403,10 @@ const PRESENCE_ENVELOPE = {
 const PRESENCE_EMPTY_TRIM_KEYS = ["T", "tableId", "A", "arenaId", "o", "options"];
 const HISTORY_KEY_PREFIX = "s:";
 const HISTORY_LAST_KEY = "last";
-const HISTORY_BUCKET_MS = 60 * 1000;
+// 10 minutes. The chart plots a step per bucket and keeps the bucket's peak,
+// so a shorter window adds no visible detail, and one entry per 10 minutes is
+// a tenth of the previous per-minute count in the shared zone.
+const HISTORY_BUCKET_MS = 10 * 60 * 1000;
 
 function isPresenceLobbyChannel(r) {
   return r.uri === "/publish/presence/lobby";
@@ -463,7 +466,7 @@ async function flushExpiredLeaves(r) {
     // this worker read the pending leave.
     grace.delete(userId);
     const entry = decodePresenceEntry(ngx.shared.presence_live.get(PRESENCE_KEY_PREFIX + userId));
-    const lastSeen = entry ? presenceBodyTs(entry.body) : null;
+    const lastSeen = entry ? presenceFrameTs(entry.parsed) : null;
     if (lastSeen !== null && lastSeen > leavingAt) continue;
 
     ngx.shared.presence_live.delete(PRESENCE_KEY_PREFIX + userId);
@@ -486,12 +489,15 @@ function decodePresenceEntry(raw) {
   } catch (e) { return null; }
 }
 
+function presenceFrameTs(frame) {
+  const meta = (frame && frame.meta) || {};
+  const ts = typeof meta.t === "number" ? meta.t : meta.ts;
+  return typeof ts === "number" ? ts : null;
+}
+
 function presenceBodyTs(body) {
   try {
-    const frame = JSON.parse(body);
-    const meta = (frame && frame.meta) || {};
-    const ts = typeof meta.t === "number" ? meta.t : meta.ts;
-    return typeof ts === "number" ? ts : null;
+    return presenceFrameTs(JSON.parse(body));
   } catch (e) { return null; }
 }
 
@@ -692,7 +698,7 @@ function challengeSince(body) {
 // {"date":"YYYY-MM-DD"}, score = the peak. It is listed in USAGE_KEYS
 // (api.njs), so GET /api/usage serves it with the rest of the dashboard.
 //
-// The maximum lives in memory, in `presence_history` as {"d": day, "m": max}.
+// The maximum lives in memory, in `presence_history` as "<day>|<max>".
 // A module variable would be per worker, so both workers would write their own
 // way up the same rising count and the sentinel would cost two round trips per
 // new maximum; the shared dict makes it one, and the two agree on the value.
@@ -712,17 +718,15 @@ let peakSeed = null;
 // an unreadable one. The caller resets the record and seeds from Upstash.
 function readPeakMax(day) {
   const raw = ngx.shared.presence_history.get(PEAK_KEY);
-  if (!raw) return null;
-  try {
-    const record = JSON.parse(raw);
-    if (!record || record.d !== day) return null;
-    const max = parseInt(record.m, 10);
-    return max >= 0 ? max : null;
-  } catch (e) { return null; }
+  if (!raw || typeof raw !== "string") return null;
+  const sep = raw.indexOf("|");
+  if (sep === -1 || raw.substring(0, sep) !== day) return null;
+  const max = parseInt(raw.substring(sep + 1), 10);
+  return max >= 0 ? max : null;
 }
 
 function writePeakMax(day, max) {
-  ngx.shared.presence_history.set(PEAK_KEY, JSON.stringify({ d: day, m: max }));
+  ngx.shared.presence_history.set(PEAK_KEY, day + "|" + max);
 }
 
 function savePeak(day, count) {
@@ -755,7 +759,7 @@ function seedPeak(day) {
 }
 
 function trackDailyPeak(count) {
-  const day = new Date().toISOString().split("T")[0];
+  const day = new Date().toISOString().slice(0, 10);
   const max = readPeakMax(day);
   if (max === null) {
     // First frame of the day anywhere in this process: the worker that sees it
@@ -791,16 +795,16 @@ function presenceCount() {
 // 130 s TTL expires without a hook), but a sample is stored only when the count
 // differs from the last one, so heartbeats write nothing at all.
 //
-// Samples are bucketed by minute ("s:<minute start>") so a churning count costs
-// at most one entry per minute, not one per change: the earlier per-change
-// series filled the 64K zone in ~4 hours, after which every set() failed and
-// the chart froze while the endpoint kept reporting the live count. Within a
-// bucket the highest count wins, so a brief peak is not hidden by whatever
-// value the minute happens to end on.
+// Samples are bucketed by 10 minutes ("s:<bucket start>") so a churning count
+// costs at most one entry per bucket, not one per change: the earlier
+// per-change series filled the 64K zone in ~4 hours, after which every set()
+// failed and the chart froze while the endpoint kept reporting the live count.
+// Within a bucket the highest count wins, so a brief peak is not hidden by
+// whatever value the bucket happens to end on.
 function recordPresenceCount() {
   const count = String(presenceCount());
   // Before the unchanged-count return: a new peak is worth persisting even when
-  // this minute's sample is already up to date.
+  // this bucket's sample is already up to date.
   const peakWrite = trackDailyPeak(parseInt(count, 10));
   const history = ngx.shared.presence_history;
   if (history.get(HISTORY_LAST_KEY) === count) return peakWrite;
@@ -885,6 +889,12 @@ function noteNetMetric(metric, delta) {
   if (!dict) return;
   const minute = Math.floor(Date.now() / 60000);
   netBucket(dict, minute, metric, delta);
+}
+
+function noteNetMetrics(updates) {
+  const dict = ngx.shared.net_stats;
+  if (!dict) return;
+  netBucketBatch(dict, Math.floor(Date.now() / 60000), updates);
 }
 
 // `outBytes` is one copy of the message; fanout multiplies it because Nchan
@@ -1072,6 +1082,23 @@ function readNet(firstMinute, nowMinute) {
   return { nowMinute: nowMinute, totals: totals, routes: routes, series: series };
 }
 
+// Oldest minute bucket still in the zone, or null when nothing was recorded.
+// The bucket keys are bounded by time (one per minute, 7d TTL), so scanning
+// them is cheaper than the readNet() loop the caller then runs.
+function firstNetBucketMinute() {
+  const dict = ngx.shared.net_stats;
+  if (!dict) return null;
+  const keys = dict.keys() || [];
+  let first = null;
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
+    if (key.indexOf(NET_PREFIX) !== 0) continue;
+    const minute = parseInt(key.substring(NET_PREFIX.length), 10);
+    if (!isNaN(minute) && (first === null || minute < first)) first = minute;
+  }
+  return first;
+}
+
 function routeSummary(routes) {
   const out = [];
   for (const slug in routes) {
@@ -1160,8 +1187,24 @@ async function publish(r) {
   // A leave means only "forget this user", so it needs nothing but a timestamp:
   // no geo lookup, UA/origin reduction, client version or message id (leave.md).
   const isPresenceLeave = isPresence && incoming && (incoming.t === "l" || incoming.type === "leave");
-  const meta = isTable ? createIdMeta() : isPresenceLeave ? { t: Date.now() } : await buildMeta(r);
-  if (!isTable && !isPresenceLeave) {
+  incrementStat("publish_requests_total");
+  if (isPresence) {
+    incrementStat("presence_publish_total");
+    if (isPresenceLeave) incrementStat("presence_leave_total");
+  }
+  if (isPresenceLeave) {
+    const uid = presenceUserId(incoming);
+    deferLeave(uid);
+    noteNetMetrics([
+      ["presence.in", inBytes],
+      ["presence.msg.leave", 1],
+      ["publish.hdr_out", estimateResponseHeaderBytes(r, 204)],
+    ]);
+    r.return(204, "");
+    return;
+  }
+  const meta = isTable ? createIdMeta() : await buildMeta(r);
+  if (!isTable) {
     const clientVersion = extractClientVersion(reqText);
     if (clientVersion) {
       meta.v = clientVersion;
@@ -1179,7 +1222,7 @@ async function publish(r) {
   const isLegacyHeartbeat = isPresence && incoming && (incoming.t === "h" || incoming.type === "heartbeat");
   const uid = isPresence && incoming ? presenceUserId(incoming) : null;
   const existingRaw =
-    ngx.shared.presence_live && isPresence && !isPresenceLeave && !isLegacyHeartbeat && uid
+    ngx.shared.presence_live && isPresence && !isLegacyHeartbeat && uid
       ? ngx.shared.presence_live.get(PRESENCE_KEY_PREFIX + uid)
       : undefined;
   // Base for the elided fanout: read the frame stored for this user before the
@@ -1189,19 +1232,6 @@ async function publish(r) {
     PRESENCE_ELIDE && existingRaw
       ? parsePresenceEntryFrame(decodePresenceEntry(existingRaw))
       : null;
-  incrementStat("publish_requests_total");
-  if (isPresence) {
-    incrementStat("presence_publish_total");
-    if (isPresenceLeave) incrementStat("presence_leave_total");
-  }
-  if (isPresenceLeave) {
-    deferLeave(uid);
-    noteNetMetric("presence.in", inBytes);
-    noteNetMetric("presence.msg.leave", 1);
-    noteNetMetric("publish.hdr_out", estimateResponseHeaderBytes(r, 204));
-    r.return(204, "");
-    return;
-  }
   // A reconnecting user cancels their own deferred leave before the sweep.
   // Otherwise a presence frame arriving after the grace deadline can flush
   // that user's leave immediately before clearing it.
@@ -1216,9 +1246,11 @@ async function publish(r) {
   if (isLegacyHeartbeat) {
     // Keep old clients' liveness in the registry without fanning every heartbeat
     // out to subscribers. New clients use /api/presence/heartbeat directly.
-    noteNetMetric("presence.in", inBytes);
-    noteNetMetric("presence.msg.legacy_hb", 1);
-    noteNetMetric("publish.hdr_out", estimateResponseHeaderBytes(r, 204));
+    noteNetMetrics([
+      ["presence.in", inBytes],
+      ["presence.msg.legacy_hb", 1],
+      ["publish.hdr_out", estimateResponseHeaderBytes(r, 204)],
+    ]);
     r.return(204, "");
     return;
   }
@@ -1227,7 +1259,7 @@ async function publish(r) {
   // dropped — the registry write above already refreshed liveness, and peers
   // already hold every field.
   let frameBody = body;
-  if (PRESENCE_ELIDE && isPresence && !isPresenceLeave) {
+  if (PRESENCE_ELIDE && isPresence) {
     let next = incoming && typeof incoming === "object" ? incoming : null;
     if (!next) {
       try { next = JSON.parse(body); } catch (e) { next = null; }
@@ -1242,13 +1274,15 @@ async function publish(r) {
           ? trimFirstPresenceFrame(next)
           : elidePresence(previous, next);
     if (elided === null) {
-      noteNetMetric("presence.in", inBytes);
-      noteNetMetric("presence.msg.unchanged", 1);
-      noteNetMetric("publish.hdr_out", estimateResponseHeaderBytes(r, 204));
+      noteNetMetrics([
+        ["presence.in", inBytes],
+        ["presence.msg.unchanged", 1],
+        ["publish.hdr_out", estimateResponseHeaderBytes(r, 204)],
+      ]);
       r.return(204, "");
       return;
     }
-    frameBody = typeof elided === "string" ? elided : JSON.stringify(elided);
+    frameBody = typeof elided === "string" ? elided : elided === incoming ? body : JSON.stringify(elided);
   }
   // Counted only where the frame is actually forwarded: a suppressed legacy
   // heartbeat above returns before this, so it adds no channel egress (see
@@ -1742,6 +1776,12 @@ function getOnlineUsers() {
 // Process start, cached in the stats dict. /proc/1 is the nginx master, so its
 // mtime is the container's start; Date.now() is a fallback that starts the
 // window at the first request instead of failing.
+//
+// This entry must outlive the process: it is the only record of when the
+// window starts. The system_stats zone sets no timeout (see nginx.conf) so it
+// is never expired out from under an uptime of more than a day. If it is lost
+// anyway, the fallbacks can report a later start than the real one, which is
+// why net_history_api() also trusts the recorded minute buckets.
 function getStartTimeMs() {
   const stats = ngx.shared.system_stats;
   let startTime = parseInt(stats.get("start_time"), 10);
@@ -2042,6 +2082,12 @@ function net_history_api(r) {
   const nowMinute = Math.floor(Date.now() / 60000);
   const startTime = getStartTimeMs();
   let firstMinute = Math.floor(startTime / 60000);
+  // The buckets outlive a lost `start_time` and are the proof of what was
+  // measured, so a start time that was rewritten to "now" (see
+  // getStartTimeMs) must not cut the window short: read from the oldest bucket
+  // when that is earlier.
+  const oldestBucket = firstNetBucketMinute();
+  if (oldestBucket !== null && oldestBucket < firstMinute) firstMinute = oldestBucket;
   // A clock step backwards (or a start_time from a restarted master) must not
   // produce a negative window.
   if (!(firstMinute <= nowMinute)) firstMinute = nowMinute;
@@ -2290,7 +2336,7 @@ async function presence_heartbeat(r) {
     if (outgoing === null) {
       noteNetMetric("presence.msg.unchanged", 1);
     } else {
-      const frame = JSON.stringify(outgoing);
+      const frame = outgoing === presence ? body : JSON.stringify(outgoing);
       notePublishBytes("presence", r.requestText.length, frame.length, channelSubscribers("presence/lobby"), frame.length - r.requestText.length, "change");
       await internalPublish("/internal/publish/presence/lobby", "POST", frame);
     }

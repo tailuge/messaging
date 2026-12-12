@@ -169,7 +169,8 @@ class InfoPanel extends I18nElement {
       ${this._bottomRow()}`
   }
 
-  // HiScore tables only: eightball and sagu are excluded from the panel.
+  // HiScore tables only: eightball is excluded from the panel, since the
+  // summary's HiScore list is pinned and does not carry it.
   _hiscores() {
     if (this._err)
       return html`<span class="loading">Could not load scores.</span>`
@@ -177,7 +178,7 @@ class InfoPanel extends I18nElement {
       return html`<span class="loading">Connecting to server…</span>`
     const { hiscores } = this._data
     const hiscoreGames = Object.keys(hiscores).filter(
-      (game) => game !== "eightball" && game !== "sagu"
+      (game) => game !== "eightball"
     )
     return hiscoreGames.map(
       (game) => html`
