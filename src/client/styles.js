@@ -783,11 +783,6 @@ export const INFO_PANEL_STYLES = css`
     font-size: 0.8rem;
   }
   @media ${NARROW_MEDIA} {
-    .sagu-hi {
-      display: none;
-    }
-  }
-  @media ${NARROW_MEDIA} {
     .city-col {
       display: none;
     }
@@ -880,11 +875,17 @@ export const INFO_PANEL_STYLES = css`
     table-layout: fixed;
   }
   .top-row .hiscores td:first-child {
+    /* The player name is the longest cell, so it takes the small size: the score
+       pill keeps the panel's own size and the name fits beside it. */
+    font-size: 0.65rem;
     white-space: nowrap;
     vertical-align: middle;
   }
+  /* The score pill is inline-block, so the cell's text alignment is what puts
+       it against the right edge of the fixed 40px column. */
   .top-row .hiscores td:last-child {
     width: 40px;
+    text-align: right;
   }
   /* Message of the day, full width under the cabinet and HiScore groups. A
        touch more vertical padding than .group so a single line of text does not

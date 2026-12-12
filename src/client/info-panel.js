@@ -13,7 +13,10 @@ import {
 import { userStore } from "./user-store.js"
 import { I18nElement, i18n } from "./i18n.js"
 import "./replay-button.js"
-import "./cabinate.js"
+// The trophy cabinet is hidden in the panel for now; the top bar still shows the
+// current user's trophies. Uncomment this import and the markup below to restore
+// it.
+// import "./cabinate.js"
 import "./motd-panel.js"
 
 // The replay pill shows only a play icon, so it needs a text alternative: without
@@ -156,11 +159,10 @@ class InfoPanel extends I18nElement {
           >Play online here</a
         ></span
       >`
-    // The trophy cabinet sits to the left of the HiScore group, the
-    // message of the day spans the width under that pair, and the bottom
+    // The trophy cabinet is hidden for now, so the HiScore group takes the whole
+    // top row, the message of the day spans the width under it, and the bottom
     // row (match history, rankings) still spans the full panel width.
     return html` <div class="top-row">
-        <div class="group cabinet"><trophy-cabinet></trophy-cabinet></div>
         <div class="group hiscores">
           <div class="group-body">${this._hiscores()}</div>
         </div>
@@ -182,7 +184,7 @@ class InfoPanel extends I18nElement {
     )
     return hiscoreGames.map(
       (game) => html`
-        <div class="tbl${game === "sagu" ? " sagu-hi" : ""}">
+        <div class="tbl">
           <table>
             <caption>
               <a

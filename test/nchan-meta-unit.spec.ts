@@ -492,7 +492,11 @@ describe("nchan_meta cpu throttling summary", () => {
 // whole handler runs here against stubs.
 describe("nchan_meta publish meta per channel", () => {
   function prepare(meta: any) {
-    meta.ngx.shared.system_stats = { get: () => "0", set: () => {}, incr: () => 1 }
+    meta.ngx.shared.system_stats = {
+      get: () => "0",
+      set: () => {},
+      incr: () => 1,
+    }
     meta.ngx.shared.ip_cache = { get: () => undefined, set: () => {} }
     meta.ngx.fetch = async () => ({
       text: async () => JSON.stringify({ country: "GB", city: "Blackwood" }),
@@ -1789,7 +1793,11 @@ describe("nchan_meta presence fanout elision", () => {
     meta.ngx.shared.presence_history = makeDict()
     meta.ngx.shared.challenges_live = makeDict()
     meta.ngx.shared.net_stats = makeDict()
-    meta.ngx.shared.system_stats = { get: () => "0", set: () => {}, incr: () => 1 }
+    meta.ngx.shared.system_stats = {
+      get: () => "0",
+      set: () => {},
+      incr: () => 1,
+    }
     meta.ngx.shared.ip_cache = { get: () => undefined, set: () => {} }
 
     const published: string[] = []
