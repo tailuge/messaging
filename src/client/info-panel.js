@@ -6,6 +6,7 @@ import {
   timeAgo,
   flag,
   ruleIcon,
+  ruleLabel,
   renderTrophy,
   replayUrl,
   isVercel,
@@ -25,6 +26,15 @@ import "./motd-panel.js"
 // The name has to be unique too (axe identical-links-same-purpose, WCAG 2.4.9):
 // the same pairing can be replayed at the same score, and the Ago column is too
 // coarse to separate them, so name the kick-off time instead.
+// The HiScore caption names the rule beside its icon, so the tables are told
+// apart at a glance. The caption keeps only the first word ("Three Cushion"
+// reads "Three") to fit six tables across. The traditional three-cushion variant
+// reads "Traditional": the icon already says three cushion.
+const hiscoreTitle = (rule) =>
+  rule === "threecushion:traditional"
+    ? "Traditional"
+    : ruleLabel(rule).split(" ")[0]
+
 const kickoff = (ts) =>
   new Date(ts).toLocaleString(undefined, {
     dateStyle: "medium",
@@ -192,7 +202,7 @@ class InfoPanel extends I18nElement {
                 target="_blank"
                 rel="noopener nofollow"
                 style="font-weight:200;font-size:0.75rem"
-                >${ruleIcon(game)} ${i18n.t("HiScore")}</a
+                >${ruleIcon(game)} ${hiscoreTitle(game)}</a
               >
             </caption>
             <tr>

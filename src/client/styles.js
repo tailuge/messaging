@@ -827,6 +827,10 @@ export const INFO_PANEL_STYLES = css`
   .top-row .hiscores {
     flex: 1 1 auto;
     min-width: 0;
+    /* The column count below follows this panel's own width, so an open sidebar
+         (250px taken from this column) narrows the tables even though the
+         viewport is still wide. */
+    container: hiscores / inline-size;
   }
   /* Narrow screens keep the cabinet beside the HiScores rather than stacking
        it above; the cabinet shrinks so the tables still get room. */
@@ -847,17 +851,19 @@ export const INFO_PANEL_STYLES = css`
     justify-content: space-evenly;
     justify-items: center;
   }
-  /* Narrower screens keep three tracks: six tables would leave each one too
+  /* A narrower panel keeps three tracks: six tables would leave each one too
        narrow for a name beside the score pill. The extra tables flow to a
-       second row. */
-  @media ${NARROW_MEDIA} {
+       second row. The query reads the width of the .hiscores panel itself, so a
+       sidebar that takes 250px from this column switches the tables even when
+       the viewport is wide. */
+  @container hiscores (max-width: 500px) {
     .top-row .hiscores .group-body {
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
   }
   .top-row .hiscores .tbl {
     min-width: 0;
-    max-width: 120px;
+    max-width: 128px;
     margin: 0.0625rem 0.05rem;
   }
   /* Fixed layout lets the columns shrink to the grid track instead of forcing
