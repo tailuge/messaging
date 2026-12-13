@@ -11,6 +11,8 @@ import {
   SCOREBOARD_URL,
   replayUrl,
   reportPageReferrer,
+  shortenUrl,
+  shareOrCopy,
 } from "../utils.js"
 import { userStore, isAnonymousName } from "../user-store.js"
 import { withLobbyUrl } from "./game-url.js"
@@ -409,6 +411,9 @@ const SAGU_PHYSICS =
 const SAGU_GAME_BASE = /^(localhost|127\.0\.0\.1)$/.test(location.hostname)
   ? `http://${location.hostname}:8080/index.html`
   : "../"
+// Absolute form of the game page, because a shared link leaves the page: the
+// shortener reads it with `new URL`, which needs a full address.
+const SAGU_REPLAY_BASE = new URL(SAGU_GAME_BASE, location.href).href
 // Identity is read when the game is launched, not at module load, the same way the map
 // page builds its club URL: the run is uploaded under the player's name, and a rename in
 // the header should carry into the next launch.
@@ -437,6 +442,7 @@ const hiscorePopover = document.getElementById("hiscore-popover")
 const hiscorePopoverText = document.getElementById("hiscore-popover-text")
 const hiscorePopoverActions = document.getElementById("hiscore-popover-actions")
 const hiscorePopoverPlay = document.getElementById("hiscore-popover-play")
+const shareRun = document.getElementById("share-run")
 
 // The popover that tells the player a run made the hi-score rail. It closes
 // itself after two seconds, or at once on 확인; a run landing inside that
@@ -517,6 +523,33 @@ hiscorePopover.addEventListener("focusout", releaseHiscorePopover)
 // new name. A native <dialog>, so it covers the open game overlay.
 const usernameDialog = document.getElementById("username-dialog")
 const usernameDialogOk = document.getElementById("username-dialog-ok")
+
+// The short link, for the desktop side of the card's share button. Mobile skips
+// this dialog and goes straight to the OS share sheet.
+const shareDialog = document.getElementById("share-dialog")
+const shareDialogUrl = document.getElementById("share-dialog-url")
+const shareDialogCopy = document.getElementById("share-dialog-copy")
+const shareDialogClose = document.getElementById("share-dialog-close")
+
+// The same test `shareOrCopy` uses, asked before the click so the dialog is not
+// opened on a phone that will hand the link to the share sheet anyway.
+const hasShareSheet = () =>
+  Boolean(navigator.share) &&
+  /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+
+// A press anywhere else on the page dismisses the card, the way a popover gives
+// way to the page the player turns to. A press inside it is left to the card's
+// own controls, and a press while the share dialog is up belongs to the dialog.
+document.addEventListener(
+  "pointerdown",
+  (event) => {
+    if (!hiscorePopover.classList.contains("show")) return
+    if (shareDialog.open) return
+    if (hiscorePopover.contains(event.target)) return
+    hideHiscorePopover()
+  },
+  true
+)
 
 function promptForUsername() {
   if (usernameDialog.open) return
@@ -701,6 +734,43 @@ function startSaguRun() {
 document.getElementById("play-sagu").addEventListener("click", startSaguRun)
 hiscorePopoverPlay.addEventListener("click", startSaguRun)
 
+// Share the run the card is about, shortened the way the game's own
+// end-of-game banner does it. The link arrives with the run, so the button
+// only ever points at the run on screen; the card's actions are inert while
+// the card is hidden, so a link left from an earlier run is not clickable.
+shareRun.addEventListener("click", async () => {
+  const url = shareRun.dataset.url
+  if (!url) return
+  const shortUrl = await shortenUrl(url)
+  // Both paths hand the run on to something else, so the card goes first: the
+  // dialog takes over from it, and the phone opens the share sheet over it.
+  hideHiscorePopover()
+  if (hasShareSheet()) {
+    await shareOrCopy(shortUrl)
+    return
+  }
+  shareDialogUrl.value = shortUrl
+  shareDialogCopy.textContent = "복사"
+  if (!shareDialog.open) shareDialog.showModal()
+  shareDialogUrl.select()
+})
+
+// A copy closes the dialog, as 닫기 does. Only a failed write stays up, with
+// the button saying so.
+shareDialogCopy.addEventListener("click", async () => {
+  const result = await shareOrCopy(shareDialogUrl.value)
+  if (result === "dismissed") {
+    shareDialogCopy.textContent = "복사 실패"
+    return
+  }
+  shareDialog.close()
+})
+
+shareDialogClose.addEventListener("click", () => shareDialog.close())
+shareDialog.addEventListener("close", () => {
+  shareDialogCopy.textContent = "복사"
+})
+
 document.getElementById("close-sagu").addEventListener("click", closeSagu)
 
 window.addEventListener("message", (event) => {
@@ -715,6 +785,15 @@ window.addEventListener("message", (event) => {
       ? `사구 클리어! ${data.score}점`
       : `한 브레이크가 끝났습니다 (${data.reason}) ${data.score}점`
   saguResult.textContent = `${summary} · 이번 브레이크 ${breakScore} · 현재 점수 ${currentScore}점`
+  // The run's own replay link, for the card's share button. A cleared rack
+  // sends the link; a break that ended on a miss sends only its replay data,
+  // so build the link the rail row replays from that same data. The button
+  // stays blank for a result that carries neither, and does nothing then.
+  shareRun.dataset.url =
+    data.replayUrl ||
+    (data.replayData
+      ? `${SAGU_REPLAY_BASE}?ruletype=sagu&state=${encodeURIComponent(data.replayData)}`
+      : "")
   // Start the upload before the fail path unloads the iframe.
   void maybeUploadSaguScore(data)
   if (data.status === "fail") {
