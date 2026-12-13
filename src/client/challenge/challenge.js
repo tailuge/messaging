@@ -734,6 +734,15 @@ function startSaguRun() {
 document.getElementById("play-sagu").addEventListener("click", startSaguRun)
 hiscorePopoverPlay.addEventListener("click", startSaguRun)
 
+const shareDialogActionLabel = () => (hasShareSheet() ? "공유" : "복사")
+
+function openShareDialog(shortUrl) {
+  shareDialogUrl.value = shortUrl
+  shareDialogCopy.textContent = shareDialogActionLabel()
+  if (!shareDialog.open) shareDialog.showModal()
+  if (!hasShareSheet()) shareDialogUrl.select()
+}
+
 // Share the run the card is about, shortened the way the game's own
 // end-of-game banner does it. The link arrives with the run, so the button
 // only ever points at the run on screen; the card's actions are inert while
@@ -746,20 +755,19 @@ shareRun.addEventListener("click", async () => {
   // dialog takes over from it, and the phone opens the share sheet over it.
   hideHiscorePopover()
   if (hasShareSheet()) {
-    await shareOrCopy(shortUrl)
-    return
+    const result = await shareOrCopy(shortUrl)
+    // If shortening took too long and the browser expired the user gesture,
+    // fall back to the dialog so tapping its button triggers a fresh share.
+    if (result !== "blocked") return
   }
-  shareDialogUrl.value = shortUrl
-  shareDialogCopy.textContent = "복사"
-  if (!shareDialog.open) shareDialog.showModal()
-  shareDialogUrl.select()
+  openShareDialog(shortUrl)
 })
 
-// A copy closes the dialog, as 닫기 does. Only a failed write stays up, with
-// the button saying so.
+// A share or copy closes the dialog, as 닫기 does. Only a failed clipboard
+// write stays up, with the button saying so.
 shareDialogCopy.addEventListener("click", async () => {
   const result = await shareOrCopy(shareDialogUrl.value)
-  if (result === "dismissed") {
+  if (result === "dismissed" && !hasShareSheet()) {
     shareDialogCopy.textContent = "복사 실패"
     return
   }
@@ -768,7 +776,7 @@ shareDialogCopy.addEventListener("click", async () => {
 
 shareDialogClose.addEventListener("click", () => shareDialog.close())
 shareDialog.addEventListener("close", () => {
-  shareDialogCopy.textContent = "복사"
+  shareDialogCopy.textContent = shareDialogActionLabel()
 })
 
 document.getElementById("close-sagu").addEventListener("click", closeSagu)

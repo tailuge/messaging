@@ -1,6 +1,6 @@
 import { html } from "lit"
 
-export const CLIENTVERSION = 1713
+export const CLIENTVERSION = 1714
 export const formatVersion = (v) =>
   `v${Math.floor(v / 100)}.${String(v % 100).padStart(2, "0")}`
 
@@ -476,14 +476,16 @@ export const revealReplayUrl = ({ imageUrl, state }) => {
 }
 
 // Share a link the same way the settings panel does: hand off to the OS share sheet on mobile,
-// otherwise copy to the clipboard. Resolves to 'shared', 'copied' or 'dismissed' so the caller
-// can show its own feedback.
+// otherwise copy to the clipboard. Resolves to 'shared', 'copied', 'blocked' (user gesture
+// expired before navigator.share ran) or 'dismissed' so the caller can show its own feedback.
 export const shareOrCopy = (url, title = document.title) =>
   navigator.share && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
     ? navigator
         .share({ title, url })
         .then(() => "shared")
-        .catch(() => "dismissed")
+        .catch((err) =>
+          err?.name === "NotAllowedError" ? "blocked" : "dismissed"
+        )
     : navigator.clipboard
         .writeText(url)
         .then(() => "copied")
