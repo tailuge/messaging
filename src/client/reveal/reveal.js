@@ -1278,8 +1278,8 @@ class RevealApp extends LitElement {
     const shortUrl = await shortenUrl(revealReplayUrl({ state }))
     this._sharingId = null
     // Mobile hands off to the OS share sheet (no feedback needed), desktop copies to clipboard
-    const result = await shareOrCopy(shortUrl)
-    if (result !== "copied") return
+    const { outcome } = await shareOrCopy(shortUrl)
+    if (outcome !== "copied") return
     this._sharedId = id
     setTimeout(() => {
       this._sharedId = null
