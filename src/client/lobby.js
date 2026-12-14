@@ -9,8 +9,10 @@ import "./trophy.js"
 import "./settings-modal.js"
 import "./active-arenas.js"
 import "./arena-panel.js"
-import { CLIENTVERSION, formatVersion } from "./utils.js"
+import { userStore } from "./user-store.js"
+import { CLIENTVERSION, formatVersion, isVercel } from "./utils.js"
 import { logUsage } from "./logusage.js"
+import { HINT_MS, noteVisit, shouldShowNameHint } from "./name-hint.js"
 
 // One page view per load, recorded from the module's top level the way the map and
 // reveal pages do, so every way into the lobby (a bare visit, a reload, a tournament
@@ -24,6 +26,7 @@ class LobbyApp extends I18nElement {
     _sidebarOpen: { type: Boolean },
     _activeArenaId: { state: true },
     _lobby: { state: true },
+    _hint: { state: true },
   }
   static styles = LOBBY_APP_STYLES
 
@@ -43,6 +46,13 @@ class LobbyApp extends I18nElement {
       params.get("arena") ||
       null
     this._lobby = null
+    // A reminder for players who have not picked a name, every tenth visit.
+    // Only their visits count, so named players never use up the schedule.
+    const name = userStore.userName
+    this._hint =
+      !isVercel && !params.has("nohint") && shouldShowNameHint(noteVisit(name))
+    if (this._hint) setTimeout(() => (this._hint = false), HINT_MS)
+    this.addEventListener("user-name-changed", () => (this._hint = false))
     this.addEventListener("user-list-toggle", (e) => {
       this._sidebarOpen = e.detail.expanded
     })
@@ -135,7 +145,16 @@ class LobbyApp extends I18nElement {
             >
           </h1>
           <trophy-item></trophy-item>
-          <user-badge></user-badge>
+          <div class="badge-wrap">
+            <user-badge></user-badge>
+            ${
+              this._hint
+                ? html`<div class="name-hint" role="status">
+                    ${i18n.t("Choose your nickname by clicking")}
+                  </div>`
+                : ""
+            }
+          </div>
           <settings-modal
             @theme-changed=${(e) => {
               this._theme = e.detail
