@@ -110,7 +110,7 @@ class NameHint extends I18nElement {
   render() {
     if (!this._hint) return html``
     return html`<div class="name-hint" role="status">
-      ${i18n.t("Choose your nickname by clicking")}
+      ${i18n.t("Click to pick a nickname")}
     </div>`
   }
 }
