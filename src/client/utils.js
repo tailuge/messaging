@@ -1,6 +1,6 @@
 import { html } from "lit"
 
-export const CLIENTVERSION = 1737
+export const CLIENTVERSION = 1739
 export const formatVersion = (v) =>
   `v${Math.floor(v / 100)}.${String(v % 100).padStart(2, "0")}`
 
@@ -356,7 +356,7 @@ const flattenCustom = (obj, prefix, out) => {
   return out
 }
 
-const appendCustom = (url, custom, prefix) =>
+export const appendCustom = (url, custom, prefix) =>
   custom && typeof custom === "object"
     ? flattenCustom(custom, prefix, []).reduce((u, p) => u + `&${p}`, url)
     : url

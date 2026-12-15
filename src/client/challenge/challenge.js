@@ -15,6 +15,7 @@ import {
   shareOrCopy,
   copyLink,
   canShareSheet,
+  appendCustom,
 } from "../utils.js";
 import { userStore, isAnonymousName } from "../user-store.js";
 import { withLobbyUrl } from "./game-url.js";
@@ -505,15 +506,19 @@ const saguUrl = () => {
   // One randomised rack feeds both parameters, so the shot always aims at the
   // reds where this launch put them.
   const balls = saguBalls();
-  return withLobbyUrl(
+  const url =
     SAGU_GAME_BASE +
-      "?ruletype=sagu&speedrun&practice&raceTo=" +
-      MAX_SCORE +
-      SAGU_PHYSICS +
-      `&init=${encodeURIComponent(JSON.stringify(balls.flat()))}` +
-      `&initShot=${encodeURIComponent(JSON.stringify(saguShot(balls)))}` +
-      `&userId=${encodeURIComponent(userStore.clientId)}` +
-      `&userName=${encodeURIComponent(userStore.userName)}`,
+    "?ruletype=sagu&speedrun&practice&raceTo=" +
+    MAX_SCORE +
+    SAGU_PHYSICS +
+    `&init=${encodeURIComponent(JSON.stringify(balls.flat()))}` +
+    `&initShot=${encodeURIComponent(JSON.stringify(saguShot(balls)))}` +
+    `&userId=${encodeURIComponent(userStore.clientId)}` +
+    `&userName=${encodeURIComponent(userStore.userName)}` +
+    `&lod=${encodeURIComponent(userStore.lod)}` +
+    (userStore.flip ? "&flip=true" : "");
+  return withLobbyUrl(
+    appendCustom(url, userStore.getCustom(), "custom"),
     window.location,
     NCHANBASE,
   );
