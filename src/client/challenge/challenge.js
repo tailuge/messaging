@@ -336,7 +336,9 @@ function renderSaguHiscores({ revealNew = false } = {}) {
     const name = document.createElement("span");
     name.className = "break-name";
     name.textContent = entry?.name ?? "";
-    name.title = entry?.name ?? "";
+    name.title = entry?.name
+      ? `${entry.name}님의 리플레이 보기`
+      : "리플레이 보기";
 
     // The dishes the score unlocked: score N opens the first N dishes. The rail
     // shows a sample of them rather than all N — one glyph per 4 points, so a
