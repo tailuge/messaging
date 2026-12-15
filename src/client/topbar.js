@@ -4,6 +4,7 @@ import { THEME_VARS, SHARED_STYLES } from "./styles.js"
 import { userStore } from "./user-store.js"
 import { formatVersion, CLIENTVERSION, NCHANBASE } from "./utils.js"
 import "./user-badge.js"
+import "./name-hint.js"
 import "./trophy.js"
 import "./settings-modal.js"
 
@@ -46,6 +47,8 @@ class AppTopbar extends LitElement {
     ruleType: { type: String, attribute: "rule-type" },
     // Opt-in live user count in the lobby button (the Korean pages use it).
     onlineCount: { type: Boolean, attribute: "online-count" },
+    // Opt-in nickname reminder bubble, counted once per page load.
+    nameHint: { type: Boolean, attribute: "name-hint" },
     _onlineUsers: { state: true },
     _glinting: { state: true },
   }
@@ -122,6 +125,13 @@ class AppTopbar extends LitElement {
         font-weight: 200;
       }
       .topbar user-badge {
+        min-width: 0;
+      }
+      /* The name hint hangs off the badge. It is absolute inside this wrapper,
+         so it needs no measurement: the wrap is exactly as wide as the badge. */
+      .badge-wrap {
+        position: relative;
+        display: flex;
         min-width: 0;
       }
       .topbar settings-modal {
@@ -481,7 +491,10 @@ class AppTopbar extends LitElement {
           >${label}</a
         >
         <trophy-item></trophy-item>
-        <user-badge></user-badge>
+        <div class="badge-wrap">
+          <user-badge></user-badge>
+          ${this.nameHint ? html`<name-hint></name-hint>` : ""}
+        </div>
         <settings-modal
           @theme-changed=${(e) => this._onThemeChanged(e)}
         ></settings-modal>

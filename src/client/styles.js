@@ -1104,42 +1104,6 @@ export const LOBBY_APP_STYLES = [
       display: flex;
       min-width: 0;
     }
-    .name-hint {
-      position: absolute;
-      top: calc(100% + 10px);
-      /* The panel is 16rem wide and its point sits 75% across it, so the 4rem
-         right of the point is where the badge's bottom-left corner lands. */
-      right: calc(100% - 4rem);
-      z-index: 3;
-      width: min(16rem, calc(100vw - 1rem));
-      padding: 0.5rem 0.7rem;
-      background: #000;
-      border: 1px solid #000;
-      border-radius: 6px;
-      color: #fff;
-      font-size: 0.95rem;
-      line-height: 1.35;
-      pointer-events: none;
-      /* The same green glow the anonymous badge carries, so the hint and the
-         button read as one thing. */
-      box-shadow:
-        0 0 3px rgba(100, 255, 131, 0.45),
-        0 0 7px rgba(100, 255, 131, 0.2);
-    }
-    /* The point: a black square turned 45 degrees, 75% across the panel, so it
-       rises at the badge's bottom-left corner. It overlaps the panel by 4px,
-       which hides the seam where the two shapes meet. */
-    .name-hint::after {
-      content: "";
-      position: absolute;
-      top: -5px;
-      right: 25%;
-      width: 8px;
-      height: 8px;
-      margin-right: -4px;
-      background: #000;
-      transform: rotate(45deg);
-    }
     .panel {
       background: var(--surface);
       border: 1px solid var(--border);
