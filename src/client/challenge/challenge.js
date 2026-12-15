@@ -106,24 +106,33 @@ function comparePlayers(a, b) {
 function renderOnlinePlayers(users) {
   if (!onlinePlayers) return;
   const list = (Array.isArray(users) ? users : []).slice().sort(comparePlayers);
+  const playerLink = (emojiText, label) => {
+    const item = document.createElement("li");
+    item.className = "side-panel-player";
+
+    const link = document.createElement("a");
+    link.className = "side-panel-player-link";
+    link.href = "../lobby";
+    link.title = `${label} — 로비 열기`;
+
+    const emoji = document.createElement("span");
+    emoji.className = "side-panel-emoji";
+    emoji.textContent = emojiText;
+    emoji.setAttribute("aria-hidden", "true");
+
+    const name = document.createElement("span");
+    name.className = "side-panel-player-name";
+    name.textContent = label;
+    name.title = label;
+
+    link.append(emoji, name);
+    item.appendChild(link);
+    return item;
+  };
+
   onlinePlayers.replaceChildren(
-    ...list.map((user) => {
-      const item = document.createElement("li");
-      item.className = "side-panel-player";
-
-      const emoji = document.createElement("span");
-      emoji.className = "side-panel-emoji";
-      emoji.textContent = randomBeverage();
-      emoji.setAttribute("aria-hidden", "true");
-
-      const name = document.createElement("span");
-      name.className = "side-panel-player-name";
-      name.textContent = playerName(user);
-      name.title = name.textContent;
-
-      item.append(emoji, name);
-      return item;
-    }),
+    ...list.map((user) => playerLink(randomBeverage(), playerName(user))),
+    playerLink("🍽️", "혼자 먹지 말고 함께 먹어요!"),
   );
 }
 
