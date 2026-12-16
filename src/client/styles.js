@@ -259,8 +259,11 @@ export const USER_LIST_STYLES = css`
     border-radius: 3px;
   }
   ul.expanded {
-    max-height: var(--ul-expanded-height);
-    overflow: hidden;
+    /* Open height comes from the JS measurement, but never grows past the
+       viewport: a long list scrolls inside the panel instead of stretching it. */
+    max-height: min(var(--ul-expanded-height), calc(100vh - 9rem));
+    overflow-y: auto;
+    overflow-x: hidden;
   }
   li {
     display: flex;
