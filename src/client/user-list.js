@@ -146,16 +146,6 @@ export class UserList extends I18nElement {
     }
   }
 
-  updated() {
-    if (!this.#expanded) return
-    const ul = this.renderRoot.querySelector("ul")
-    if (!ul) return
-    const height = ul.scrollHeight
-    if (height > 0) {
-      ul.style.setProperty("--ul-expanded-height", height + "px")
-    }
-  }
-
   #toggleExpand() {
     this.#expanded = !this.#expanded
     emit(this, "user-list-toggle", { expanded: this.#expanded })

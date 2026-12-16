@@ -171,16 +171,16 @@ class ChallengeModal extends I18nElement {
         },
         {
           id: "sagu",
-          label: "Race to 11",
+          label: "Race to 5",
           img: "assets/sagu.png",
-          options: { raceTo: "11" },
+          options: { raceTo: "5" },
         },
         {
           id: "sagu",
-          label: "Free Aim (5)",
+          label: "Race to 11",
           img: "assets/sagu.png",
-          options: { freeaim: "true", raceTo: "5" },
-        },
+          options: { raceTo: "11" },
+        },	  
         {
           id: "sagu",
           label: "Handicap",
@@ -204,13 +204,13 @@ class ChallengeModal extends I18nElement {
           id: "libre",
           label: "Race to 11",
           img: "assets/libre.png",
-          options: { raceTo: "11", shotClock: "45" },
+          options: { raceTo: "11", shotClock: "30" },
         },
         {
           id: "libre",
           label: "Race to 25",
           img: "assets/libre.png",
-          options: { raceTo: "25", shotClock: "45" },
+          options: { raceTo: "25", shotClock: "30" },
         },
         {
           id: "libre",
@@ -223,6 +223,12 @@ class ChallengeModal extends I18nElement {
             shotClock: "20",
           },
         },
+        {
+          id: "libre",
+          label: "Handicap",
+          img: "assets/libre.png",
+            options: { handicap: true, shotClock: "30" },
+        },	  
       ],
     },
   ]

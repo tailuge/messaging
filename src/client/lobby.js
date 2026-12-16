@@ -153,7 +153,10 @@ class LobbyApp extends I18nElement {
               <solo-panel></solo-panel>
             </div>
           </div>
-          <online-panel class="panel"></online-panel>
+          <online-panel
+            class="panel"
+            ?sidebar=${this._sidebarOpen}
+          ></online-panel>
           <div class="arenas-row">
             <div class="arena-col panel">
               ${

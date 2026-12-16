@@ -232,7 +232,8 @@ export const SHARED_STYLES = css`
 
 export const USER_LIST_STYLES = css`
   :host {
-    display: block;
+    display: flex;
+    flex-direction: column;
   }
   ul {
     list-style: none;
@@ -244,24 +245,19 @@ export const USER_LIST_STYLES = css`
     row-gap: 2px;
     overflow-y: auto;
     overflow-x: hidden;
-    scrollbar-width: thin;
-    scrollbar-color: var(--border) transparent;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
     transition: max-height 0.3s ease;
   }
   ul::-webkit-scrollbar {
-    width: 6px;
-  }
-  ul::-webkit-scrollbar-track {
-    background: transparent;
-  }
-  ul::-webkit-scrollbar-thumb {
-    background: var(--border);
-    border-radius: 3px;
+    display: none;
   }
   ul.expanded {
-    /* Open height comes from the JS measurement, but never grows past the
-       viewport: a long list scrolls inside the panel instead of stretching it. */
-    max-height: min(var(--ul-expanded-height), calc(100vh - 9rem));
+    /* Full height: the list takes all the space the sidebar gives it and
+       scrolls only when the rows do not fit. The scrollbar stays hidden. */
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
     overflow-y: auto;
     overflow-x: hidden;
   }
@@ -976,6 +972,10 @@ export const PLAYER_PANEL_STYLES = css`
   :host {
     display: flex;
     flex-direction: column;
+  }
+  :host([sidebar]) user-list {
+    flex: 1 1 auto;
+    min-height: 0;
   }
   .panel-header {
     display: flex;
