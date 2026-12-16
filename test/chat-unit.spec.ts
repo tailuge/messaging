@@ -40,7 +40,6 @@ describe("Lobby Chat Unit Tests", () => {
       text: "Direct message",
       meta: {
         ts: 12345,
-        ua: "ua",
         ip: "1.1.1.1",
         origin: "orig",
         method: "POST",
@@ -65,7 +64,6 @@ describe("Lobby Chat Unit Tests", () => {
       text: "Message for someone else",
       meta: {
         ts: 12345,
-        ua: "ua",
         ip: "1.1.1.1",
         origin: "orig",
         method: "POST",

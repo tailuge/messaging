@@ -98,7 +98,7 @@ describe("Table Rejoin Detection (Option A)", () => {
       type: "table:leave",
       senderId,
       data: {},
-      meta: { ts, msgId, origin: "internal", ua: "nchan-auto-table-leave" },
+      meta: { ts, msgId, origin: "internal" },
     })
   }
 

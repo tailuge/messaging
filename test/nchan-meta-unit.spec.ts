@@ -68,7 +68,7 @@ function loadNchanMeta(
     "require",
     "upstash",
     `${source}
-     return { parseUA, reduceUA, cacheSafeUA, classifyForCache, formatCacheValue, geoForRequest, summariseCpuThrottling, publish, presence_sub, presence_unsub, table_sub, table_unsub, presence_heartbeat, presence_history_api, net_history_api, getOnlineUsers, getPresenceFrames, online_presence_api, flushExpiredLeaves, recordPresenceCount, isPresenceHeartbeat, readLogTail, aggregateReferrers, elidePresence, presencePreviousBody, LOG_TAIL_LINES, LOG_TAIL_BYTES, LOG_TAIL_NOISE, ngx };`
+     return { parseUA, cacheSafeUA, classifyForCache, formatCacheValue, geoForRequest, summariseCpuThrottling, publish, presence_sub, presence_unsub, table_sub, table_unsub, presence_heartbeat, presence_history_api, net_history_api, getOnlineUsers, getPresenceFrames, online_presence_api, flushExpiredLeaves, recordPresenceCount, isPresenceHeartbeat, readLogTail, aggregateReferrers, elidePresence, presencePreviousBody, LOG_TAIL_LINES, LOG_TAIL_BYTES, LOG_TAIL_NOISE, ngx };`
   )(ngx, requireStub, upstash)
 }
 
@@ -290,12 +290,6 @@ describe("nchan_meta ip_cache user agent retention", () => {
     expect(parts[5]).toBe("Chr")
   })
 
-  test("the reduced user agent in meta.ua uses the short labels", () => {
-    // OS and browser labels are independent, so Chrome on ChromeOS is "Chr Chr".
-    expect(meta.reduceUA(CHROME_OS)).toBe("Chr Chr")
-    expect(meta.reduceUA(CHROME_WINDOWS)).toBe("Win Chr")
-  })
-
   test("browser labels are three letters, with a fourth to split a family", () => {
     expect(meta.parseUA(CHROME_WINDOWS).browser).toBe("Chr")
     expect(meta.parseUA(CHROMIUM).browser).toBe("Chro")
@@ -304,17 +298,15 @@ describe("nchan_meta ip_cache user agent retention", () => {
     expect(meta.parseUA(OPERA_WINDOWS).browser).toBe("Opr")
     expect(meta.parseUA(SAMSUNG_ANDROID).browser).toBe("Sam")
     expect(meta.parseUA(PLAYSTATION).browser).toBe("Saf")
-    expect(meta.reduceUA(TAURI)).toBe("Tau Tau")
+    expect(meta.parseUA(TAURI)).toEqual({ os: "Tau", browser: "Tau" })
   })
 
   test("the Pinterest in-app browser is classified as Pin", () => {
     expect(meta.parseUA(PINTEREST_IOS)).toEqual({ os: "iOS", browser: "Pin" })
-    expect(meta.reduceUA(PINTEREST_IOS)).toBe("iOS Pin")
   })
 
   test("a bare iOS WKWebView is classified as a WebView", () => {
     expect(meta.parseUA(IOS_WEBVIEW)).toEqual({ os: "iOS", browser: "Web" })
-    expect(meta.reduceUA(IOS_WEBVIEW)).toBe("iOS Web")
   })
 
   test("crawlers are classified from their bot token, not their Chrome token", () => {
@@ -329,7 +321,6 @@ describe("nchan_meta ip_cache user agent retention", () => {
   test("Facebook's crawlers are labelled FB, since their user agents carry no OS", () => {
     for (const ua of [FACEBOOK_EXTERNAL_HIT, META_EXTERNAL_AGENT]) {
       expect(meta.parseUA(ua)).toEqual({ os: "FB", browser: "FB" })
-      expect(meta.reduceUA(ua)).toBe("FB FB")
       const parts = meta
         .formatCacheValue("US", "Boydton", 1, "", meta.parseUA(ua), ua)
         .split("|")
@@ -578,7 +569,6 @@ describe("nchan_meta publish meta per channel", () => {
 
     const published = JSON.parse(r.published[0])
     expect(published.meta).toMatchObject({
-      u: "Win Chr",
       o: "/",
       c: "GB",
       y: "Blackwood",
@@ -1848,7 +1838,6 @@ describe("nchan_meta presence fanout elision", () => {
     // The fanout drops the coded type on top of whatever elision does.
     expect(first.frame.m).toBeUndefined()
     expect(second.frame.meta).toMatchObject({
-      u: "Win Chr",
       c: "GB",
       y: "Blackwood",
     })

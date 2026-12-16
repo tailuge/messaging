@@ -42,8 +42,8 @@ function obfuscateOrigin(origin) {
   return proto + obfuscateIp(hostPart) + pathPart;
 }
 
-// OS labels are three characters to keep the dashboard cell and the reduced
-// `meta.ua` short. ChromeOS and Linux have fixed abbreviations; any other X11
+// OS labels are three characters to keep the dashboard cell short. ChromeOS
+// and Linux have fixed abbreviations; any other X11
 // platform token (Ubuntu, Fedora, FreeBSD, ...) keeps the first three letters
 // of the token as the user agent reports it.
 function osLabel(token) {
@@ -138,15 +138,6 @@ function parseUA(ua) {
   return { os: os, browser: browser };
 }
 
-function reduceUA(ua) {
-  if (!ua) return "";
-  var parsed = parseUA(ua);
-  var summary = [parsed.os, parsed.browser]
-    .filter(function (value) { return value !== "Unknown"; })
-    .join(" ");
-  return summary || ua;
-}
-
 function reduceOrigin(origin) {
   if (!origin) return "";
   if (/^https?:\/\/(?:billiards\.tailuge\.workers\.dev|tailuge\.github\.io)(?=[/:]|$)/.test(origin)) return origin.replace(/^https?:\/\/(?:billiards\.tailuge\.workers\.dev|tailuge\.github\.io)/, "") || "/";
@@ -213,7 +204,6 @@ function createIdMeta() {
 // decodes them back to canonical names in src/wire.ts.
 function createMeta(r, country, city) {
   const meta = createIdMeta();
-  meta.u = reduceUA(r.headersIn["user-agent"] || "");
   meta.o = reduceOrigin(r.headersIn.origin || "");
   meta.c = country;
   meta.y = city || "";
@@ -1420,7 +1410,7 @@ async function table_unsub(r) {
     noteNetMetric("table.unsubs", 1);
     if (userId !== 'unknown' && tableId) {
       const isSpectator = r.args.spectator === "1";
-      await publish_auto_leave(r, `/internal/publish/table/${tableId}`, { type: "table:leave", senderId: userId, data: isSpectator ? { isSpectator: true } : {} }, { ts: Date.now(), ua: "nchan-auto-table-leave", origin: "internal", msgId: createMessageId() });
+      await publish_auto_leave(r, `/internal/publish/table/${tableId}`, { type: "table:leave", senderId: userId, data: isSpectator ? { isSpectator: true } : {} }, { ts: Date.now(), origin: "internal", msgId: createMessageId() });
     }
     r.return(204);
   } catch (e) {
