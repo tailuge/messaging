@@ -979,7 +979,12 @@
           })
         })
 
-        Plotly.newPlot(elementId, traces, chartLayout(title), PLOT_CONFIG)
+        Plotly.newPlot(
+          elementId,
+          traces,
+          chartLayout(title, { yaxis: { type: "log", rangemode: "normal" } }),
+          PLOT_CONFIG
+        )
       }
 
       // Users online and network bytes share one chart. Both series are
@@ -1431,7 +1436,7 @@
             lng: position[1],
             svgOptions: {
               color: "#7cffb2",
-              radius: 0.45 + Math.sqrt(count / max) * 0.55,
+              radius: 0.3 + Math.sqrt(count / max) * 0.8,
             },
           })
         })
@@ -1546,11 +1551,6 @@
           row.insertCell().textContent = "–"
         }
         if (rows.length > 0) renderApiTotals(summary, rows, totals)
-      }
-
-      function formatSignedBytes(value) {
-        if (value < 0) return `-${formatBytes(-value)}`
-        return formatBytes(value)
       }
 
       // The closing counters under a byte table: one or more groups, each a
@@ -1740,21 +1740,15 @@
             "table sub/unsub",
             `${totals["table.subs"] || 0}/${totals["table.unsubs"] || 0}`,
           ],
-          ["table spectator subs", String(totals["table.spectator_subs"] || 0)],
           ["table reconnects", String(totals["table.reconnects"] || 0)],
         ]
         if (typeof net.tx_bytes === "number") {
-          summaryRows.push(
-            ["wire bytes", formatBytes(net.tx_bytes)],
-            [
-              "response headers (api + pub)",
-              formatBytes(
-                (totals["api.hdr_out"] || 0) + (totals["publish.hdr_out"] || 0)
-              ),
-            ],
-            ["accounted (incl. KV)", formatBytes(net.accounted_bytes || 0)],
-            ["unaccounted", formatSignedBytes(net.unaccounted_bytes || 0)]
-          )
+          summaryRows.push([
+            "response headers (api + pub)",
+            formatBytes(
+              (totals["api.hdr_out"] || 0) + (totals["publish.hdr_out"] || 0)
+            ),
+          ])
         }
         renderSummary(summary, [["Subscriptions and wire", summaryRows]])
       }
@@ -1870,7 +1864,9 @@
         let rows = []
         try {
           const data = await getData("/api/referrers")
-          rows = Array.isArray(data.referrers) ? data.referrers : []
+          const all = Array.isArray(data.referrers) ? data.referrers : []
+          // Self-navigation paths ("/", "/lobby.html") are not inbound sites.
+          rows = all.filter((row) => !String(row.ref).startsWith("/"))
         } catch (error) {
           console.error(`Could not load referrer sites: ${error.message}`)
         }
