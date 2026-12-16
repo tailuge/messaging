@@ -26,7 +26,6 @@ export class MessagingClient {
     string,
     { user: PresenceMessage; options?: LobbyOptions }
   > = new Map()
-  private isStopping = false
   private isStarted = false
   private listenersAttached = false
 
@@ -80,8 +79,6 @@ export class MessagingClient {
     if (this.stopPromise) return this.stopPromise
 
     this.stopPromise = (async () => {
-      this.isStopping = true
-
       try {
         this.isStarted = false
 
@@ -94,7 +91,6 @@ export class MessagingClient {
         // Tables can be left in parallel since each operates independently
         await Promise.all(tables.map((table) => table.leave(options)))
       } finally {
-        this.isStopping = false
         this.stopPromise = null
       }
     })()

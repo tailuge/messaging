@@ -49,6 +49,8 @@ class AppTopbar extends LitElement {
     onlineCount: { type: Boolean, attribute: "online-count" },
     // Opt-in nickname reminder bubble, counted once per page load.
     nameHint: { type: Boolean, attribute: "name-hint" },
+    // Omit the build version from published presence/messages (challenge page).
+    noVersion: { type: Boolean, attribute: "no-version" },
     _onlineUsers: { state: true },
     _glinting: { state: true },
   }
@@ -333,7 +335,7 @@ class AppTopbar extends LitElement {
       baseUrl = `${protocol}//${location.host}`
     }
     const client = new MessagingClient({ baseUrl, slimPresence: true })
-    client.setVersion(formatVersion(CLIENTVERSION))
+    if (!this.noVersion) client.setVersion(formatVersion(CLIENTVERSION))
     this._client = client
     const lobby = await client.joinLobby({
       messageType: "presence",
