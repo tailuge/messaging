@@ -560,9 +560,9 @@ function elidePresence(previous, next) {
   }
   const previousMeta = previous.meta || {};
   const nextMeta = next.meta || {};
-  // The timestamp is never diffed: it is required on every frame, and the client's
-  // join-buffer filter compares buffered frames against the snapshot with it. Two
-  // publishes can land in the same millisecond, so "changed" is not a safe test.
+  // Neither the timestamp nor the identity fields are presence state. The
+  // server keeps the timestamp in the registry for TTL, sweep and diffing, but
+  // never forwards it: clients stamp receipt time with Date.now().
   const tsKey = spelling === "compact" ? "t" : "ts";
   const meta = {};
   for (const metaKey in nextMeta) {
@@ -571,10 +571,8 @@ function elidePresence(previous, next) {
     // diffing it would keep two pages of the same user publishing on every
     // handoff. Neither is presence state; full frames and snapshots still
     // carry them.
-    if (metaKey === "i" || metaKey === "v" || metaKey === "version") continue;
-    if (metaKey === tsKey) {
-      meta[metaKey] = nextMeta[metaKey];
-    } else if (!sameFrameValue(previousMeta[metaKey], nextMeta[metaKey])) {
+    if (metaKey === "i" || metaKey === "v" || metaKey === "version" || metaKey === tsKey) continue;
+    if (!sameFrameValue(previousMeta[metaKey], nextMeta[metaKey])) {
       meta[metaKey] = nextMeta[metaKey];
       changed = true;
     }
@@ -1142,6 +1140,30 @@ async function internalPublish(path, method, body) {
   });
 }
 
+// Presence-channel messages carry no server time. The registry keeps meta.t for
+// TTL, sweep and elision; this strips it (and meta.ts) from the copy that leaves,
+// and drops an empty meta so first frames and auto-leaves send no "meta":{}.
+function stripMetaTime(frame) {
+  if (!frame || typeof frame !== "object" || !frame.meta || typeof frame.meta !== "object") return frame;
+  if (!("t" in frame.meta) && !("ts" in frame.meta)) return frame;
+  delete frame.meta.t;
+  delete frame.meta.ts;
+  if (Object.keys(frame.meta).length === 0) delete frame.meta;
+  return frame;
+}
+
+function stripPresenceMetaTime(body) {
+  if (typeof body !== "string") return body;
+  try {
+    const frame = JSON.parse(body);
+    if (!frame || typeof frame !== "object" || !frame.meta || typeof frame.meta !== "object") return body;
+    if (!("t" in frame.meta) && !("ts" in frame.meta)) return body;
+    return JSON.stringify(stripMetaTime(frame));
+  } catch (e) {
+    return body;
+  }
+}
+
 async function publish(r) {
   const reqText = r.requestText || "";
   const inBytes = requestBodyBytes(r, reqText);
@@ -1275,6 +1297,7 @@ async function publish(r) {
     }
     frameBody = typeof elided === "string" ? elided : elided === incoming ? body : JSON.stringify(elided);
   }
+  if (!isTable) frameBody = stripPresenceMetaTime(frameBody);
   // Counted only where the frame is actually forwarded: a suppressed legacy
   // heartbeat above returns before this, so it adds no channel egress (see
   // simplified.md). Counting before that check inflated presence.out.
@@ -1355,10 +1378,10 @@ function presence_sub(r) {
 // scope (leave.md). Nothing reads a presence leave's origin, so it is not set.
 async function publish_auto_leave(r, publishPath, payload, meta) {
   const enriched = Object.assign({}, payload, { meta: meta });
-  const body = JSON.stringify(enriched);
   // Internal leaves bypass publish() entirely (they go straight to the nchan
   // publisher), so they are counted here.
   const family = publishPath.indexOf("/publish/presence/") !== -1 ? "presence" : "table";
+  const body = family === "presence" ? stripPresenceMetaTime(JSON.stringify(enriched)) : JSON.stringify(enriched);
   const channel = family === "presence" ? "presence/lobby" : publishPath.substring(publishPath.lastIndexOf("/") + 1);
   notePublishBytes(family, 0, body.length, channelSubscribers(channel), 0, "auto_leave");
   try {
@@ -2194,7 +2217,7 @@ function heldOffersFor(userId) {
     if (key.indexOf(CHALLENGE_KEY_PREFIX) !== 0) continue;
     if (key.length <= suffix.length || key.slice(-suffix.length) !== suffix) continue;
     try {
-      offers.push(JSON.parse(dict.get(key)));
+      offers.push(stripMetaTime(JSON.parse(dict.get(key))));
     } catch (e) {}
   }
   return offers;
@@ -2268,11 +2291,10 @@ function online_presence_api(r) {
   const uid = r.args.uid;
   const challenges = uid ? heldOffersFor(uid) : [];
   const frames = getPresenceFrames();
-  const ts = Date.now();
   const body =
     r.args.s === "1"
-      ? { ts: ts, names: presenceNames(frames) }
-      : { ts: ts, users: frames.map(presenceSnapshotFrame) };
+      ? { names: presenceNames(frames) }
+      : { users: frames.map(presenceSnapshotFrame) };
   if (challenges.length > 0) body.challenges = challenges;
   const payload = JSON.stringify(body);
   noteApiOut(r, payload);
@@ -2330,7 +2352,7 @@ async function presence_heartbeat(r) {
     if (outgoing === null) {
       noteNetMetric("presence.msg.unchanged", 1);
     } else {
-      const frame = outgoing === presence ? body : JSON.stringify(outgoing);
+      const frame = stripPresenceMetaTime(outgoing === presence ? body : JSON.stringify(outgoing));
       notePublishBytes("presence", r.requestText.length, frame.length, channelSubscribers("presence/lobby"), frame.length - r.requestText.length, "change");
       await internalPublish("/internal/publish/presence/lobby", "POST", frame);
     }

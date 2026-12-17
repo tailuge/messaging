@@ -18,8 +18,7 @@ const WS_META_SUBPROTOCOL = "ws+meta.nchan"
 
 function presenceDefaults(
   userId: string,
-  userName: string,
-  ts: number
+  userName: string
 ): PresenceMessage {
   return {
     messageType: "presence",
@@ -30,15 +29,15 @@ function presenceDefaults(
     arenaId: "",
     ruleType: "",
     options: {},
-    meta: { ts },
+    meta: { ts: Date.now() },
   }
 }
 
-function expandSlimNames(names: unknown[], ts: number): PresenceMessage[] {
+function expandSlimNames(names: unknown[]): PresenceMessage[] {
   const users: PresenceMessage[] = []
   for (let i = 0; i + 1 < names.length; i += 2) {
     users.push(
-      presenceDefaults(String(names[i + 1]), String(names[i] ?? ""), ts)
+      presenceDefaults(String(names[i + 1]), String(names[i] ?? ""))
     )
   }
   return users
@@ -231,12 +230,11 @@ export class NchanClient {
   // Snapshot
 
   /**
-   * Fetches every currently online user in one call. `ts` is the server clock
-   * at snapshot time, comparable with `meta.ts` on live presence frames.
+   * Fetches every currently online user in one call. Snapshot records carry no
+   * server time; the client stamps received frames with Date.now().
    * Throws on non-2xx or after a short timeout; the caller decides the fallback.
    */
   async fetchPresenceSnapshot(userId?: string): Promise<{
-    ts: number
     users: PresenceMessage[]
     challenges: ChallengeMessage[]
   }> {
@@ -254,10 +252,9 @@ export class NchanClient {
       if (!res.ok) throw new Error(`Snapshot failed: ${res.status}`)
       const body = await res.json()
       const users = Array.isArray(body.names)
-        ? expandSlimNames(body.names, body.ts)
+        ? expandSlimNames(body.names)
         : body.users.map(decodeWireValue)
       return {
-        ts: body.ts,
         users,
         challenges: (body.challenges ?? []).map(decodeWireValue),
       }

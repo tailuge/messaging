@@ -29,9 +29,11 @@ describe("slimPresence snapshot projection", () => {
       slimPresence: true,
     })
 
+    const nowSpy = jest.spyOn(Date, "now").mockReturnValue(777)
     const withUid = await client.fetchPresenceSnapshot("u1")
+    nowSpy.mockRestore()
     expect(urls[0]).toBe("https://nchan.example/api/online/presence?uid=u1&s=1")
-    expect(withUid.ts).toBe(1796629452008)
+    expect(withUid).not.toHaveProperty("ts")
     expect(withUid.users).toEqual([
       {
         messageType: "presence",
@@ -42,7 +44,7 @@ describe("slimPresence snapshot projection", () => {
         arenaId: "",
         ruleType: "",
         options: {},
-        meta: { ts: 1796629452008 },
+        meta: { ts: 777 },
       },
       {
         messageType: "presence",
@@ -53,7 +55,7 @@ describe("slimPresence snapshot projection", () => {
         arenaId: "",
         ruleType: "",
         options: {},
-        meta: { ts: 1796629452008 },
+        meta: { ts: 777 },
       },
     ])
     expect(withUid.challenges).toEqual([

@@ -554,7 +554,7 @@ describe("nchan_meta publish meta per channel", () => {
     expect(JSON.parse(second.published[0]).meta.i).toBe("2")
   })
 
-  test("presence publishes keep the full enriched meta", async () => {
+  test("presence publishes keep enriched meta without the server timestamp", async () => {
     const meta = loadNchanMeta()
     prepare(meta)
     const r = fakeRequest(meta, "/publish/presence/lobby", {
@@ -574,7 +574,7 @@ describe("nchan_meta publish meta per channel", () => {
       y: "Blackwood",
       v: "261019.07-4",
     })
-    expect(typeof published.meta.t).toBe("number")
+    expect(published.meta.t).toBeUndefined()
     expect(typeof published.meta.i).toBe("string")
   })
 
@@ -605,8 +605,10 @@ describe("nchan_meta publish meta per channel", () => {
     expect(join.published[0]).not.toContain('"m":"p",')
     expect(JSON.parse(join.published[0])).toMatchObject({ t: "j", u: "user-1" })
     // Elision diffs against the stored frame and the snapshot serves it, so
-    // both keep the coded type.
+    // both keep the coded type; the registry also keeps the server timestamp.
     expect(JSON.parse(registry["u:user-1"]).m).toBe("p")
+    expect(JSON.parse(join.published[0]).meta.t).toBeUndefined()
+    expect(typeof JSON.parse(registry["u:user-1"]).meta.t).toBe("number")
 
     // Other message types on the same channel keep theirs.
     const challenge = fakeRequest(meta, "/publish/presence/lobby", {
@@ -724,6 +726,7 @@ describe("nchan_meta online users derived from presence_live", () => {
 
     // Sorted by display name: Alice (compact frame), then Bob (canonical frame).
     const body = JSON.parse(r.responseBody)
+    expect(body.ts).toBeUndefined()
     expect(body.users).toHaveLength(2)
     expect(body.users[0].meta).toEqual({ c: "GB" })
     expect(body.users[0].t).toBeUndefined()
@@ -863,7 +866,7 @@ describe("nchan_meta online users derived from presence_live", () => {
     const plainReq = makeReq({})
     meta.online_presence_api(plainReq)
     const plainBody = JSON.parse(plainReq.responseBody)
-    expect(typeof plainBody.ts).toBe("number")
+    expect(plainBody.ts).toBeUndefined()
     expect(plainBody.users).toHaveLength(3)
     expect(plainBody.challenges).toBeUndefined()
 
@@ -871,7 +874,7 @@ describe("nchan_meta online users derived from presence_live", () => {
     const slimReq = makeReq({ s: "1" })
     meta.online_presence_api(slimReq)
     const slimBody = JSON.parse(slimReq.responseBody)
-    expect(typeof slimBody.ts).toBe("number")
+    expect(slimBody.ts).toBeUndefined()
     expect(slimBody.users).toBeUndefined()
     expect(slimBody.challenges).toBeUndefined()
     expect(slimBody.names).toEqual([
@@ -1912,7 +1915,6 @@ describe("nchan_meta presence fanout elision", () => {
       u: "user-1",
       n: "Alice",
       T: "tbl-1",
-      meta: { t: expect.any(Number) },
     })
   })
 
@@ -1922,7 +1924,7 @@ describe("nchan_meta presence fanout elision", () => {
     const { frame } = await request(alice)
 
     expect(frame.T).toBeNull()
-    expect(frame.meta).toEqual({ t: expect.any(Number) })
+    expect(frame.meta).toBeUndefined()
   })
 
   test("on: an unchanged frame is not published at all", async () => {
@@ -1992,7 +1994,7 @@ describe("nchan_meta presence fanout elision", () => {
     })
     expect(published).toHaveLength(before + 1)
     expect(frame.T).toBe("tbl-1")
-    expect(frame.meta).toEqual({ t: expect.any(Number) })
+    expect(frame.meta).toBeUndefined()
   })
 
   test("on: two pages with the same rule and different versions do not flap", async () => {
@@ -2078,7 +2080,7 @@ describe("nchan_meta presence fanout elision", () => {
       u: "user-1",
       A: "arena-1",
     })
-    expect(JSON.parse(published[0]).meta).toEqual({ t: expect.any(Number) })
+    expect(JSON.parse(published[0]).meta).toBeUndefined()
 
     // A rename is a real change even though `n` is a required field carried by
     // every frame: the diff must not mistake "only a required field differs" for
@@ -2365,11 +2367,10 @@ describe("nchan_meta duplicate leave suppression", () => {
 
     expect(published).toHaveLength(1)
     // The fanout drops the coded message type and the auto-leave carries no
-    // origin: only the timestamp, the type and the user id leave.
+    // origin or server time: only the type and the user id leave.
     expect(JSON.parse(published[0])).toEqual({
       t: "l",
       u: "autoprobe",
-      meta: { t: expect.any(Number) },
     })
   })
 

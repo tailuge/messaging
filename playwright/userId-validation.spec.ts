@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 test.describe('User ID Validation', () => {
   test('should fallback to random ID if forced userId is less than 3 chars', async ({ page }) => {

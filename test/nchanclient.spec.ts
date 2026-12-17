@@ -21,12 +21,14 @@ function splitFrame(raw: string): { id?: string; body: string } {
   return { id: idLine?.slice(3).trim(), body: raw.slice(headerEnd + 2) }
 }
 
-function expectMeta(parsed: Record<string, unknown>) {
+function expectMeta(parsed: Record<string, unknown>, expectTs = true) {
   expect(parsed.meta).toBeDefined()
   const meta = parsed.meta as Record<string, unknown>
-  expect(meta.ts).toBeDefined()
-  expect(typeof meta.ts).toBe("number")
-  expect(meta.ts).toBeGreaterThan(0)
+  if (expectTs) {
+    expect(meta.ts).toBeDefined()
+    expect(typeof meta.ts).toBe("number")
+    expect(meta.ts).toBeGreaterThan(0)
+  }
   expect(typeof meta.msgId).toBe("string")
 }
 
@@ -128,7 +130,7 @@ describe("NchanClient", () => {
       expect(parsed.type).toBe("join")
       expect(parsed.userId).toBe(targetUserId)
 
-      expectMeta(parsed)
+      expectMeta(parsed, false)
     })
 
     it("should receive challenge messages on presence channel", async () => {

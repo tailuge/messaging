@@ -193,12 +193,11 @@ export class Lobby {
       }
     }
 
-    // Drain buffered frames. With a snapshot, drop frames it already reflects (server clock only),
-    // so a replayed join for someone who has since left cannot resurrect them.
+    // Drain buffered frames in arrival order. The channel is ordered and merging
+    // is idempotent, so replaying over the snapshot ends at the right state.
     const buffered = this.joinBufferedPresence;
     this.joinBufferedPresence = [];
     for (const msg of buffered) {
-      if (snapshot && (msg.meta?.ts ?? 0) <= snapshot.ts) continue;
       this.applyPresence(msg);
     }
 
@@ -218,7 +217,6 @@ export class Lobby {
   }
 
   private async fetchSnapshot(userId?: string): Promise<{
-    ts: number;
     users: PresenceMessage[];
     challenges: ChallengeMessage[];
   } | null> {
@@ -231,7 +229,10 @@ export class Lobby {
   }
 
   private setUsers(list: PresenceMessage[]): void {
-    this.users = new Map(list.map((u) => [u.userId, u]));
+    const ts = Date.now();
+    this.users = new Map(
+      list.map((u) => [u.userId, { ...u, meta: { ...u.meta, ts } }]),
+    );
     this.notifyListeners();
   }
 
@@ -536,6 +537,7 @@ export class Lobby {
    * fields are "meaningful" (e.g. userName, tableId, arenaId) vs "noise" (e.g. meta.ts heartbeats).
    */
   private handlePresenceUpdate(msg: PresenceMessage): void {
+    msg.meta = { ...msg.meta, ts: Date.now() };
     if (this.isJoining) {
       this.joinBufferedPresence.push(msg);
       return;

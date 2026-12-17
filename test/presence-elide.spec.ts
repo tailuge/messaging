@@ -61,8 +61,9 @@ describe("Lobby - elided presence frames (tune.md)", () => {
       tableId: "table-1",
       isSpectator: true,
     })
-    // meta advances but the unchanged keys survive
-    expect(peer.meta).toMatchObject({ ts: 2000, ua: "browser", country: "GB" })
+    // meta advances locally and the unchanged keys survive
+    expect(peer.meta).toMatchObject({ ua: "browser", country: "GB" })
+    expect(typeof peer.meta?.ts).toBe("number")
   })
 
   it("deletes a field the publisher cleared with null", () => {

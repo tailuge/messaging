@@ -1,5 +1,5 @@
-import { test, expect } from '@playwright/test';
-import { Frame } from '@playwright/test';
+import { expect, Frame } from '@playwright/test';
+import { test } from './fixtures';
 import { challengeUser, getFrame, HANDOFF_TIMEOUT, TEST_URL, VISIBILITY_TIMEOUT } from './setupHelpers';
 
 type PendingChallenge = { status?: string; tableId?: string };

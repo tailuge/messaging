@@ -2,14 +2,13 @@
  * Server-enriched metadata added to all messages by Nchan.
  * This is the absolute source of truth for timing.
  *
- * `ts` is present on every live frame: table frames carry nothing but `ts` and
- * `msgId` (`createIdMeta`), and presence frames omit the identity fields from the
- * fanout when they match the frame the server already holds for that user
- * (tune.md). `/api/online/presence` serves the stored presence frame, except that
- * the snapshot projection drops `msgId` (a table replay-dedup key), the frame's
- * `type`/`t` (join vs heartbeat, which only live frames need) and the per-user
- * `meta.t` (server-side sweep and elision only), so snapshot-sourced presence
- * objects carry no `meta.ts`.
+ * Table frames carry `ts` and `msgId` (`createIdMeta`). Presence frames carry no
+ * server time: the client stamps a received presence message with `Date.now()`.
+ * Presence frames also omit the identity fields from the fanout when they match
+ * the frame the server already holds for that user (tune.md). `/api/online/presence`
+ * serves the stored presence frame, except that the snapshot projection drops
+ * `msgId`, the frame's `type`/`t`, and per-user `meta.t`; the client stamps those
+ * records with `Date.now()` when it receives the snapshot.
  */
 export interface Meta {
   ts: number // Epoch milliseconds (Source of Truth for time)

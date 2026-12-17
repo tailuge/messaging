@@ -3,12 +3,14 @@
 ## Proposal
 
 The server keeps `meta.t` for its own use (presence registry TTL, sweep, diffing
-and elision), but does not send it to clients. Live presence frames and the
-`/api/online/presence` response carry no server time. A client that needs a
-stamp uses `Date.now()` when it receives the message.
+and elision), but does not send it to clients. Every message on the presence
+channel (presence, challenge and chat) and the `/api/online/presence` response
+carry no server time. A client that needs a stamp uses `Date.now()` when it
+receives the message.
 
-This applies to every presence message, including users expanded from the slim
-`?s=1` snapshot. There is no clock comparison between client and server.
+The client stamps each presence message with `Date.now()`, including users
+expanded from the slim `?s=1` snapshot and snapshot records. There is no clock
+comparison between client and server.
 
 ## What the server still uses `meta.t` for
 

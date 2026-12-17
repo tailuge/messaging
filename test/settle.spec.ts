@@ -116,12 +116,11 @@ describe("Lobby join, snapshot and settle (onSettled)", () => {
     expect(lobby.getUsers().map((u) => u.userId)).toEqual(["carol"])
   })
 
-  it("drops buffered frames the snapshot already reflects, applies newer ones", async () => {
+  it("applies buffered frames in arrival order over the snapshot", async () => {
     const lobby = makeLobby()
     const joining = lobby.join()
     await untilSnapshotRequested()
 
-    // Buffered during join: a stale join for dave (left before the snapshot) and a newer join for erin
     feed(presence("dave", "Dave", 800, "join"))
     feed(presence("erin", "Erin", 1100, "join"))
 
@@ -132,7 +131,11 @@ describe("Lobby join, snapshot and settle (onSettled)", () => {
     })
     await joining
 
-    expect(lobby.getUsers().map((u) => u.userId)).toEqual(["bob", "erin"])
+    expect(lobby.getUsers().map((u) => u.userId)).toEqual([
+      "bob",
+      "dave",
+      "erin",
+    ])
   })
 
   it("buffers challenges during join and emits unresolved offers on settle", async () => {

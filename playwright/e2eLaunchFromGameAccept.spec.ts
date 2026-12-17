@@ -1,6 +1,26 @@
-import { test, expect, BrowserContext, Page } from '@playwright/test';
+import { expect, BrowserContext, Page } from '@playwright/test';
 import { existsSync } from 'fs';
+import { test as base, leavePlayers } from './fixtures';
 import { challengeUser } from './setupHelpers';
+
+type PlayerPages = { a: Page; b: Page };
+
+// Two isolated players, each in its own context. The fixture closes both
+// contexts on teardown so pages never stay connected to the lobby between tests.
+const test = base.extend<{ players: PlayerPages }>({
+  players: async ({ browser, request }, use) => {
+    const ctxA = await browser.newContext();
+    const ctxB = await browser.newContext();
+    const a = await ctxA.newPage();
+    const b = await ctxB.newPage();
+    try {
+      await use({ a, b });
+    } finally {
+      await Promise.all([leavePlayers(a, request), leavePlayers(b, request)]);
+      await Promise.all([ctxA.close(), ctxB.close()]);
+    }
+  },
+});
 
 const LOBBY_URL = process.env.LOBBY_URL || 'http://localhost/lobby.html';
 const GAME_BASE = process.env.GAME_URL || 'http://localhost:8080/';
@@ -123,10 +143,9 @@ function ids(label: string) {
 }
 
 test.describe('launch from game accept', () => {
-  test('two in-game accept handoffs in a row (same pair, within nchan retention)', async ({ browser }) => {
+  test('two in-game accept handoffs in a row (same pair, within nchan retention)', async ({ players }) => {
     const { aliceId, bobId, bobName } = ids('x');
-    const a = await (await browser.newContext()).newPage();
-    const b = await (await browser.newContext()).newPage();
+    const { a, b } = players;
     forwardConsole(a, 'A');
     forwardConsole(b, 'B');
 
@@ -158,10 +177,9 @@ test.describe('launch from game accept', () => {
   // Both players tap "Rematch" in the game. The game builds the same handoff URL
   // (opponent.userId/userName + ruletype + nextTurnId), so both lobby pages load
   // with the accept intent at the same time.
-  test('rematch: both players launch the lobby from the game with accept intent', async ({ browser }) => {
+  test('rematch: both players launch the lobby from the game with accept intent', async ({ players }) => {
     const { aliceId, bobId, bobName } = ids('r');
-    const a = await (await browser.newContext()).newPage();
-    const b = await (await browser.newContext()).newPage();
+    const { a, b } = players;
     forwardConsole(a, 'A');
     forwardConsole(b, 'B');
 
@@ -190,11 +208,10 @@ test.describe('launch from game accept', () => {
   });
 
   for (const staleSide of ['none', 'challenger', 'acceptor'] as const) {
-    test(`in-game accept handoff (stale=${staleSide}) lands both players on the same table`, async ({ browser }) => {
+    test(`in-game accept handoff (stale=${staleSide}) lands both players on the same table`, async ({ players }) => {
       test.skip(staleSide !== 'none' && !hasStaleBundle, `pre-codec bundle not found at ${STALE_BUNDLE}`);
       const { aliceId, bobId, bobName } = ids(staleSide);
-      const a = await (await browser.newContext()).newPage();
-      const b = await (await browser.newContext()).newPage();
+      const { a, b } = players;
       forwardConsole(a, 'A');
       forwardConsole(b, 'B');
 
