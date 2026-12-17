@@ -15,6 +15,19 @@ Each section lists the current problem, the change, edge cases, and tests.
 
 ## 1. Launch the game before the presence update
 
+### Status: red herring for single-participant tables
+
+The await on the presence update is intentional. It is how the lobby learns that the
+player is now at a table. It is one HTTP round-trip, so the delay is small. The
+challenger still receives the `accept` message before that round-trip starts, and
+the accepter launches when it finishes.
+
+The logs around the one-participant table `08970d1e` (last subscribe at
+`2026-12-16T17:09:31Z`) show no broken pipe, timeout, or failed presence publish.
+There is no evidence that this await caused that table to have one participant.
+Treat this section as a hardening improvement only, not as the cause of the
+single-participant tables.
+
 ### Problem
 
 `Lobby.acceptChallenge()` in `src/lobby.ts` does three things:
@@ -270,8 +283,10 @@ Also harden matching:
 
 ## Suggested order
 
-1. Section 1 (launch first) and section 4 (cancel stale offers) are small and remove the clearest one-sided launches.
+1. Section 4 (cancel stale offers) is small and fixes a clear one-sided launch.
 2. Section 2 (early accept buffer) fixes the fast-accept race.
 3. Section 3 (browser identity) is the largest change and needs a product choice between Option A and Option B.
+
+Section 1 is not a cause of single-participant tables (see its status note); do it only as optional hardening.
 
 Run `npm run lint` after the changes. Run the focused Jest tests for `src/client/utils.js`, `src/lobby.ts`, and any new user-store tests. Do not start Docker or do browser checks as part of the code change; ask for manual UI verification of the lobby.

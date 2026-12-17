@@ -1178,6 +1178,10 @@ export const LOBBY_APP_STYLES = [
       overflow-y: auto;
       align-self: stretch;
       max-height: none;
+      /* Size containment keeps the panel's user rows out of the auto row
+         sizing, so the grid height comes from the panels beside it and the
+         expanded list scrolls inside that height instead of growing it. */
+      contain: size;
     }
     main.has-sidebar .arenas-row {
       grid-area: 2 / 1 / 3 / 2;

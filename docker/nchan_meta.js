@@ -663,6 +663,7 @@ function updateChallengeRegistry(r, body) {
   // accept, decline and cancel all carry the same challenger/challengee pair
   // as the offer, so one key covers the whole lifecycle.
   const key = CHALLENGE_KEY_PREFIX + challenger[1] + "|" + challengee[1];
+  ngx.log(ngx.WARN, `challenge ${body}`);
   const dict = ngx.shared.challenges_live;
   if (type[1] === "o") {
     // The enriched body is exactly what was published, so a replay is the original
@@ -1379,6 +1380,9 @@ function table_sub(r) {
     // connection only). This hook is the one place the server can tell a
     // reconnect from a fresh join, and it runs at connect time.
     if (r.args && r.args.last_event_id) noteNetMetric("table.reconnects", 1);
+    // One line per subscribe for tracing single-player tables.
+    const cc = ngx.shared.ip_cache.get(obfuscateIp(getClientIp(r)));
+    ngx.log(ngx.WARN, `table_sub table=${tableId} user=${userId} args=${JSON.stringify(r.args)} origin=${r.headersIn.origin || '-'} ref=${r.headersIn.referer || '-'} cc=${cc ? cc.split('|')[0] : '-'}`);
     // Remember the table for /api/tables/recent. A failed set (zone full) must
     // not fail the subscribe, so it is caught and ignored.
     // Spectators (active.html) are not players, so they are not listed.
