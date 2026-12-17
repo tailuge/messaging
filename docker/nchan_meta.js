@@ -1133,9 +1133,13 @@ async function internalPublish(path, method, body) {
   if (typeof body === "string" && path.indexOf("/publish/presence/") !== -1) {
     body = body.replace('"m":"p",', "");
   }
+  // NJS fetch adds "Content-Type: text/plain;charset=UTF-8" to a string body.
+  // For table channels Nchan stores that on the message and sends a
+  // `content-type:` line to ws+meta.nchan subscribers. A Buffer body gets no
+  // Content-Type header, so those frames carry only the `id:` line.
   return ngx.fetch(`http://127.0.0.1:8080${path}`, {
     method: method,
-    body: body,
+    body: path.indexOf("/publish/table/") !== -1 ? Buffer.from(body) : body,
     timeout: INTERNAL_PUBLISH_TIMEOUT_MS,
   });
 }
