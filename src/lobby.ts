@@ -1,37 +1,37 @@
-import { NchanClient, Subscription } from "./nchanclient"
+import { NchanClient, Subscription } from "./nchanclient";
 import {
   PresenceMessage,
   ChallengeMessage,
   parseMessage,
   ChatMessage,
-} from "./types"
-import { getUID } from "./utils/uid"
-import { MessageDeduplicator } from "./MessageDeduplicator"
+} from "./types";
+import { getUID } from "./utils/uid";
+import { MessageDeduplicator } from "./MessageDeduplicator";
 
 export interface LobbyOptions {
-  heartbeatInterval?: number
-  onReconnect?: () => void
-  onLeave?: () => void
+  heartbeatInterval?: number;
+  onReconnect?: () => void;
+  onLeave?: () => void;
   /**
    * Invoked after an outgoing challenge offer is published. Fires for every
    * human-originated offer (lobby and arena); bot challenges never reach the
    * library. Not awaited, so it cannot block or fail the challenge.
    */
   onChallengeSent?: (challenge: {
-    challengeeId: string
-    ruleType: string
-    tableId: string
-  }) => void | Promise<void>
+    challengeeId: string;
+    ruleType: string;
+    tableId: string;
+  }) => void | Promise<void>;
   /**
    * Invoked after an outgoing challenge accept is published, before the presence
    * update. Fires for every human-originated accept (lobby and arena). Not
    * awaited, so it cannot block or fail the accept.
    */
   onChallengeAccepted?: (challenge: {
-    challengerId: string
-    ruleType: string
-    tableId: string
-  }) => void | Promise<void>
+    challengerId: string;
+    ruleType: string;
+    tableId: string;
+  }) => void | Promise<void>;
 }
 
 /**
@@ -42,48 +42,48 @@ export interface LobbyOptions {
  */
 function mergePresence(
   previous: PresenceMessage,
-  frame: PresenceMessage
+  frame: PresenceMessage,
 ): PresenceMessage {
-  const merged: Record<string, unknown> = { ...previous, ...frame }
+  const merged: Record<string, unknown> = { ...previous, ...frame };
   for (const [key, value] of Object.entries(frame)) {
-    if (value === null) delete merged[key]
+    if (value === null) delete merged[key];
   }
   // meta is diffed too, so a frame may carry only `ts`: keep the rest (ua, country, ...).
   if (previous.meta || frame.meta)
-    merged.meta = { ...previous.meta, ...frame.meta }
-  return merged as unknown as PresenceMessage
+    merged.meta = { ...previous.meta, ...frame.meta };
+  return merged as unknown as PresenceMessage;
 }
 
 /**
  * Manages the global lobby state, including real-time presence tracking and challenge flows.
  */
 export class Lobby {
-  private users = new Map<string, PresenceMessage>()
-  private listeners: ((users: PresenceMessage[]) => void)[] = []
-  private challengeListeners: ((challenge: ChallengeMessage) => void)[] = []
-  private chatListeners: ((message: ChatMessage) => void)[] = []
-  private pendingChallenges: ChallengeMessage[] = []
-  private subscription: Subscription | null = null
-  private isJoined = false
+  private users = new Map<string, PresenceMessage>();
+  private listeners: ((users: PresenceMessage[]) => void)[] = [];
+  private challengeListeners: ((challenge: ChallengeMessage) => void)[] = [];
+  private chatListeners: ((message: ChatMessage) => void)[] = [];
+  private pendingChallenges: ChallengeMessage[] = [];
+  private subscription: Subscription | null = null;
+  private isJoined = false;
 
-  private heartbeatTimer?: any
-  private presenceMessageCount = 0
+  private heartbeatTimer?: any;
+  private presenceMessageCount = 0;
 
   // Join window: frames are buffered until the snapshot is applied, then settle
-  private isJoining = false
-  private settledListeners: (() => void)[] = []
-  private isSettled = false
-  private joinBufferedPresence: PresenceMessage[] = []
-  private unsettledChallengeMessages: ChallengeMessage[] = []
+  private isJoining = false;
+  private settledListeners: (() => void)[] = [];
+  private isSettled = false;
+  private joinBufferedPresence: PresenceMessage[] = [];
+  private unsettledChallengeMessages: ChallengeMessage[] = [];
 
-  private readonly heartbeatInterval: number
+  private readonly heartbeatInterval: number;
 
   constructor(
     private nchan: NchanClient,
     public currentUser: PresenceMessage,
-    private options: LobbyOptions = {}
+    private options: LobbyOptions = {},
   ) {
-    this.heartbeatInterval = options.heartbeatInterval || 120000
+    this.heartbeatInterval = options.heartbeatInterval || 120000;
   }
 
   /**
@@ -101,19 +101,19 @@ export class Lobby {
    * these fields for truthiness, so `''` reads as "available".
    */
   private presenceFrame(
-    update: Partial<PresenceMessage> = {}
+    update: Partial<PresenceMessage> = {},
   ): PresenceMessage {
-    const frame: PresenceMessage = { ...this.currentUser, ...update }
-    if (!frame.tableId) frame.tableId = ""
-    if (!frame.arenaId) frame.arenaId = ""
-    return frame
+    const frame: PresenceMessage = { ...this.currentUser, ...update };
+    if (!frame.tableId) frame.tableId = "";
+    if (!frame.arenaId) frame.arenaId = "";
+    return frame;
   }
 
   /**
    * Subscribe to incoming chat messages directed at the current user.
    */
   onChat(callback: (message: ChatMessage) => void): void {
-    this.chatListeners.push(callback)
+    this.chatListeners.push(callback);
   }
 
   /**
@@ -124,29 +124,29 @@ export class Lobby {
       senderId: this.currentUser.userId,
       recipientId,
       text,
-    })
+    });
   }
 
   /**
    * Initializes the lobby by subscribing to presence events and broadcasting "join".
    */
   async join(): Promise<void> {
-    if (this.isJoined) return
-    this.isJoining = true
+    if (this.isJoined) return;
+    this.isJoining = true;
 
     this.subscription = this.nchan.subscribePresence(
       this.currentUser.userId,
       (data) => {
-        this.handleIncomingMessage(data)
-      }
-    )
+        this.handleIncomingMessage(data);
+      },
+    );
 
     this.subscription.onReconnect = () => {
       // Trigger any external reconnect handlers first (e.g., MessagingClient.resumeSession)
       // This allows centralized orchestration to handle state and presence updates.
-      this.resumeHeartbeat()
+      this.resumeHeartbeat();
       if (this.options.onReconnect) {
-        this.options.onReconnect()
+        this.options.onReconnect();
       } else {
         // Fallback: refresh presence through the registry endpoint if no external
         // orchestrator is handling it. A heartbeat is diffed server-side and is not
@@ -155,57 +155,57 @@ export class Lobby {
         this.syncPresence({ type: "heartbeat" })
           .then(() => this.refreshSnapshot())
           .catch((_e) => {
-            console.error("Failed to refresh presence on reconnect:", _e)
-          })
+            console.error("Failed to refresh presence on reconnect:", _e);
+          });
       }
-    }
+    };
 
-    await this.subscription.ready
+    await this.subscription.ready;
 
     // Broadcast our own presence with retry on failure (e.g. slow cold start)
     for (let attempt = 1; ; attempt++) {
       try {
-        await this.nchan.publishPresence(this.presenceFrame())
-        break
+        await this.nchan.publishPresence(this.presenceFrame());
+        break;
       } catch (e) {
-        const delay = Math.min(Math.pow(2, attempt) * 4000, 30000)
+        const delay = Math.min(Math.pow(2, attempt) * 4000, 30000);
         console.warn(
           `[Lobby] Initial presence publish failed (attempt ${attempt}), retrying in ${delay}ms:`,
-          e
-        )
-        await new Promise((r) => setTimeout(r, delay))
+          e,
+        );
+        await new Promise((r) => setTimeout(r, delay));
       }
     }
 
     // Snapshot is the initial state. If it fails, keep whatever is buffered and settle anyway.
-    const snapshot = await this.fetchSnapshot(this.currentUser.userId)
-    if (snapshot) this.setUsers(snapshot.users)
+    const snapshot = await this.fetchSnapshot(this.currentUser.userId);
+    if (snapshot) this.setUsers(snapshot.users);
 
     // Offers held for us while we were away. A live copy of the same offer may
     // already be buffered, so match on tableId to avoid emitting it twice.
     if (snapshot) {
       const seen = new Set(
-        this.unsettledChallengeMessages.map((m) => m.tableId)
-      )
+        this.unsettledChallengeMessages.map((m) => m.tableId),
+      );
       for (const offer of snapshot.challenges) {
         if (!seen.has(offer.tableId))
-          this.unsettledChallengeMessages.push(offer)
+          this.unsettledChallengeMessages.push(offer);
       }
     }
 
     // Drain buffered frames. With a snapshot, drop frames it already reflects (server clock only),
     // so a replayed join for someone who has since left cannot resurrect them.
-    const buffered = this.joinBufferedPresence
-    this.joinBufferedPresence = []
+    const buffered = this.joinBufferedPresence;
+    this.joinBufferedPresence = [];
     for (const msg of buffered) {
-      if (snapshot && (msg.meta?.ts ?? 0) <= snapshot.ts) continue
-      this.applyPresence(msg)
+      if (snapshot && (msg.meta?.ts ?? 0) <= snapshot.ts) continue;
+      this.applyPresence(msg);
     }
 
-    this.isJoining = false
-    this.fireSettled()
-    this.startHeartbeat()
-    this.isJoined = true
+    this.isJoining = false;
+    this.fireSettled();
+    this.startHeartbeat();
+    this.isJoined = true;
   }
 
   /**
@@ -213,68 +213,68 @@ export class Lobby {
    * current map; live presence frames repair it.
    */
   async refreshSnapshot(): Promise<void> {
-    const snapshot = await this.fetchSnapshot()
-    if (snapshot) this.setUsers(snapshot.users)
+    const snapshot = await this.fetchSnapshot();
+    if (snapshot) this.setUsers(snapshot.users);
   }
 
   private async fetchSnapshot(userId?: string): Promise<{
-    ts: number
-    users: PresenceMessage[]
-    challenges: ChallengeMessage[]
+    ts: number;
+    users: PresenceMessage[];
+    challenges: ChallengeMessage[];
   } | null> {
     try {
-      return await this.nchan.fetchPresenceSnapshot(userId)
+      return await this.nchan.fetchPresenceSnapshot(userId);
     } catch (e) {
-      console.warn("[Lobby] Presence snapshot failed:", e)
-      return null
+      console.warn("[Lobby] Presence snapshot failed:", e);
+      return null;
     }
   }
 
   private setUsers(list: PresenceMessage[]): void {
-    this.users = new Map(list.map((u) => [u.userId, u]))
-    this.notifyListeners()
+    this.users = new Map(list.map((u) => [u.userId, u]));
+    this.notifyListeners();
   }
 
   /**
    * Pauses the heartbeat timer (e.g. when tab is hidden).
    */
   pauseHeartbeat(): void {
-    this.stopHeartbeat()
+    this.stopHeartbeat();
   }
 
   /**
    * Resumes the heartbeat timer (e.g. when tab becomes visible).
    */
   resumeHeartbeat(): void {
-    this.startHeartbeat()
+    this.startHeartbeat();
   }
 
   private startHeartbeat(): void {
-    this.stopHeartbeat()
-    let firstTick = true
+    this.stopHeartbeat();
+    let firstTick = true;
     const schedule = () => {
       this.heartbeatTimer = setTimeout(
         async () => {
           try {
-            await this.syncPresence({ type: "heartbeat" })
+            await this.syncPresence({ type: "heartbeat" });
           } catch {
             // Heartbeat failures (e.g. a 429 from the rate limiter) are retried
             // on the next tick; keep them off the console.
           }
-          if (this.heartbeatTimer !== undefined) schedule()
+          if (this.heartbeatTimer !== undefined) schedule();
         },
-        firstTick ? 3000 : this.heartbeatInterval
-      )
-      this.heartbeatTimer.unref?.()
-      firstTick = false
-    }
-    schedule()
+        firstTick ? 3000 : this.heartbeatInterval,
+      );
+      this.heartbeatTimer.unref?.();
+      firstTick = false;
+    };
+    schedule();
   }
 
   private stopHeartbeat(): void {
     if (this.heartbeatTimer) {
-      clearInterval(this.heartbeatTimer)
-      this.heartbeatTimer = undefined
+      clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = undefined;
     }
   }
 
@@ -282,7 +282,7 @@ export class Lobby {
    * Whether join() has applied the snapshot and drained buffered frames.
    */
   public get settled(): boolean {
-    return this.isSettled
+    return this.isSettled;
   }
 
   /**
@@ -291,9 +291,9 @@ export class Lobby {
    */
   onSettled(callback: () => void): void {
     if (this.isSettled) {
-      callback()
+      callback();
     } else {
-      this.settledListeners.push(callback)
+      this.settledListeners.push(callback);
     }
   }
 
@@ -301,9 +301,9 @@ export class Lobby {
    * Emits the current list of online users whenever it changes.
    */
   onUsersChange(callback: (users: PresenceMessage[]) => void): void {
-    this.listeners.push(callback)
+    this.listeners.push(callback);
     // Immediate emit of current state to the new listener
-    callback(this.getUsersList())
+    callback(this.getUsersList());
   }
 
   /**
@@ -311,24 +311,24 @@ export class Lobby {
    * For testing purposes and convenience.
    */
   public getUsers(): PresenceMessage[] {
-    return this.getUsersList()
+    return this.getUsersList();
   }
 
   /**
    * Stop listening to user changes.
    */
   offUsersChange(callback: (users: PresenceMessage[]) => void): void {
-    this.listeners = this.listeners.filter((l) => l !== callback)
+    this.listeners = this.listeners.filter((l) => l !== callback);
   }
 
   /**
    * Allows updating the current user's status (e.g. name or playing state).
    */
   async updatePresence(update: Partial<PresenceMessage>): Promise<void> {
-    this.currentUser = { ...this.currentUser, ...update }
+    this.currentUser = { ...this.currentUser, ...update };
     // Treat status changes as heartbeat frames so peers apply them to existing
     // users. The HTTP endpoint publishes the frame only when fields changed.
-    await this.syncPresence({ type: "heartbeat" })
+    await this.syncPresence({ type: "heartbeat" });
   }
 
   /**
@@ -336,19 +336,19 @@ export class Lobby {
    * Useful for session restoration or ensuring state synchronization.
    */
   async syncPresence(update: Partial<PresenceMessage> = {}): Promise<void> {
-    this.presenceMessageCount++
+    this.presenceMessageCount++;
     // Cap a presence session at ~2 hours of heartbeats (60 x 120s) so a tab that
     // is left open without activity stops publishing rather than holding a
     // slot in the lobby indefinitely.
     if (this.presenceMessageCount >= 60) {
-      await this.leave()
-      return
+      await this.leave();
+      return;
     }
-    const presence = this.presenceFrame(update)
+    const presence = this.presenceFrame(update);
     if (presence.type === "heartbeat") {
-      await this.nchan.publishPresenceHeartbeat(presence)
+      await this.nchan.publishPresenceHeartbeat(presence);
     } else {
-      await this.nchan.publishPresence(presence)
+      await this.nchan.publishPresence(presence);
     }
   }
 
@@ -359,14 +359,14 @@ export class Lobby {
    */
   private safeEmit(name: string, emit: () => void | Promise<void>): void {
     try {
-      const result = emit()
+      const result = emit();
       if (result && typeof (result as Promise<void>).catch === "function") {
-        ;(result as Promise<void>).catch((e) =>
-          console.error(`[Lobby] ${name} hook failed:`, e)
-        )
+        (result as Promise<void>).catch((e) =>
+          console.error(`[Lobby] ${name} hook failed:`, e),
+        );
       }
     } catch (e) {
-      console.error(`[Lobby] ${name} hook failed:`, e)
+      console.error(`[Lobby] ${name} hook failed:`, e);
     }
   }
 
@@ -379,9 +379,9 @@ export class Lobby {
     ruleType: string,
     options?: Record<string, string>,
     nextTurnId?: string,
-    custom?: Record<string, unknown>
+    custom?: Record<string, unknown>,
   ): Promise<string> {
-    const tableId = getUID()
+    const tableId = getUID();
     await this.nchan.publishChallenge({
       type: "offer",
       challengerId: this.currentUser.userId,
@@ -392,7 +392,7 @@ export class Lobby {
       options,
       nextTurnId,
       custom,
-    })
+    });
 
     // Centralised usage hook: fires for lobby and arena offers alike. A failing
     // callback is logged, never surfaced, so analytics cannot break the challenge.
@@ -401,9 +401,9 @@ export class Lobby {
         challengeeId: userId,
         ruleType,
         tableId,
-      })
-    )
-    return tableId
+      }),
+    );
+    return tableId;
   }
 
   /**
@@ -419,7 +419,7 @@ export class Lobby {
     options?: Record<string, string>,
     challengerName?: string,
     nextTurnId?: string,
-    custom?: Record<string, unknown>
+    custom?: Record<string, unknown>,
   ): Promise<void> {
     await this.nchan.publishChallenge({
       type: "accept",
@@ -431,7 +431,7 @@ export class Lobby {
       options,
       nextTurnId,
       custom,
-    })
+    });
 
     // Centralised usage hook: fired before the presence update so an analytics
     // callback (e.g. a usage PUT) overlaps that round-trip and gets a head start
@@ -441,11 +441,11 @@ export class Lobby {
         challengerId: userId,
         ruleType,
         tableId,
-      })
-    )
+      }),
+    );
 
     // Automatically update our presence to show we've joined the table
-    await this.updatePresence({ tableId, ruleType, options })
+    await this.updatePresence({ tableId, ruleType, options });
   }
 
   /**
@@ -454,7 +454,7 @@ export class Lobby {
   async declineChallenge(
     userId: string,
     ruleType: string,
-    challengerName?: string
+    challengerName?: string,
   ): Promise<void> {
     await this.nchan.publishChallenge({
       type: "decline",
@@ -462,7 +462,7 @@ export class Lobby {
       challengerName: challengerName ?? userId,
       challengeeId: this.currentUser.userId,
       ruleType,
-    })
+    });
   }
 
   /**
@@ -475,7 +475,7 @@ export class Lobby {
       challengerName: this.currentUser.userName,
       challengeeId: userId,
       ruleType,
-    })
+    });
   }
 
   /**
@@ -483,47 +483,47 @@ export class Lobby {
    * Delivers any pending challenges that were received while disconnected.
    */
   onChallenge(callback: (challenge: ChallengeMessage) => void): void {
-    this.challengeListeners.push(callback)
-    this.pendingChallenges.forEach((challenge) => callback(challenge))
+    this.challengeListeners.push(callback);
+    this.pendingChallenges.forEach((challenge) => callback(challenge));
   }
 
   /**
    * Gracefully leaves the lobby.
    */
   async leave(options: { isTeardown?: boolean } = {}): Promise<void> {
-    this.stopHeartbeat()
-    this.subscription?.stop()
+    this.stopHeartbeat();
+    this.subscription?.stop();
 
     try {
       // A leave only means "forget this user", so it carries no presence record:
       // the server fills in the timestamp (leave.md).
       await this.nchan.publishPresence(
         { type: "leave", userId: this.currentUser.userId },
-        { keepalive: options.isTeardown }
-      )
+        { keepalive: options.isTeardown },
+      );
     } catch (e) {
-      console.error("Error leaving lobby:", e)
+      console.error("Error leaving lobby:", e);
     }
 
-    this.users.clear()
-    this.pendingChallenges = []
-    this.presenceMessageCount = 0
-    this.clearSettleState()
-    this.notifyListeners()
-    this.isJoined = false
-    this.options.onLeave?.()
+    this.users.clear();
+    this.pendingChallenges = [];
+    this.presenceMessageCount = 0;
+    this.clearSettleState();
+    this.notifyListeners();
+    this.isJoined = false;
+    this.options.onLeave?.();
   }
 
   private handleIncomingMessage(data: string): void {
-    const rawMsg = parseMessage<any>(data)
-    if (!rawMsg) return
+    const rawMsg = parseMessage<any>(data);
+    if (!rawMsg) return;
 
     if (rawMsg.messageType === "presence") {
-      this.handlePresenceUpdate(rawMsg as PresenceMessage)
+      this.handlePresenceUpdate(rawMsg as PresenceMessage);
     } else if (rawMsg.messageType === "challenge") {
-      this.handleChallenge(rawMsg as ChallengeMessage)
+      this.handleChallenge(rawMsg as ChallengeMessage);
     } else if (rawMsg.messageType === "chat") {
-      this.handleChat(rawMsg as ChatMessage)
+      this.handleChat(rawMsg as ChatMessage);
     }
   }
 
@@ -537,10 +537,10 @@ export class Lobby {
    */
   private handlePresenceUpdate(msg: PresenceMessage): void {
     if (this.isJoining) {
-      this.joinBufferedPresence.push(msg)
-      return
+      this.joinBufferedPresence.push(msg);
+      return;
     }
-    this.applyPresence(msg)
+    this.applyPresence(msg);
   }
 
   /**
@@ -548,35 +548,35 @@ export class Lobby {
    * Extracted so fireSettled can replay deduplicated presence messages.
    */
   private applyPresence(msg: PresenceMessage): void {
-    const existing = this.users.get(msg.userId)
+    const existing = this.users.get(msg.userId);
 
     if (msg.type === "leave") {
       if (existing) {
-        this.users.delete(msg.userId)
-        this.notifyListeners()
+        this.users.delete(msg.userId);
+        this.notifyListeners();
       }
-      return
+      return;
     }
 
     // Join, heartbeat and other updates. A join from another page or session
     // replaces the fields it carries; the rest stay as they were until the
     // publisher clears them (null) or the user is seen again from scratch.
-    const next = existing ? mergePresence(existing, msg) : msg
-    const changed = !existing || this.hasMeaningfulChange(existing, next)
-    this.users.set(msg.userId, next)
-    if (changed) this.notifyListeners()
+    const next = existing ? mergePresence(existing, msg) : msg;
+    const changed = !existing || this.hasMeaningfulChange(existing, next);
+    this.users.set(msg.userId, next);
+    if (changed) this.notifyListeners();
   }
 
   private handleChallenge(msg: ChallengeMessage): void {
     // During join, buffer challenges so dedupe can drop offers that were already
     // resolved (accept/decline/cancel) in the same replayed window.
     if (this.isJoining) {
-      this.unsettledChallengeMessages.push(msg)
-      return
+      this.unsettledChallengeMessages.push(msg);
+      return;
     }
 
     // Settled path: filter and emit directly
-    this.emitIfRelevant(msg)
+    this.emitIfRelevant(msg);
   }
 
   /**
@@ -585,45 +585,48 @@ export class Lobby {
   private emitIfRelevant(msg: ChallengeMessage): void {
     if (msg.type === "offer") {
       if (msg.challengeeId === this.currentUser.userId) {
-        this.emitChallenge(msg)
+        this.emitChallenge(msg);
       }
     } else if (msg.type === "cancel") {
       if (msg.challengeeId === this.currentUser.userId) {
-        this.emitChallenge(msg)
+        this.emitChallenge(msg);
       }
     } else {
       // accept, decline
       if (msg.challengerId === this.currentUser.userId) {
-        this.emitChallenge(msg)
+        this.emitChallenge(msg);
       }
     }
   }
 
   private emitChallenge(msg: ChallengeMessage): void {
-    this.pendingChallenges.push(msg)
-    this.challengeListeners.forEach((cb) => cb(msg))
+    this.pendingChallenges.push(msg);
+    this.challengeListeners.forEach((cb) => cb(msg));
   }
 
   private handleChat(msg: ChatMessage): void {
     if (msg.recipientId === this.currentUser.userId) {
-      this.chatListeners.forEach((cb) => cb(msg))
+      this.chatListeners.forEach((cb) => cb(msg));
     }
   }
 
   private notifyListeners(): void {
-    const list = this.getUsersList()
-    this.listeners.forEach((cb) => cb(list))
+    const list = this.getUsersList();
+    this.listeners.forEach((cb) => cb(list));
   }
 
   private getUsersList(): PresenceMessage[] {
-    return Array.from(this.users.values()).sort((a, b) =>
-      a.userName.localeCompare(b.userName)
-    )
+    return Array.from(this.users.values()).sort(
+      (a, b) =>
+        Number(a.userName.startsWith("Anon")) -
+          Number(b.userName.startsWith("Anon")) ||
+        a.userName.localeCompare(b.userName),
+    );
   }
 
   private hasMeaningfulChange(
     oldMsg: PresenceMessage,
-    nextMsg: PresenceMessage
+    nextMsg: PresenceMessage,
   ): boolean {
     return (
       oldMsg.userName !== nextMsg.userName ||
@@ -634,28 +637,28 @@ export class Lobby {
       oldMsg.isSpectator !== nextMsg.isSpectator ||
       JSON.stringify(oldMsg.seek) !== JSON.stringify(nextMsg.seek) ||
       JSON.stringify(oldMsg.options) !== JSON.stringify(nextMsg.options)
-    )
+    );
   }
 
   /**
    * Fires all onSettled listeners and emits the deduplicated buffered challenges.
    */
   private fireSettled(): void {
-    if (this.isSettled) return
-    this.isSettled = true
+    if (this.isSettled) return;
+    this.isSettled = true;
 
     const challengeMessages = MessageDeduplicator.dedupeChallenges(
-      this.unsettledChallengeMessages
-    )
+      this.unsettledChallengeMessages,
+    );
     for (const msg of challengeMessages) {
-      this.emitIfRelevant(msg)
+      this.emitIfRelevant(msg);
     }
-    this.unsettledChallengeMessages = []
+    this.unsettledChallengeMessages = [];
 
-    const listeners = [...this.settledListeners]
-    this.settledListeners = []
+    const listeners = [...this.settledListeners];
+    this.settledListeners = [];
     for (const cb of listeners) {
-      cb()
+      cb();
     }
   }
 
@@ -663,10 +666,10 @@ export class Lobby {
    * Resets all settle-related state. Called on leave().
    */
   private clearSettleState(): void {
-    this.isJoining = false
-    this.isSettled = false
-    this.settledListeners = []
-    this.unsettledChallengeMessages = []
-    this.joinBufferedPresence = []
+    this.isJoining = false;
+    this.isSettled = false;
+    this.settledListeners = [];
+    this.unsettledChallengeMessages = [];
+    this.joinBufferedPresence = [];
   }
 }
