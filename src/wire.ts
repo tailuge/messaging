@@ -7,8 +7,8 @@
  * canonical frames from older publishers, server auto-leaves and table-channel
  * frames all decode to themselves.
  *
- * `encodeWire` is applied to lobby publishes only. `decodeWire` is applied to
- * every inbound frame.
+ * `encodeWire` is applied to lobby and table publishes. `decodeWire` is applied
+ * to every inbound frame.
  */
 
 type Obj = Record<string, unknown>
@@ -33,6 +33,8 @@ const TOP_ENCODE = new Map<string, string>([
   ["isLeaving", "L"],
   ["nextTurnId", "w"],
   ["text", "b"],
+  ["senderId", "u"],
+  ["data", "D"],
 ])
 const TOP_DECODE = invert(TOP_ENCODE)
 
@@ -191,14 +193,33 @@ export function decodeWireValue(parsed: unknown): unknown {
 }
 
 /**
+ * Approximate epoch milliseconds for an Nchan message id (`<unix seconds>:<tag>`).
+ * The tag is a per-second counter, so *10 keeps messages in order up to 100 per
+ * second.
+ */
+export function tsFromNchanId(id: string): number | undefined {
+  const match = /^(\d+):(\d+)$/.exec(id)
+  if (!match) return undefined
+  return Number(match[1]) * 1000 + Number(match[2]) * 10
+}
+
+/**
  * Compact or canonical frame -> canonical JSON string. Anything not in a table
  * passes through unchanged. Non-JSON input is returned as-is.
  *
  * `assumePresence` is set by the presence subscription only: the lobby fanout
  * drops the coded `m` from presence frames, so a frame carrying neither `m` nor
  * `messageType` is one. Table subscriptions leave it off.
+ *
+ * `messageId` is the Nchan `id:` header of a table frame. The server strips
+ * `meta.t` from table frames, so when the decoded meta has no `ts`, it is
+ * rebuilt from the id.
  */
-export function decodeWire(raw: string, assumePresence = false): string {
+export function decodeWire(
+  raw: string,
+  assumePresence = false,
+  messageId?: string
+): string {
   let parsed: unknown
   try {
     parsed = JSON.parse(raw)
@@ -213,5 +234,12 @@ export function decodeWire(raw: string, assumePresence = false): string {
   ) {
     parsed = { ...parsed, messageType: "presence" }
   }
-  return JSON.stringify(decodeWireValue(parsed))
+  let decoded = decodeWireValue(parsed)
+  if (messageId !== undefined && isObj(decoded) && isObj(decoded.meta)) {
+    const ts = tsFromNchanId(messageId)
+    if (ts !== undefined && decoded.meta.ts === undefined) {
+      decoded = { ...decoded, meta: { ...decoded.meta, ts } }
+    }
+  }
+  return JSON.stringify(decoded)
 }

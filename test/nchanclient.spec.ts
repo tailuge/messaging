@@ -205,6 +205,8 @@ describe("NchanClient", () => {
       expect(parsed.senderId).toBe("user456")
       expect(parsed.data.x).toBe(10)
       expectMeta(parsed)
+      const [seconds, tag] = subscription.lastEventId!.split(":").map(Number)
+      expect(parsed.meta.ts).toBe(seconds * 1000 + tag * 10)
     })
 
     it("should auto-publish table:leave message on WebSocket disconnect", async () => {
@@ -317,9 +319,10 @@ describe("NchanClient", () => {
       await waitUntil(() => resumed.some((f) => f.body.includes('"M3"')), 4000)
       socketB.close()
 
-      const resumedTypes = resumed.map(
-        (f) => (JSON.parse(f.body) as { type: string }).type
-      )
+      const resumedTypes = resumed.map((f) => {
+        const parsed = JSON.parse(f.body) as { type?: string; t?: string }
+        return parsed.type ?? parsed.t
+      })
       expect(resumedTypes).not.toContain("M1")
       expect(resumedTypes).not.toContain("M2")
       expect(resumedTypes).toContain("M3")

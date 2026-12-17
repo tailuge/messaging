@@ -2,8 +2,10 @@
  * Server-enriched metadata added to all messages by Nchan.
  * This is the absolute source of truth for timing.
  *
- * Table frames carry `ts` and `msgId` (`createIdMeta`). Presence frames carry no
- * server time: the client stamps a received presence message with `Date.now()`.
+ * Table frames carry `msgId` (`createIdMeta`) on the wire; the server removes
+ * `meta.t` and the client rebuilds `ts` from the Nchan frame id. Presence frames
+ * carry no server time: the client stamps a received presence message with
+ * `Date.now()`.
  * Presence frames also omit the identity fields from the fanout when they match
  * the frame the server already holds for that user (tune.md). `/api/online/presence`
  * serves the stored presence frame, except that the snapshot projection drops

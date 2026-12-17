@@ -89,6 +89,22 @@ describe("NchanClient - table resume cursor", () => {
     expect(FakeWebSocket.instances[0].protocol).toBe("ws+meta.nchan")
   })
 
+  it("rebuilds meta.ts from the frame id when the wire meta has only msgId", () => {
+    const received: string[] = []
+    subscribe((data) => received.push(data))
+    const socket = FakeWebSocket.instances[0]
+    socket.open()
+    socket.receive(
+      'id: 1796549244:3\ncontent-type: text/plain;charset=UTF-8\n\n{"type":"MOVE","senderId":"Luke-54xd","meta":{"i":"abc"}}'
+    )
+
+    expect(JSON.parse(received[0])).toEqual({
+      type: "MOVE",
+      senderId: "Luke-54xd",
+      meta: { ts: 1796549244030, msgId: "abc" },
+    })
+  })
+
   it("resumes from the last id after a dropped connection", () => {
     const log = jest.spyOn(console, "log").mockImplementation(() => {})
     const subscription = subscribe()

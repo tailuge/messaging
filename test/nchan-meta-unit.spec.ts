@@ -516,7 +516,7 @@ describe("nchan_meta publish meta per channel", () => {
     }
   }
 
-  test("table publishes carry only meta.t and meta.i", async () => {
+  test("table publishes carry only meta.i, not the server timestamp", async () => {
     const meta = loadNchanMeta()
     prepare(meta)
     const r = fakeRequest(meta, "/publish/table/table-123", {
@@ -528,8 +528,9 @@ describe("nchan_meta publish meta per channel", () => {
     await meta.publish(r)
 
     const published = JSON.parse(r.published[0])
-    expect(Object.keys(published.meta).sort()).toEqual(["i", "t"])
-    expect(typeof published.meta.t).toBe("number")
+    expect(Object.keys(published.meta)).toEqual(["i"])
+    expect(published.meta.t).toBeUndefined()
+    expect(published.meta.ts).toBeUndefined()
     // A base36 counter, not a random hex draw: 6 chars covers 36^6 = 2.2 billion
     // messages, and a counter cannot collide.
     expect(published.meta.i).toMatch(/^[0-9a-z]+$/)
@@ -1534,6 +1535,8 @@ describe("nchan net_stats breakdown and reconciliation", () => {
 
   test("tracks table subscribe/spectator/unsubscribe churn and auto_leave", async () => {
     const meta = setupNetMeta()
+    const published: string[] = []
+    installPublishFetch(meta, published)
 
     meta.table_sub(
       makeReq("/sub/table/t1", "", {
@@ -1577,6 +1580,14 @@ describe("nchan net_stats breakdown and reconciliation", () => {
     expect(history.totals["table.out.auto_leave"]).toBe(
       history.totals["table.out"]
     )
+    // The auto-leave frame leaves without a server timestamp too; the client
+    // rebuilds meta.ts from the Nchan frame id.
+    const leave = published.map((b) => JSON.parse(b))[0]
+    expect(leave.type).toBe("table:leave")
+    expect(leave.meta.ts).toBeUndefined()
+    expect(leave.meta.t).toBeUndefined()
+    expect(typeof leave.meta.msgId).toBe("string")
+    expect(leave.meta.origin).toBe("internal")
   })
 
   test("reconciles accounted_bytes against tx_bytes in net_history_api", async () => {

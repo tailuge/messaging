@@ -16,10 +16,7 @@ const PATHS = {
 /** Nchan subprotocol that prefixes each frame with its message id and content type. */
 const WS_META_SUBPROTOCOL = "ws+meta.nchan"
 
-function presenceDefaults(
-  userId: string,
-  userName: string
-): PresenceMessage {
+function presenceDefaults(userId: string, userName: string): PresenceMessage {
   return {
     messageType: "presence",
     type: "join", // inert: snapshot records carry no type; required by the interface
@@ -36,9 +33,7 @@ function presenceDefaults(
 function expandSlimNames(names: unknown[]): PresenceMessage[] {
   const users: PresenceMessage[] = []
   for (let i = 0; i + 1 < names.length; i += 2) {
-    users.push(
-      presenceDefaults(String(names[i + 1]), String(names[i] ?? ""))
-    )
+    users.push(presenceDefaults(String(names[i + 1]), String(names[i] ?? "")))
   }
   return users
 }
@@ -55,7 +50,7 @@ export class NchanClient {
   private server: string
   private version?: string
   private slimPresence: boolean
-  private _recordedMessages: string[] = []
+  private _recordedMessages: Array<{ raw: string; id?: string }> = []
 
   constructor(server: string, options?: { slimPresence?: boolean }) {
     this.slimPresence = options?.slimPresence ?? false
@@ -103,11 +98,8 @@ export class NchanClient {
       message.meta = { ...message.meta, version: this.version }
     }
 
-    // Lobby publishes use the compact wire form; table publishes stay canonical.
-    const body =
-      path === PATHS.PRESENCE_PUBLISH
-        ? encodeWire(message)
-        : JSON.stringify(message)
+    // Lobby and table publishes use the compact wire form.
+    const body = encodeWire(message)
 
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), 20000)
@@ -131,8 +123,8 @@ export class NchanClient {
   /**
    * Records a raw message string for debugging/inspection.
    */
-  record(raw: string): void {
-    this._recordedMessages.push(raw)
+  record(raw: string, id?: string): void {
+    this._recordedMessages.push({ raw, id })
   }
 
   /**
@@ -140,7 +132,9 @@ export class NchanClient {
    * raw and decoded on read.
    */
   get recordedMessages(): string[] {
-    return this._recordedMessages.map((raw) => decodeWire(raw))
+    return this._recordedMessages.map(({ raw, id }) =>
+      decodeWire(raw, false, id)
+    )
   }
 
   // Publishing
@@ -384,6 +378,7 @@ export class NchanClient {
 
       socket.onmessage = (event) => {
         let raw = event.data as string
+        let messageId: string | undefined
         // ws+meta.nchan prefixes the body with `id: ...` and an optional
         // `content-type: ...` line, then a blank line. Only strip when the
         // server actually negotiated the subprotocol; a stripped body is
@@ -392,12 +387,15 @@ export class NchanClient {
           const headerEnd = raw.indexOf("\n\n")
           if (headerEnd !== -1) {
             const id = readHeader(raw.slice(0, headerEnd), "id")
-            if (id) lastEventId = id
+            if (id) {
+              lastEventId = id
+              messageId = id
+            }
             raw = raw.slice(headerEnd + 2)
           }
         }
-        this.record(raw)
-        onMessage(decodeWire(raw, options?.assumePresence === true))
+        this.record(raw, messageId)
+        onMessage(decodeWire(raw, options?.assumePresence === true, messageId))
       }
 
       socket.onopen = () => {

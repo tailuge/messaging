@@ -1,4 +1,9 @@
-import { encodeWire, decodeWire, decodeWireValue } from "../src/wire"
+import {
+  encodeWire,
+  decodeWire,
+  decodeWireValue,
+  tsFromNchanId,
+} from "../src/wire"
 
 // UTF-8 byte length without relying on Node globals (Buffer is not typed here).
 const bytes = (s: string) =>
@@ -209,7 +214,7 @@ describe("wire codec (P1 keys)", () => {
     )
   })
 
-  it("passes table-channel frames through unchanged", () => {
+  it("passes canonical table-channel frames through unchanged", () => {
     const table = {
       type: "MOVE",
       senderId: "u1",
@@ -224,6 +229,57 @@ describe("wire codec (P1 keys)", () => {
       },
     }
     expect(JSON.parse(decodeWire(JSON.stringify(table)))).toEqual(table)
+  })
+
+  it("round-trips a table-channel frame with short top-level keys", () => {
+    const table = {
+      type: "HIT",
+      senderId: "u1",
+      data: { x: 5, y: 10 },
+      meta: { msgId: "m1", ts: 1 },
+    }
+    const wire = JSON.parse(encodeWire(table))
+    expect(wire).toEqual({
+      t: "HIT",
+      u: "u1",
+      D: { x: 5, y: 10 },
+      meta: { i: "m1", t: 1 },
+    })
+    expect(JSON.parse(decodeWire(encodeWire(table)))).toEqual(table)
+  })
+
+  it("derives an approximate ts from an Nchan message id", () => {
+    expect(tsFromNchanId("1796549244:0")).toBe(1796549244000)
+    expect(tsFromNchanId("1796549244:7")).toBe(1796549244070)
+    expect(tsFromNchanId("not-an-id")).toBeUndefined()
+    expect(tsFromNchanId("1796549244:-")).toBeUndefined()
+  })
+
+  it("rebuilds a missing table meta.ts from the Nchan message id", () => {
+    // Table frames arrive with only meta.i (wire key for msgId) after the
+    // server strips meta.t.
+    const wire = '{"type":"MOVE","senderId":"u1","data":{},"meta":{"i":"m1"}}'
+    expect(JSON.parse(decodeWire(wire, false, "1796549244:3"))).toEqual({
+      type: "MOVE",
+      senderId: "u1",
+      data: {},
+      meta: { msgId: "m1", ts: 1796549244030 },
+    })
+    // An existing ts is never overwritten, and replay of the same id gives the
+    // same stamp.
+    const withTs = '{"type":"MOVE","senderId":"u1","meta":{"ts":42,"i":"m1"}}'
+    expect(JSON.parse(decodeWire(withTs, false, "1796549244:3")).meta.ts).toBe(
+      42
+    )
+    expect(JSON.parse(decodeWire(wire, false, "1796549244:3")).meta.ts).toBe(
+      JSON.parse(decodeWire(wire, false, "1796549244:3")).meta.ts
+    )
+    // No id, no stamp.
+    expect(JSON.parse(decodeWire(wire)).meta.ts).toBeUndefined()
+    // Frames without meta are left alone.
+    expect(JSON.parse(decodeWire('{"type":"AIM"}', false, "42:7"))).toEqual({
+      type: "AIM",
+    })
   })
 
   it("restores the dropped presence message type when the subscription says so", () => {

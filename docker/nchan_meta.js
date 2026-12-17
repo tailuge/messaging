@@ -195,7 +195,9 @@ function isTableChannel(r) {
   return r.uri.startsWith("/publish/table/");
 }
 
-// The two fields every message needs, whichever channel it is on.
+// The two fields every message needs, whichever channel it is on. Table frames
+// keep only `i` on the wire: the server timestamp `t` is removed late in
+// publish() and the client rebuilds meta.ts from the Nchan frame id.
 function createIdMeta() {
   return { t: Date.now(), i: createMessageId() };
 }
@@ -1144,9 +1146,10 @@ async function internalPublish(path, method, body) {
   });
 }
 
-// Presence-channel messages carry no server time. The registry keeps meta.t for
-// TTL, sweep and elision; this strips it (and meta.ts) from the copy that leaves,
-// and drops an empty meta so first frames and auto-leaves send no "meta":{}.
+// Presence- and table-channel messages carry no server time on the wire. The
+// registry keeps meta.t for TTL, sweep and elision; this strips it (and meta.ts)
+// from the copy that leaves, and drops an empty meta so first frames and
+// auto-leaves send no "meta":{}.
 function stripMetaTime(frame) {
   if (!frame || typeof frame !== "object" || !frame.meta || typeof frame.meta !== "object") return frame;
   if (!("t" in frame.meta) && !("ts" in frame.meta)) return frame;
@@ -1301,7 +1304,7 @@ async function publish(r) {
     }
     frameBody = typeof elided === "string" ? elided : elided === incoming ? body : JSON.stringify(elided);
   }
-  if (!isTable) frameBody = stripPresenceMetaTime(frameBody);
+  frameBody = stripPresenceMetaTime(frameBody);
   // Counted only where the frame is actually forwarded: a suppressed legacy
   // heartbeat above returns before this, so it adds no channel egress (see
   // simplified.md). Counting before that check inflated presence.out.
@@ -1385,7 +1388,7 @@ async function publish_auto_leave(r, publishPath, payload, meta) {
   // Internal leaves bypass publish() entirely (they go straight to the nchan
   // publisher), so they are counted here.
   const family = publishPath.indexOf("/publish/presence/") !== -1 ? "presence" : "table";
-  const body = family === "presence" ? stripPresenceMetaTime(JSON.stringify(enriched)) : JSON.stringify(enriched);
+  const body = stripPresenceMetaTime(JSON.stringify(enriched));
   const channel = family === "presence" ? "presence/lobby" : publishPath.substring(publishPath.lastIndexOf("/") + 1);
   notePublishBytes(family, 0, body.length, channelSubscribers(channel), 0, "auto_leave");
   try {
