@@ -144,6 +144,11 @@ function reduceOrigin(origin) {
   return origin;
 }
 
+// Presence omits the own-site origin on the wire: absence means "/".
+function isDefaultOrigin(origin) {
+  return origin === undefined || origin === null || origin === "" || origin === "/";
+}
+
 // A user agent that has to be stored in the ip_cache value: "|" delimits the
 // cache fields and the dashboard splits the value on it, so it can never
 // survive here; newlines would break the value's readability; the length cap
@@ -572,12 +577,24 @@ function elidePresence(previous, next) {
     // build version: the lobby and game clients report different schemes, so
     // diffing it would keep two pages of the same user publishing on every
     // handoff. Neither is presence state; full frames and snapshots still
-    // carry them.
-    if (metaKey === "i" || metaKey === "v" || metaKey === "version" || metaKey === tsKey) continue;
+    // carry them. `o` is handled below: it is not diffed.
+    if (metaKey === "i" || metaKey === "v" || metaKey === "version" || metaKey === "o" || metaKey === tsKey) continue;
     if (!sameFrameValue(previousMeta[metaKey], nextMeta[metaKey])) {
       meta[metaKey] = nextMeta[metaKey];
       changed = true;
     }
+  }
+  // Origin is not diffed: absence always means the own-site "/". A non-default
+  // origin rides every frame so a diff can never drop it, and a change to "/"
+  // still counts as a change so the frame is sent without `o`.
+  const nextOrigin = nextMeta.o;
+  const previousOrigin = previousMeta.o;
+  if (!isDefaultOrigin(nextOrigin)) meta.o = nextOrigin;
+  if (
+    isDefaultOrigin(previousOrigin) !== isDefaultOrigin(nextOrigin) ||
+    (!isDefaultOrigin(nextOrigin) && previousOrigin !== nextOrigin)
+  ) {
+    changed = true;
   }
   if (Object.keys(meta).length > 0) out.meta = meta;
   for (const key in previous) {
@@ -1171,16 +1188,18 @@ function stripPresenceMetaTime(body) {
   }
 }
 
-// Presence-channel frames leave without meta.i: it is the table replay-dedup
-// id and nothing on the presence path reads it. meta.t/ts stay server-only as
-// before. Works on the outgoing copy only: the registry keeps the full frame
-// for TTL, sweep and elision. (slim.md)
+// Presence-channel frames leave without meta.i (the table replay-dedup id,
+// unused on presence) and without meta.o when it is the default own-site origin
+// (absence means "/"). meta.t/ts stay server-only as before. Works on the
+// outgoing copy only: the registry keeps the full frame for TTL, sweep and
+// elision. (slim.md)
 function elideWireMetaFrame(frame) {
   if (!frame || typeof frame !== "object" || !frame.meta || typeof frame.meta !== "object") return frame;
   const meta = frame.meta;
   delete meta.i;
   delete meta.t;
   delete meta.ts;
+  if (isDefaultOrigin(meta.o)) delete meta.o;
   if (Object.keys(meta).length === 0) delete frame.meta;
   return frame;
 }
@@ -1191,7 +1210,7 @@ function elidePresenceWireMeta(body) {
     const frame = JSON.parse(body);
     if (!frame || typeof frame !== "object" || !frame.meta || typeof frame.meta !== "object") return body;
     const meta = frame.meta;
-    if (!("i" in meta) && !("t" in meta) && !("ts" in meta)) return body;
+    if (!("i" in meta) && !("t" in meta) && !("ts" in meta) && !("o" in meta)) return body;
     return JSON.stringify(elideWireMetaFrame(frame));
   } catch (e) {
     return body;
@@ -2259,8 +2278,9 @@ function heldOffersFor(userId) {
 
 // Snapshot projection (slim.md): `meta.i` is the table replay-dedup key, the
 // top-level type (`t` compact, `type` canonical) only says whether the last frame
-// was a join or a heartbeat, and `meta.t` is server-side only (`presenceBodyTs()`
-// feeds the leave sweep and elision diffs against the stored body). Nothing on the
+// was a join or a heartbeat, `meta.t` is server-side only (`presenceBodyTs()`
+// feeds the leave sweep and elision diffs against the stored body), and a
+// default `meta.o` is omitted because absence means "/". Nothing on the
 // presence snapshot path reads any of them, so the served copy drops them. The
 // empty table/arena clear (`""`) and empty options (`{}`) every publish carries
 // are dropped too: every snapshot reader tests them for truthiness, so an absent
@@ -2297,6 +2317,7 @@ function presenceSnapshotFrame(frame) {
     delete trimmed.i;
     delete trimmed.t;
     delete trimmed.ts;
+    if (isDefaultOrigin(trimmed.o)) delete trimmed.o;
     if (Object.keys(trimmed).length > 0) {
       copy.meta = trimmed;
     } else {

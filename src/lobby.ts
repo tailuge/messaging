@@ -231,7 +231,13 @@ export class Lobby {
   private setUsers(list: PresenceMessage[]): void {
     const ts = Date.now()
     this.users = new Map(
-      list.map((u) => [u.userId, { ...u, meta: { ...u.meta, ts } }])
+      list.map((u) => [
+        u.userId,
+        {
+          ...u,
+          meta: { ...u.meta, ts, origin: u.meta?.origin ?? "/" },
+        },
+      ])
     )
     this.notifyListeners()
   }
@@ -537,7 +543,13 @@ export class Lobby {
    * fields are "meaningful" (e.g. userName, tableId, arenaId) vs "noise" (e.g. meta.ts heartbeats).
    */
   private handlePresenceUpdate(msg: PresenceMessage): void {
-    msg.meta = { ...msg.meta, ts: Date.now() }
+    // Presence omits the own-site origin; absence means "/". Set it on every
+    // frame so a change back to "/" replaces a previous external origin.
+    msg.meta = {
+      ...msg.meta,
+      ts: Date.now(),
+      origin: msg.meta?.origin ?? "/",
+    }
     if (this.isJoining) {
       this.joinBufferedPresence.push(msg)
       return

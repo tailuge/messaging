@@ -569,13 +569,13 @@ describe("nchan_meta publish meta per channel", () => {
     await meta.publish(r)
 
     const published = JSON.parse(r.published[0])
-    // The message id is elided on the presence wire; origin and country stay.
+    // The message id and default origin are elided on the presence wire.
     expect(published.meta).toMatchObject({
-      o: "/",
       c: "GB",
       y: "Blackwood",
       v: "261019.07-4",
     })
+    expect(published.meta.o).toBeUndefined()
     expect(published.meta.t).toBeUndefined()
     expect(published.meta.i).toBeUndefined()
   })
@@ -611,7 +611,7 @@ describe("nchan_meta publish meta per channel", () => {
     expect(JSON.parse(registry["u:user-1"]).m).toBe("p")
     expect(JSON.parse(join.published[0]).meta.t).toBeUndefined()
     expect(JSON.parse(join.published[0]).meta.i).toBeUndefined()
-    expect(JSON.parse(join.published[0]).meta.o).toBe("/")
+    expect(JSON.parse(join.published[0]).meta.o).toBeUndefined()
     // The registry keeps the full frame: timestamp, message id, and origin.
     expect(typeof JSON.parse(registry["u:user-1"]).meta.t).toBe("number")
     expect(JSON.parse(registry["u:user-1"]).meta.o).toBe("/")
@@ -645,7 +645,7 @@ describe("nchan_meta publish meta per channel", () => {
 
     const root = requestWithOrigin(meta, "https://tailuge.github.io/")
     await meta.publish(root)
-    expect(JSON.parse(root.published[0]).meta.o).toBe("/")
+    expect(JSON.parse(root.published[0]).meta.o).toBeUndefined()
 
     const deep = requestWithOrigin(
       meta,
@@ -665,7 +665,7 @@ describe("nchan_meta publish meta per channel", () => {
     expect(JSON.parse(r.published[0]).meta.o).toBe("https://example.com/x.html")
   })
 
-  test("presence wire drops the message id but keeps origin and country", async () => {
+  test("presence wire drops the message id and default origin but keeps country", async () => {
     const meta = loadNchanMeta()
     prepare(meta)
     const registry: Record<string, string> = {}
@@ -694,7 +694,7 @@ describe("nchan_meta publish meta per channel", () => {
 
     const wire = JSON.parse(r.published[0])
     expect(wire.meta.i).toBeUndefined()
-    expect(wire.meta.o).toBe("/")
+    expect(wire.meta.o).toBeUndefined()
     expect(wire.meta.c).toBe("KR")
     expect(wire.meta.y).toBe("Seoul")
     const stored = JSON.parse(registry["u:user-1"])
@@ -791,7 +791,7 @@ describe("nchan_meta online users derived from presence_live", () => {
     )
   })
 
-  test("snapshot drops the message id but keeps origin and country", () => {
+  test("snapshot drops the message id and default origin but keeps country", () => {
     const now = Date.now()
     const meta = load({
       "user-a": {
@@ -817,10 +817,42 @@ describe("nchan_meta online users derived from presence_live", () => {
     meta.online_presence_api(r)
 
     const body = JSON.parse(r.responseBody)
-    expect(body.users[0].meta).toEqual({ o: "/", c: "KR", y: "Seoul" })
-    // The stored frame still carries the message id.
+    expect(body.users[0].meta).toEqual({ c: "KR", y: "Seoul" })
+    // The stored frame still carries the message id and default origin.
     const stored = JSON.parse(meta.ngx.shared.presence_live.get("u:user-a"))
     expect(stored.meta).toEqual({ t: now, i: "7", o: "/", c: "KR", y: "Seoul" })
+  })
+
+  test("snapshot keeps a non-default origin", () => {
+    const now = Date.now()
+    const meta = load({
+      "user-a": {
+        m: "p",
+        t: "h",
+        u: "user-a",
+        n: "Alice",
+        meta: { t: now, o: "https://example.com", c: "GB" },
+      },
+    })
+    const r: any = {
+      uri: "/api/online/presence",
+      method: "GET",
+      args: {},
+      headersIn: {},
+      headersOut: {},
+      return: (status: number, text = "") => {
+        r.status = status
+        r.responseBody = text
+      },
+    }
+
+    meta.online_presence_api(r)
+
+    const body = JSON.parse(r.responseBody)
+    expect(body.users[0].meta).toEqual({
+      o: "https://example.com",
+      c: "GB",
+    })
   })
 
   test("snapshot drops empty table, arena and options but the stored frame keeps them", () => {
@@ -972,6 +1004,7 @@ describe("nchan_meta online users derived from presence_live", () => {
       e: "user-a",
       r: "8ball",
       T: "tbl-9",
+      meta: { i: "9", t: now, o: "/", c: "KR" },
     }
     meta.ngx.shared.challenges_live = fakePresenceDict({
       "c:user-b|user-a": JSON.stringify(offer),
@@ -980,7 +1013,7 @@ describe("nchan_meta online users derived from presence_live", () => {
     meta.online_presence_api(slimUidReq)
     const slimUidBody = JSON.parse(slimUidReq.responseBody)
     expect(slimUidBody.names).toEqual(slimBody.names)
-    expect(slimUidBody.challenges).toEqual([offer])
+    expect(slimUidBody.challenges).toEqual([{ ...offer, meta: { c: "KR" } }])
   })
 
   test("drops frames older than the presence TTL", () => {
@@ -1882,7 +1915,10 @@ describe("nchan_meta presence fanout elision", () => {
 
     const published: string[] = []
     installPublishFetch(meta, published)
-    const request = async (payload: unknown) => {
+    const request = async (
+      payload: unknown,
+      headers: Record<string, string> = {}
+    ) => {
       const r: any = {
         uri: "/publish/presence/lobby",
         method: "POST",
@@ -1890,6 +1926,7 @@ describe("nchan_meta presence fanout elision", () => {
         requestText: JSON.stringify(payload),
         headersIn: {
           origin: "https://example.com",
+          ...headers,
           "user-agent":
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
         },
@@ -1927,7 +1964,9 @@ describe("nchan_meta presence fanout elision", () => {
     })
     // The fanout drops the coded type on top of whatever elision does.
     expect(first.frame.m).toBeUndefined()
+    expect(first.frame.meta.o).toBe("https://example.com")
     expect(second.frame.meta).toMatchObject({
+      o: "https://example.com",
       c: "GB",
       y: "Blackwood",
     })
@@ -1942,7 +1981,11 @@ describe("nchan_meta presence fanout elision", () => {
     const { meta, request } = setup(true)
     const { frame } = await request(alice)
 
-    expect(frame.meta).toMatchObject({ c: "GB", y: "Blackwood" })
+    expect(frame.meta).toMatchObject({
+      o: "https://example.com",
+      c: "GB",
+      y: "Blackwood",
+    })
     expect(frame.meta.i).toBeUndefined()
     // The stored registry body keeps the message id for the elision base/TTL.
     const stored = JSON.parse(meta.ngx.shared.presence_live.get("u:user-1"))
@@ -2009,6 +2052,7 @@ describe("nchan_meta presence fanout elision", () => {
       u: "user-1",
       n: "Alice",
       T: "tbl-1",
+      meta: { o: "https://example.com" },
     })
   })
 
@@ -2018,7 +2062,28 @@ describe("nchan_meta presence fanout elision", () => {
     const { frame } = await request(alice)
 
     expect(frame.T).toBeNull()
-    expect(frame.meta).toBeUndefined()
+    expect(frame.meta).toEqual({ o: "https://example.com" })
+  })
+
+  test("on: origin is not diffed; absence means the own-site /", async () => {
+    const { request } = setup(true)
+    const ownSite = { origin: "https://billiards.tailuge.workers.dev" }
+    // First frame from the own site: origin is omitted.
+    const first = await request(alice, ownSite)
+    expect(first.frame.meta.o).toBeUndefined()
+    // A later change from the own site still omits it.
+    const second = await request({ ...alice, T: "tbl-1" }, ownSite)
+    expect(second.frame.T).toBe("tbl-1")
+    expect(second.frame.meta).toBeUndefined()
+    // A non-default origin is sent even when unchanged.
+    const external = await request({ ...alice, T: "tbl-2" })
+    expect(external.frame.meta.o).toBe("https://example.com")
+    const unchanged = await request({ ...alice, T: "tbl-3" })
+    expect(unchanged.frame.meta.o).toBe("https://example.com")
+    // Changing back to the own site sends a frame without o.
+    const back = await request({ ...alice, T: "tbl-4" }, ownSite)
+    expect(back.frame.T).toBe("tbl-4")
+    expect(back.frame.meta).toBeUndefined()
   })
 
   test("on: an unchanged frame is not published at all", async () => {
@@ -2088,7 +2153,7 @@ describe("nchan_meta presence fanout elision", () => {
     })
     expect(published).toHaveLength(before + 1)
     expect(frame.T).toBe("tbl-1")
-    expect(frame.meta).toBeUndefined()
+    expect(frame.meta).toEqual({ o: "https://example.com" })
   })
 
   test("on: two pages with the same rule and different versions do not flap", async () => {
@@ -2174,7 +2239,9 @@ describe("nchan_meta presence fanout elision", () => {
       u: "user-1",
       A: "arena-1",
     })
-    expect(JSON.parse(published[0]).meta).toBeUndefined()
+    expect(JSON.parse(published[0]).meta).toEqual({
+      o: "https://example.com",
+    })
 
     // A rename is a real change even though `n` is a required field carried by
     // every frame: the diff must not mistake "only a required field differs" for
@@ -2335,7 +2402,7 @@ describe("nchan_meta heartbeat IP cache", () => {
     const wire = JSON.parse(published[0])
     expect(wire.meta.y).toBe("Seoul")
     expect(wire.meta.i).toBeUndefined()
-    expect(wire.meta.o).toBe("/")
+    expect(wire.meta.o).toBeUndefined()
     expect(wire.meta.c).toBe("KR")
     expect(wire.meta.t).toBeUndefined()
     // The registry keeps the full frame for elision and TTL.
