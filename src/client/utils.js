@@ -286,6 +286,9 @@ export function getEmoji(
     if (clubmap) return decorate({ emoji: clubmap.emoji + "⛩️", title: "club" })
   }
 
+  // Korean map pages: show the Hangul initial ㅎ in the lobby.
+  if (ruleType.includes("kmap")) return decorate({ emoji: "ㅎ", title: "kmap" })
+
   // Map pages and map challenges: keep the underlying rule's icon and add the torii gate,
   // e.g. `threecushion-map` -> ③⛩️, or a bare `map` (the map page itself) -> ⛩️.
   if (ruleType.includes("map")) {
