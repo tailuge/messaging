@@ -2,13 +2,20 @@ import { LitElement } from "lit"
 import { isVercel } from "./utils.js"
 
 // The random suffix is what separates ids that share a name prefix, and every unnamed
-// player shares the `user` prefix, so its width is the whole collision budget for them:
+// player shares the `a` prefix, so its width is the whole collision budget for them:
 // 4 chars is 36^4 = 1.68M ids per prefix, about a 0.07% clash chance across 50 anon ids.
 const genId = (userName) => {
-  const prefix = (userName || "user").slice(0, 4)
+  const suffix = Math.random().toString(36).slice(2, 6)
+  // Anonymous ids are `a` plus the random guid, e.g. `ak3f9`.
+  if (!userName) return "a" + suffix
+  const prefix = userName.slice(0, 4)
   const sep = /Tauri/i.test(navigator.userAgent) ? "-t-" : "-"
-  return prefix + sep + Math.random().toString(36).slice(2, 6)
+  return prefix + sep + suffix
 }
+
+// Anonymous ids are `a` followed by 4 base36 chars. Used to stop a named player from
+// reusing an anonymous id stored in localStorage.
+const isAnonId = (id) => /^a[0-9a-z]{4}$/.test(id)
 
 // Anonymous identities are per tab. sessionStorage survives a reload and a
 // same-tab navigation (lobby -> game -> lobby), while a new tab starts fresh so
@@ -109,7 +116,10 @@ class UserStore extends EventTarget {
           const prefixMatch =
             storedId.split("-")[0].slice(0, 4) === nameForPrefix.slice(0, 4)
           this.clientId =
-            storedId.length > 2 && !storedId.startsWith("user-") && prefixMatch
+            storedId.length > 2 &&
+            !storedId.startsWith("user-") &&
+            !isAnonId(storedId) &&
+            prefixMatch
               ? storedId
               : genId(nameForPrefix)
           this.isForcedId = false
