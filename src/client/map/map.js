@@ -8,7 +8,7 @@ import { logUsage } from "../logusage.js"
 
 logUsage("map")
 import { userStore } from "../user-store.js"
-import { reportPageReferrer, soloUrl } from "../utils.js"
+import { gameUrl, reportPageReferrer, soloUrl } from "../utils.js"
 
 // Record where this page's visits came from for the usage dashboard.
 reportPageReferrer()
@@ -20,7 +20,9 @@ reportPageReferrer()
 // its own `emoji` (from data-emoji) to use instead. An optional `tableSize` is forwarded as
 // a real game option; it is not shown in any list — it lives only in this launch URL.
 export function mapGameUrl({
+  ruleType = "threecushion",
   raceTo,
+  opponent = false,
   clubId,
   clubJapaneseName,
   emoji,
@@ -37,8 +39,23 @@ export function mapGameUrl({
   }
   if (tableSize) options.tableSize = tableSize
 
+  if (opponent) {
+    return gameUrl({
+      tableId: "bot-" + Math.random().toString(36).slice(2, 8),
+      userId: userStore.clientId,
+      userName: userStore.userName,
+      ruleType,
+      isFirst: true,
+      options,
+      bot: "TheFarJaw",
+      lod: userStore.lod,
+      flip: userStore.flip,
+      custom,
+    })
+  }
+
   return soloUrl(
-    { ruletype: "threecushion", options },
+    { ruletype: ruleType, options },
     userStore.clientId,
     userStore.userName,
     userStore.lod,

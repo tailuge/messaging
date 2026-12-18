@@ -1130,10 +1130,16 @@
         padding: 12px 14px;
         border: 1px solid var(--border);
         border-radius: 10px;
-        background: rgb(25 28 30 / 94%);
+        background: linear-gradient(
+          180deg,
+          rgb(31 36 39 / 96%),
+          rgb(25 28 30 / 96%)
+        );
         box-shadow:
-          0 18px 40px -20px #000,
-          0 1px 0 rgb(255 255 255 / 4%) inset;
+          0 14px 28px -14px rgb(0 0 0 / 85%),
+          0 2px 6px rgb(0 0 0 / 45%),
+          inset 0 1px 0 rgb(255 255 255 / 8%),
+          inset 0 -1px 0 rgb(0 0 0 / 35%);
       }
 
       #story::-webkit-scrollbar {
@@ -1154,49 +1160,6 @@
         color: var(--text-soft);
         font-size: 0.79rem;
         line-height: 1.55;
-      }
-
-      /* The panel's one call to action. It takes the page's warm brass with a
-         slight top-to-bottom bevel, like the lobby's challenge buttons, so it
-         reads as a raised key against the dark panel. */
-      #story-play {
-        display: block;
-        margin-top: 9px;
-        padding: 8px 10px;
-        border: 1px solid var(--gold-edge);
-        border-radius: 4px;
-        background-color: var(--gold);
-        background-image: linear-gradient(
-          180deg,
-          rgb(255 255 255 / 14%) 0%,
-          rgb(255 255 255 / 3%) 48%,
-          rgb(0 0 0 / 12%) 100%
-        );
-        box-shadow: 0 1px 0 var(--gold-edge);
-        color: #191c1e;
-        font-size: 0.79rem;
-        font-weight: 600;
-        letter-spacing: 0.01em;
-        text-align: center;
-        text-decoration: none;
-        transition:
-          background-color 0.12s ease,
-          box-shadow 0.08s ease,
-          transform 0.06s ease;
-      }
-
-      #story-play:hover,
-      #story-play:focus-visible {
-        background-color: var(--gold-hover);
-      }
-
-      #story-play:active {
-        background-color: var(--gold-hover);
-        background-image: none;
-        box-shadow:
-          0 0 0 var(--gold-edge),
-          inset 0 1px 3px rgb(0 0 0 / 20%);
-        transform: translateY(1px);
       }
 
       /* Bezier link from the panel back to the club's dot. It draws above the
@@ -1283,12 +1246,61 @@
         text-decoration-color: currentcolor;
       }
 
-      /* Scoped to the prose: the play button above is a link too, and must not
-         inherit the accent link colour onto its accent background. It sits
-         after the Leaflet chrome on purpose: every `a` rule in this sheet
-         needs ascending specificity (stylelint no-descending-specificity). */
+      /* Scoped to the prose: the game buttons below are links too, and must
+         not inherit the accent link colour onto their brass background. It
+         sits after the Leaflet chrome on purpose: every `a` rule in this
+         sheet needs ascending specificity (stylelint no-descending-specificity). */
       #story p a {
         color: var(--accent);
+      }
+
+      /* Four game buttons in a 2x2 grid: 3-cushion and sagu, each alone and
+         against an opponent. They take the page's warm brass with the slight
+         top-to-bottom bevel used by the lobby's challenge buttons. */
+      #story .story-games {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 6px;
+        margin-top: 9px;
+      }
+
+      #story .story-games a {
+        display: block;
+        padding: 8px 6px;
+        border: 1px solid var(--gold-edge);
+        border-radius: 4px;
+        background-color: var(--gold);
+        background-image: linear-gradient(
+          180deg,
+          rgb(255 255 255 / 14%) 0%,
+          rgb(255 255 255 / 3%) 48%,
+          rgb(0 0 0 / 12%) 100%
+        );
+        box-shadow: 0 1px 0 var(--gold-edge);
+        color: #191c1e;
+        font-size: 0.78rem;
+        font-weight: 600;
+        letter-spacing: 0.01em;
+        text-align: center;
+        text-decoration: none;
+        transition:
+          background-color 0.12s ease,
+          box-shadow 0.08s ease,
+          transform 0.06s ease;
+      }
+
+      #story .story-games a:hover,
+      #story .story-games a:focus-visible {
+        background-color: var(--gold-hover);
+      }
+
+      #story .story-games a:active {
+        background-color: var(--gold-hover);
+        background-image: none;
+        box-shadow:
+          0 0 0 var(--gold-edge),
+          inset 0 1px 3px rgb(0 0 0 / 20%);
+        transform: translateY(1px);
       }
 
       /* One ring for everything a keyboard can land on: rows and labels are
@@ -1550,7 +1562,7 @@
         .add-club-open,
         #add-club-close,
         #list li,
-        #story-play,
+        .story-games a,
         .add-club-actions button,
         .clubs-more summary {
           transition: none;
@@ -1657,9 +1669,12 @@
                name, which it tags lang="en" for. -->
           <h2 id="story-title">스토리</h2>
           <p id="story-text"></p>
-          <a id="story-play" href="../">
-            <span id="story-play-name" lang="ko"></span>에서 플레이
-          </a>
+          <div class="story-games">
+            <a id="story-play-threecushion" href="../">3쿠션 (11점)</a>
+            <a id="story-play-sagu" href="../">사구 (5점)</a>
+            <a id="story-play-threecushion-vs" href="../"> 3쿠션 대전 (×10) </a>
+            <a id="story-play-sagu-vs" href="../">사구 대전 (×10)</a>
+          </div>
         </div>
         <svg id="story-link" aria-hidden="true">
           <path />
@@ -2255,8 +2270,32 @@
       const storyPanel = document.getElementById("story")
       const storyTitle = document.getElementById("story-title")
       const storyText = document.getElementById("story-text")
-      const storyPlayName = document.getElementById("story-play-name")
-      const storyPlay = document.getElementById("story-play")
+      const storyGames = [
+        {
+          el: document.getElementById("story-play-threecushion"),
+          ruleType: "threecushion",
+          raceTo: 11,
+          opponent: false,
+        },
+        {
+          el: document.getElementById("story-play-sagu"),
+          ruleType: "sagu",
+          raceTo: 5,
+          opponent: false,
+        },
+        {
+          el: document.getElementById("story-play-threecushion-vs"),
+          ruleType: "threecushion",
+          raceTo: 11,
+          opponent: true,
+        },
+        {
+          el: document.getElementById("story-play-sagu-vs"),
+          ruleType: "sagu",
+          raceTo: 5,
+          opponent: true,
+        },
+      ]
       const storyLink = document.getElementById("story-link")
       const storyPath = storyLink.querySelector("path")
 
@@ -2353,43 +2392,51 @@
         // Stories are local, trusted data and may carry a link, so they are
         // rendered as HTML rather than text — empty for a club without one.
         storyText.innerHTML = hall.story || ""
-        storyPlayName.textContent = hall.name
-        // Launch a three-cushion race sized for this club. The club id rides
-        // along so the game can hand it straight back (?club=) and the star
-        // can be filled when the race target is reached; clubName is the label
-        // the game puts on the wall plaque as "player @ club" (Japanese name,
-        // the club's own signage). window.mapGameUrl (from the deferred map.js
-        // module) adds the user's stored userId, userName, lod, flip and
+        // Each game button carries the club id and name so the game can hand
+        // them straight back (?club=) and the star can be filled when the race
+        // target is reached; clubName is the label the game puts on the wall
+        // plaque as "player @ club". window.mapGameUrl (from the deferred
+        // map.js module) adds the user's stored userId, userName, lod, flip and
         // custom.* settings. custom.emoji defaults to 🇯🇵 so the wall portrait
         // shows the Japan flag regardless of the player's locale, unless the
         // club carries its own data-emoji; a data-table-size, when present, is
         // sent as a real game option.
         const plaqueEmoji = hall.emoji || "\u{1F1EF}\u{1F1F5}"
-        if (window.mapGameUrl) {
-          storyPlay.href = window.mapGameUrl({
-            raceTo: hall.raceTo,
-            clubId: hall.id,
-            clubJapaneseName: hall.name,
-            emoji: hall.emoji,
-            tableSize: hall.tableSize,
-          })
-        } else {
-          // map.js not yet loaded (first paint, slow load): fall back to the
-          // bare URL; the module will update the panel href when select() is
-          // called again, or the user will navigate with the fallback.
-          storyPlay.href =
-            "../?ruletype=threecushion&raceTo=" +
-            hall.raceTo +
-            (hall.tableSize
-              ? "&tableSize=" + encodeURIComponent(hall.tableSize)
-              : "") +
-            "&club=" +
-            encodeURIComponent(hall.id) +
-            "&clubName=" +
-            encodeURIComponent(hall.name) +
-            "&custom.emoji=" +
-            encodeURIComponent(plaqueEmoji)
-        }
+        storyGames.forEach(function (game) {
+          if (window.mapGameUrl) {
+            game.el.href = window.mapGameUrl({
+              ruleType: game.ruleType,
+              raceTo: game.raceTo,
+              opponent: game.opponent,
+              clubId: hall.id,
+              clubJapaneseName: hall.name,
+              emoji: hall.emoji,
+              tableSize: hall.tableSize,
+            })
+          } else {
+            // map.js not yet loaded (first paint, slow load): fall back to the
+            // bare URL; the module will update the panel href when select() is
+            // called again, or the user will navigate with the fallback.
+            game.el.href =
+              "../?ruletype=" +
+              game.ruleType +
+              "&raceTo=" +
+              game.raceTo +
+              (hall.tableSize
+                ? "&tableSize=" + encodeURIComponent(hall.tableSize)
+                : "") +
+              (game.opponent
+                ? "&first=true&bot=TheFarJaw&tableId=bot-" +
+                  Math.random().toString(36).slice(2, 8)
+                : "") +
+              "&club=" +
+              encodeURIComponent(hall.id) +
+              "&clubName=" +
+              encodeURIComponent(hall.name) +
+              "&custom.emoji=" +
+              encodeURIComponent(plaqueEmoji)
+          }
+        })
         drawStoryLink()
 
         if (pan) {
