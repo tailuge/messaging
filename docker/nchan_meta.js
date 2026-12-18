@@ -1171,6 +1171,33 @@ function stripPresenceMetaTime(body) {
   }
 }
 
+// Presence-channel frames leave without meta.i: it is the table replay-dedup
+// id and nothing on the presence path reads it. meta.t/ts stay server-only as
+// before. Works on the outgoing copy only: the registry keeps the full frame
+// for TTL, sweep and elision. (slim.md)
+function elideWireMetaFrame(frame) {
+  if (!frame || typeof frame !== "object" || !frame.meta || typeof frame.meta !== "object") return frame;
+  const meta = frame.meta;
+  delete meta.i;
+  delete meta.t;
+  delete meta.ts;
+  if (Object.keys(meta).length === 0) delete frame.meta;
+  return frame;
+}
+
+function elidePresenceWireMeta(body) {
+  if (typeof body !== "string") return body;
+  try {
+    const frame = JSON.parse(body);
+    if (!frame || typeof frame !== "object" || !frame.meta || typeof frame.meta !== "object") return body;
+    const meta = frame.meta;
+    if (!("i" in meta) && !("t" in meta) && !("ts" in meta)) return body;
+    return JSON.stringify(elideWireMetaFrame(frame));
+  } catch (e) {
+    return body;
+  }
+}
+
 async function publish(r) {
   const reqText = r.requestText || "";
   const inBytes = requestBodyBytes(r, reqText);
@@ -1304,7 +1331,7 @@ async function publish(r) {
     }
     frameBody = typeof elided === "string" ? elided : elided === incoming ? body : JSON.stringify(elided);
   }
-  frameBody = stripPresenceMetaTime(frameBody);
+  frameBody = isPresenceLobbyChannel(r) ? elidePresenceWireMeta(frameBody) : stripPresenceMetaTime(frameBody);
   // Counted only where the frame is actually forwarded: a suppressed legacy
   // heartbeat above returns before this, so it adds no channel egress (see
   // simplified.md). Counting before that check inflated presence.out.
@@ -1388,7 +1415,7 @@ async function publish_auto_leave(r, publishPath, payload, meta) {
   // Internal leaves bypass publish() entirely (they go straight to the nchan
   // publisher), so they are counted here.
   const family = publishPath.indexOf("/publish/presence/") !== -1 ? "presence" : "table";
-  const body = stripPresenceMetaTime(JSON.stringify(enriched));
+  const body = family === "presence" ? elidePresenceWireMeta(JSON.stringify(enriched)) : stripPresenceMetaTime(JSON.stringify(enriched));
   const channel = family === "presence" ? "presence/lobby" : publishPath.substring(publishPath.lastIndexOf("/") + 1);
   notePublishBytes(family, 0, body.length, channelSubscribers(channel), 0, "auto_leave");
   try {
@@ -2224,7 +2251,7 @@ function heldOffersFor(userId) {
     if (key.indexOf(CHALLENGE_KEY_PREFIX) !== 0) continue;
     if (key.length <= suffix.length || key.slice(-suffix.length) !== suffix) continue;
     try {
-      offers.push(stripMetaTime(JSON.parse(dict.get(key))));
+      offers.push(elideWireMetaFrame(JSON.parse(dict.get(key))));
     } catch (e) {}
   }
   return offers;
@@ -2359,7 +2386,7 @@ async function presence_heartbeat(r) {
     if (outgoing === null) {
       noteNetMetric("presence.msg.unchanged", 1);
     } else {
-      const frame = stripPresenceMetaTime(outgoing === presence ? body : JSON.stringify(outgoing));
+      const frame = elidePresenceWireMeta(outgoing === presence ? body : JSON.stringify(outgoing));
       notePublishBytes("presence", r.requestText.length, frame.length, channelSubscribers("presence/lobby"), frame.length - r.requestText.length, "change");
       await internalPublish("/internal/publish/presence/lobby", "POST", frame);
     }

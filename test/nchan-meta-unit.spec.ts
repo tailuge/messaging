@@ -569,6 +569,7 @@ describe("nchan_meta publish meta per channel", () => {
     await meta.publish(r)
 
     const published = JSON.parse(r.published[0])
+    // The message id is elided on the presence wire; origin and country stay.
     expect(published.meta).toMatchObject({
       o: "/",
       c: "GB",
@@ -576,7 +577,7 @@ describe("nchan_meta publish meta per channel", () => {
       v: "261019.07-4",
     })
     expect(published.meta.t).toBeUndefined()
-    expect(typeof published.meta.i).toBe("string")
+    expect(published.meta.i).toBeUndefined()
   })
 
   test("presence fanout drops the coded message type but the registry keeps it", async () => {
@@ -609,7 +610,12 @@ describe("nchan_meta publish meta per channel", () => {
     // both keep the coded type; the registry also keeps the server timestamp.
     expect(JSON.parse(registry["u:user-1"]).m).toBe("p")
     expect(JSON.parse(join.published[0]).meta.t).toBeUndefined()
+    expect(JSON.parse(join.published[0]).meta.i).toBeUndefined()
+    expect(JSON.parse(join.published[0]).meta.o).toBe("/")
+    // The registry keeps the full frame: timestamp, message id, and origin.
     expect(typeof JSON.parse(registry["u:user-1"]).meta.t).toBe("number")
+    expect(JSON.parse(registry["u:user-1"]).meta.o).toBe("/")
+    expect(typeof JSON.parse(registry["u:user-1"]).meta.i).toBe("string")
 
     // Other message types on the same channel keep theirs.
     const challenge = fakeRequest(meta, "/publish/presence/lobby", {
@@ -657,6 +663,44 @@ describe("nchan_meta publish meta per channel", () => {
     await meta.publish(r)
 
     expect(JSON.parse(r.published[0]).meta.o).toBe("https://example.com/x.html")
+  })
+
+  test("presence wire drops the message id but keeps origin and country", async () => {
+    const meta = loadNchanMeta()
+    prepare(meta)
+    const registry: Record<string, string> = {}
+    meta.ngx.shared.presence_live = {
+      get: (key: string) => registry[key],
+      set: (key: string, value: string) => {
+        registry[key] = value
+      },
+      delete: (key: string) => {
+        delete registry[key]
+      },
+      keys: () => Object.keys(registry),
+    }
+    const r = requestWithOrigin(meta, "https://tailuge.github.io")
+    meta.ngx.fetch = async (url: string, opts: { body?: string } = {}) => {
+      if (String(url).includes("/internal/publish/")) {
+        if (opts.body) r.published.push(opts.body)
+        return { status: 200, text: async () => "" }
+      }
+      return {
+        text: async () => JSON.stringify({ country: "KR", city: "Seoul" }),
+      }
+    }
+
+    await meta.publish(r)
+
+    const wire = JSON.parse(r.published[0])
+    expect(wire.meta.i).toBeUndefined()
+    expect(wire.meta.o).toBe("/")
+    expect(wire.meta.c).toBe("KR")
+    expect(wire.meta.y).toBe("Seoul")
+    const stored = JSON.parse(registry["u:user-1"])
+    expect(stored.meta.o).toBe("/")
+    expect(stored.meta.c).toBe("KR")
+    expect(typeof stored.meta.i).toBe("string")
   })
 })
 
@@ -745,6 +789,38 @@ describe("nchan_meta online users derived from presence_live", () => {
     expect(JSON.parse(meta.ngx.shared.presence_live.get("u:user-b")).type).toBe(
       "join"
     )
+  })
+
+  test("snapshot drops the message id but keeps origin and country", () => {
+    const now = Date.now()
+    const meta = load({
+      "user-a": {
+        m: "p",
+        t: "h",
+        u: "user-a",
+        n: "Alice",
+        meta: { t: now, i: "7", o: "/", c: "KR", y: "Seoul" },
+      },
+    })
+    const r: any = {
+      uri: "/api/online/presence",
+      method: "GET",
+      args: {},
+      headersIn: {},
+      headersOut: {},
+      return: (status: number, text = "") => {
+        r.status = status
+        r.responseBody = text
+      },
+    }
+
+    meta.online_presence_api(r)
+
+    const body = JSON.parse(r.responseBody)
+    expect(body.users[0].meta).toEqual({ o: "/", c: "KR", y: "Seoul" })
+    // The stored frame still carries the message id.
+    const stored = JSON.parse(meta.ngx.shared.presence_live.get("u:user-a"))
+    expect(stored.meta).toEqual({ t: now, i: "7", o: "/", c: "KR", y: "Seoul" })
   })
 
   test("snapshot drops empty table, arena and options but the stored frame keeps them", () => {
@@ -1855,16 +1931,23 @@ describe("nchan_meta presence fanout elision", () => {
       c: "GB",
       y: "Blackwood",
     })
-    expect(typeof second.frame.meta.i).toBe("string")
+    // Wire elision applies even with the diff switch off: presence frames
+    // carry no message id.
+    expect(first.frame.meta.i).toBeUndefined()
+    expect(second.frame.meta.i).toBeUndefined()
     expect(second.frame.T).toBe("tbl-1")
   })
 
   test("on: the first frame for a user is still full", async () => {
-    const { request } = setup(true)
+    const { meta, request } = setup(true)
     const { frame } = await request(alice)
 
     expect(frame.meta).toMatchObject({ c: "GB", y: "Blackwood" })
-    expect(typeof frame.meta.i).toBe("string")
+    expect(frame.meta.i).toBeUndefined()
+    // The stored registry body keeps the message id for the elision base/TTL.
+    const stored = JSON.parse(meta.ngx.shared.presence_live.get("u:user-1"))
+    expect(typeof stored.meta.i).toBe("string")
+    expect(stored.meta.o).toBe("https://example.com")
   })
 
   test("on: a first frame drops empty table, arena and options", async () => {
@@ -1876,9 +1959,9 @@ describe("nchan_meta presence fanout elision", () => {
     expect(frame.T).toBeUndefined()
     expect(frame.A).toBeUndefined()
     expect(frame.o).toBeUndefined()
-    // The rest of the frame is whole, meta.i included.
+    // The rest of the frame is whole, without the message id.
     expect(frame.meta).toMatchObject({ c: "GB", y: "Blackwood" })
-    expect(typeof frame.meta.i).toBe("string")
+    expect(frame.meta.i).toBeUndefined()
   })
 
   test("on: a first frame keeps a real table and arena id", async () => {
@@ -2216,6 +2299,50 @@ describe("nchan_meta heartbeat IP cache", () => {
       c: "GB",
       y: "London",
     })
+  })
+
+  test("drops the message id from a first heartbeat frame", async () => {
+    const meta = loadNchanMeta()
+    const ipCache = makeDict({
+      "20x.x.11x.x": "KR|Seoul|3|https://example.com|Win|Chr",
+    })
+    meta.ngx.shared.ip_cache = ipCache
+    meta.ngx.shared.presence_live = makeDict()
+    meta.ngx.shared.leave_grace = makeDict()
+    meta.ngx.shared.presence_history = makeDict()
+    meta.ngx.shared.challenges_live = makeDict()
+    meta.ngx.shared.net_stats = makeDict()
+    meta.ngx.shared.system_stats = makeDict()
+    const published: string[] = []
+    installPublishFetch(meta, published, () =>
+      Promise.reject(new Error("the cache should be enough"))
+    )
+    const r: any = {
+      uri: "/api/presence/heartbeat",
+      method: "POST",
+      remoteAddress: "203.0.113.5",
+      requestText: JSON.stringify({ m: "p", t: "h", u: "user-1", n: "Alice" }),
+      headersIn: {
+        origin: "https://billiards.tailuge.workers.dev",
+        "user-agent": CHROME_WINDOWS,
+      },
+      headersOut: {},
+      return: () => {},
+    }
+
+    await meta.presence_heartbeat(r)
+
+    const wire = JSON.parse(published[0])
+    expect(wire.meta.y).toBe("Seoul")
+    expect(wire.meta.i).toBeUndefined()
+    expect(wire.meta.o).toBe("/")
+    expect(wire.meta.c).toBe("KR")
+    expect(wire.meta.t).toBeUndefined()
+    // The registry keeps the full frame for elision and TTL.
+    const stored = JSON.parse(meta.ngx.shared.presence_live.get("u:user-1"))
+    expect(stored.meta.o).toBe("/")
+    expect(stored.meta.c).toBe("KR")
+    expect(typeof stored.meta.i).toBe("string")
   })
 })
 

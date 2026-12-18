@@ -130,7 +130,9 @@ describe("NchanClient", () => {
       expect(parsed.type).toBe("join")
       expect(parsed.userId).toBe(targetUserId)
 
-      expectMeta(parsed, false)
+      // Presence frames carry no msgId; only table messages do.
+      expect(parsed.meta).toBeDefined()
+      expect((parsed.meta as Record<string, unknown>).msgId).toBeUndefined()
     })
 
     it("should receive challenge messages on presence channel", async () => {
