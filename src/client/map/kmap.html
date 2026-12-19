@@ -881,7 +881,9 @@
           rgb(255 255 255 / 3%) 48%,
           rgb(0 0 0 / 12%) 100%
         );
-        box-shadow: 0 1px 0 rgb(0 0 0 / 12%);
+        box-shadow:
+          0 1px 0 rgb(0 0 0 / 12%),
+          0 3px 8px rgb(0 0 0 / 40%);
         color: #394247;
         font-size: 0.82rem;
         cursor: pointer;
@@ -1376,7 +1378,9 @@
           rgb(255 255 255 / 3%) 48%,
           rgb(0 0 0 / 12%) 100%
         );
-        box-shadow: 0 1px 0 var(--key-edge);
+        box-shadow:
+          0 1px 0 var(--key-edge),
+          0 3px 8px rgb(0 0 0 / 40%);
         color: var(--gold);
         font-family: inherit;
         font-size: 0.78rem;
@@ -1624,33 +1628,11 @@
           font-size: 1.2rem;
         }
 
-        /* On a narrow screen the two panels stack, and the chrome above and
-           below is smaller, so main gets its own cap. Same contract as on a
-           desktop: the map is fully on screen and the list scrolls inside
-           the panel. */
+        /* On a narrow screen the chrome above and below is smaller, so main
+           gets its own cap. The map and the floating list keep the same
+           layout as on a desktop. */
         :root {
           --chrome: 10.75rem;
-        }
-
-        main {
-          flex-direction: column;
-        }
-
-        .side-panel {
-          right: 0;
-          bottom: auto;
-          width: 100%;
-        }
-
-        #list {
-          width: 100%;
-          max-height: 25vh;
-        }
-
-        #map {
-          flex: 1 1 auto;
-          min-height: 0;
-          border-radius: 0;
         }
 
         .clubs-panel {
@@ -2428,21 +2410,23 @@
       // latLngToContainerPoint would not match the dot on screen.
       map.on("move zoom viewreset resize moveend zoomend", drawStoryLink)
 
-      // Where a hall's star should sit after the zoom: a third of the way in
-      // from the map's left and top rather than under the panel's centre.
-      // Centring put the star behind the story panel on a phone, where that
-      // panel is nearly full width. The panel is pinned to the bottom right and
-      // never taller than 55% of the map, so its top edge sits at 45% of the
-      // map's height less the 26px it keeps off the bottom — clear of a star a
-      // third of the way down on any map taller than about 225px. Leaflet
-      // centres a view on a latlng, so the point to centre on is the star
-      // itself pushed a sixth of the container's width and height down and to
-      // the right.
+      // Where a hall's star should sit after the zoom: in the middle of the
+      // map area that is not covered by the floating list on the left, and a
+      // third of the way down. The story panel is pinned to the bottom right
+      // and never taller than 55% of the map, so a star a third of the way
+      // down stays clear of it. Leaflet centres a view on a latlng, so the
+      // point to centre on is the star pushed left by half the list's width
+      // and down by a sixth of the container's height, which puts the star
+      // right of the view centre on screen.
       function starViewPoint(hall) {
         const size = map.getSize()
+        const sidePanel = document.querySelector(".side-panel")
+        const listWidth = sidePanel
+          ? sidePanel.getBoundingClientRect().width
+          : 0
         const point = map.project([hall.lat, hall.lng], maxTileZoom)
         return map.unproject(
-          point.add(L.point(size.x / 6, size.y / 6)),
+          point.add(L.point(-listWidth / 2, size.y / 6)),
           maxTileZoom
         )
       }
@@ -2579,8 +2563,6 @@
           <dl class="details">
             <dt>주소</dt>
             <dd lang="ko">${hall.address}</dd>
-            <dt>목표</dt>
-            <dd lang="en">${hall.raceTo} points</dd>
             <dt>방문자</dt>
             <dd>${hall.visitors}</dd>
             <dt>포인트</dt>
