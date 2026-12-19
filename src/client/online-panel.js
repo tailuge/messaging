@@ -422,7 +422,7 @@ class OnlinePanel extends I18nElement {
     if (!isAutoChallenge) this.#autoChallenge = null
     const u = this.#visibleUsers.find((u) => u.userId === userId)
     if (u?.isBot) {
-      const tableId = "bot-" + Math.random().toString(36).slice(2, 8)
+      const tableId = "bot-" + Math.random().toString(36).slice(2, 4)
       const isFirst = true // Bot challenges always make user first or handled by game engine
       window.location.href = gameUrl({
         tableId,
@@ -446,7 +446,7 @@ class OnlinePanel extends I18nElement {
           nextTurnId,
           this.#localCustom
         )
-      : "test-" + Math.random().toString(36).slice(2, 7)
+      : "test-" + Math.random().toString(36).slice(2, 4)
     this.dispatch({
       type: "CHALLENGE_SENT",
       payload: {

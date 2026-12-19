@@ -850,16 +850,25 @@
 
       /* Each row is a pastel pill whose colour the script picks at random on
          load (the --pill custom property). The text is dark on light, so the
-         colours clear contrast against the pale backgrounds. */
+         colours clear contrast against the pale backgrounds. The same
+         top-to-bottom bevel as the lobby's challenge buttons gives the pill a
+         subtle edge and base without hiding its colour. */
       #list li {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
         gap: 0.4rem;
         padding: 4px 12px;
-        border: 1px solid transparent;
+        border: 1px solid rgb(0 0 0 / 12%);
         border-radius: 4px;
-        background: var(--pill, var(--surface-2));
+        background-color: var(--pill, var(--surface-2));
+        background-image: linear-gradient(
+          180deg,
+          rgb(255 255 255 / 14%) 0%,
+          rgb(255 255 255 / 3%) 48%,
+          rgb(0 0 0 / 12%) 100%
+        );
+        box-shadow: 0 1px 0 rgb(0 0 0 / 12%);
         color: #394247;
         font-size: 0.82rem;
         cursor: pointer;
@@ -1739,23 +1748,23 @@
               <dd data-field="rank">1</dd>
               <dt>Maps name</dt>
               <dd data-field="mapsName">까치당구클럽</dd>
-              <dt>YouTube</dt>
+              <dt>유튜브</dt>
               <dd data-field="youtube">
                 <a href="https://www.youtube.com/@kkachisanteam"
                   >까치산팀 당구TV</a
                 >
               </dd>
-              <dt>Website</dt>
+              <dt>웹사이트</dt>
               <dd data-field="website">
                 <a href="https://www.youtube.com/@kkachisanteam"
                   >https://www.youtube.com/@kkachisanteam</a
                 >
               </dd>
-              <dt>Google Maps</dt>
+              <dt>지도</dt>
               <dd data-field="googleMaps">
                 <a
                   href="https://www.google.com/maps/place//data=!4m2!3m1!19sChIJF08FB7edfDURRb0FaSs79GY?entry=gemini&amp;utm_source=gemini&amp;utm_campaign=gem-default"
-                  >Google Maps</a
+                  >지도</a
                 >
               </dd>
               <dt>Ward</dt>
@@ -1792,25 +1801,25 @@
             <dl class="club-meta">
               <dt>Rank</dt>
               <dd data-field="rank">2</dd>
-              <dt>YouTube</dt>
+              <dt>유튜브</dt>
               <dd data-field="youtube">
                 <a
                   href="https://www.youtube.com/channel/UCimhKYRt02_xKymgu12tG5Q"
                   >용인4구당구TV</a
                 >
               </dd>
-              <dt>Website</dt>
+              <dt>웹사이트</dt>
               <dd data-field="website">
                 <a
                   href="https://www.youtube.com/channel/UCimhKYRt02_xKymgu12tG5Q"
                   >https://www.youtube.com/channel/UCimhKYRt02_xKymgu12tG5Q</a
                 >
               </dd>
-              <dt>Google Maps</dt>
+              <dt>지도</dt>
               <dd data-field="googleMaps">
                 <a
                   href="https://www.google.com/maps/search/?api=1&amp;query=37.2886073807126,127.111193642652"
-                  >Google Maps</a
+                  >지도</a
                 >
               </dd>
               <dt>Ward</dt>
@@ -1849,24 +1858,24 @@
               <dd data-field="rank">3</dd>
               <dt>Maps name</dt>
               <dd data-field="mapsName">(SM)당구클럽</dd>
-              <dt>YouTube</dt>
+              <dt>유튜브</dt>
               <dd data-field="youtube">
                 <a href="https://www.youtube.com/@DAGACHI_TV"
                   >SM당구 DAGACHI TV</a
                 >
               </dd>
-              <dt>Website</dt>
+              <dt>웹사이트</dt>
               <dd data-field="website">
                 <a
                   href="http://www.billiboard.co.kr/web/club/detail.asp?ComCode=C03257"
                   >http://www.billiboard.co.kr/web/club/detail.asp?ComCode=C03257</a
                 >
               </dd>
-              <dt>Google Maps</dt>
+              <dt>지도</dt>
               <dd data-field="googleMaps">
                 <a
                   href="https://www.google.com/maps/place//data=!4m2!3m1!19sChIJrfIWkHx7ezURfD3xKGqx2hU?entry=gemini&amp;utm_source=gemini&amp;utm_campaign=gem-default"
-                  >Google Maps</a
+                  >지도</a
                 >
               </dd>
               <dt>Ward</dt>
@@ -1906,24 +1915,24 @@
               <dd data-field="rank">4</dd>
               <dt>Maps name</dt>
               <dd data-field="mapsName">라이온당구장</dd>
-              <dt>YouTube</dt>
+              <dt>유튜브</dt>
               <dd data-field="youtube">
                 <a href="https://www.youtube.com/@황제스킬4구당구TV"
                   >황제스킬4구당구TV</a
                 >
               </dd>
-              <dt>Website</dt>
+              <dt>웹사이트</dt>
               <dd data-field="website">
                 <a
                   href="https://www.daangn.com/kr/local-profile/%EB%9D%BC%EC%9D%B4%EC%98%A8-%EB%8B%B9%EA%B5%AC%EC%9E%A5-i6sr53uab2u4"
                   >https://www.daangn.com/kr/local-profile/라이온-당구장-i6sr53uab2u4</a
                 >
               </dd>
-              <dt>Google Maps</dt>
+              <dt>지도</dt>
               <dd data-field="googleMaps">
                 <a
                   href="https://www.google.com/maps/place//data=!4m2!3m1!19sChIJWWuejiHnZTURTkdHQrv18Zw?entry=gemini&amp;utm_source=gemini&amp;utm_campaign=gem-default"
-                  >Google Maps</a
+                  >지도</a
                 >
               </dd>
               <dt>Ward</dt>
@@ -1962,23 +1971,23 @@
               <dd data-field="rank">5</dd>
               <dt>Maps name</dt>
               <dd data-field="mapsName">스카이당구장</dd>
-              <dt>YouTube</dt>
+              <dt>유튜브</dt>
               <dd data-field="youtube">
                 <a href="https://www.youtube.com/@한마음4구"
                   >대경 한마음 4구 TV</a
                 >
               </dd>
-              <dt>Website</dt>
+              <dt>웹사이트</dt>
               <dd data-field="website">
                 <a href="https://m.place.naver.com/place/1852911708/home"
                   >https://m.place.naver.com/place/1852911708/home</a
                 >
               </dd>
-              <dt>Google Maps</dt>
+              <dt>지도</dt>
               <dd data-field="googleMaps">
                 <a
                   href="https://www.google.com/maps/place//data=!4m2!3m1!19sChIJX1tvUPzvZTURQSQsCYCx7mY?entry=gemini&amp;utm_source=gemini&amp;utm_campaign=gem-default"
-                  >Google Maps</a
+                  >지도</a
                 >
               </dd>
               <dt>Ward</dt>
@@ -2126,8 +2135,9 @@
         </div>
       </form>
       <div class="add-club-success" id="add-club-success" hidden>
-        <p lang="en" role="status">
-          Your club will be added once verified. It may take a few days.
+        <p role="status">
+          당구장 정보를 나눠 주셔서 고마워요! 검토 후 목록에 추가됩니다. 며칠
+          정도 걸릴 수 있어요.
         </p>
         <div class="add-club-actions">
           <button type="button" class="add-club-submit" id="add-club-done">
@@ -2472,7 +2482,7 @@
                 : "") +
               (game.opponent
                 ? "&first=true&bot=TheFarJaw&tableId=bot-" +
-                  Math.random().toString(36).slice(2, 8)
+                  Math.random().toString(36).slice(2, 4)
                 : "") +
               "&club=" +
               encodeURIComponent(hall.id) +
@@ -2550,7 +2560,7 @@
             <dd>${hall.visitors}</dd>
             <dt>포인트</dt>
             <dd>${hall.points}</dd>
-            <dt>YouTube</dt>
+            <dt>유튜브</dt>
             <dd>
               <a
                 class="site"
@@ -2560,15 +2570,15 @@
                 >${hall.youtube}</a
               >
             </dd>
-            ${hall.website ? `<dt>Website</dt><dd><a class="site" href="${hall.website}" target="_blank" rel="noopener">${hall.website}</a></dd>` : ""}
-            <dt>Google Maps</dt>
+            ${hall.website ? `<dt>웹사이트</dt><dd><a class="site" href="${hall.website}" target="_blank" rel="noopener">${hall.website}</a></dd>` : ""}
+            <dt>지도</dt>
             <dd>
               <a
                 class="site"
                 href="${hall.googleMapsUrl}"
                 target="_blank"
                 rel="noopener"
-                >Google Maps</a
+                >지도</a
               >
             </dd>
           </dl>

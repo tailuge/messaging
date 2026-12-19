@@ -236,7 +236,7 @@ class ActiveArenas extends I18nElement {
           const boundary = new Date(endTime)
           const hour = String(boundary.getUTCHours()).padStart(2, "0")
           const minute = String(boundary.getUTCMinutes()).padStart(2, "0")
-          const slot = `${boundary.getUTCFullYear()}${String(boundary.getUTCMonth() + 1).padStart(2, "0")}${String(boundary.getUTCDate()).padStart(2, "0")}-${hour}${minute}`
+          const slot = `${String(boundary.getUTCDate()).padStart(2, "0")}${hour}${minute}`
           // Alternate the preset on the :00 and :30 boundaries: each
           // half-hour slot of the day maps to its own index, so a full
           // preset rotation spans one hour per preset instead of
@@ -254,7 +254,7 @@ class ActiveArenas extends I18nElement {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              id: `arena-hourly-${slot}`,
+              id: `a-${slot}`,
               creatorId: "hourly-arena",
               creatorName: hourlyPreset.name,
               ruleType: hourlyPreset.ruleType,

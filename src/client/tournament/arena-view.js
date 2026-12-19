@@ -912,7 +912,7 @@ class ArenaView extends I18nElement {
 
     if (isBotId(opponent.playerId)) {
       const botName = BOT_NAMES[opponent.playerId] || opponent.name
-      const tableId = "arena-bot-" + Math.random().toString(36).slice(2, 8)
+      const tableId = "arena-bot-" + Math.random().toString(36).slice(2, 4)
       const base = gameUrl({
         tableId,
         userId: userStore.clientId,

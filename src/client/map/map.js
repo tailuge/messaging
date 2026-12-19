@@ -41,7 +41,7 @@ export function mapGameUrl({
 
   if (opponent) {
     return gameUrl({
-      tableId: "bot-" + Math.random().toString(36).slice(2, 8),
+      tableId: "bot-" + Math.random().toString(36).slice(2, 4),
       userId: userStore.clientId,
       userName: userStore.userName,
       ruleType,

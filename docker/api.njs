@@ -945,7 +945,7 @@ async function arenaCreate(r) {
     }
     const id = typeof body.id === "string" && body.id.length > 0
         ? body.id
-        : "arena-" + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36);
+        : "ar-" + Math.random().toString(36).slice(2, 6);
     const arena = {
         id,
         creatorId: body.creatorId ? String(body.creatorId) : "",
