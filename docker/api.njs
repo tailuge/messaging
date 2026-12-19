@@ -8,6 +8,10 @@ import upstash from './upstash.njs';
 // The match-result write path lives in matchresult.njs; the router only
 // dispatches to it, so this file stays a dispatcher.
 import matchresult from './matchresult.njs';
+// Club points (one KV key, in-memory cache with ETag) live in clubpoints.njs.
+import clubpoints from './clubpoints.njs';
+// Pending club submissions (one KV key, no cache) live in clubpending.njs.
+import clubpending from './clubpending.njs';
 // Built-in njs module, OpenSSL-backed and synchronous. Only summaryBody() uses
 // it, to derive the response validator.
 import crypto from 'crypto';
@@ -50,6 +54,8 @@ function apiSlug(uri) {
     if (uri.indexOf('/api/arena') === 0) return 'arena';
     if (uri.indexOf('/api/hiscores') === 0) return 'hiscores';
     if (uri === '/api/match-results') return 'match-results';
+    if (uri === '/api/clubs/points') return 'clubs-points';
+    if (uri === '/api/clubs/pending') return 'clubs-pending';
     if (uri === '/api/hello') return 'hello';
     return 'other';
 }
@@ -1087,6 +1093,10 @@ async function router(r) {
         const resultId = arenaIdFromUri(r, 'result');
         if (resultId && validArenaId(resultId) && r.method === 'POST') return await arenaResult(r, resultId);
         if (r.uri === '/api/match-results' && r.method === 'POST') return await matchresult.matchResult(r);
+        if (r.uri === '/api/clubs/points' && r.method === 'GET') return await clubpoints.listPoints(r);
+        if (r.uri === '/api/clubs/points' && r.method === 'POST') return await clubpoints.addClubPoints(r);
+        if (r.uri === '/api/clubs/pending' && r.method === 'GET') return await clubpending.listPending(r);
+        if (r.uri === '/api/clubs/pending' && r.method === 'POST') return await clubpending.addPending(r);
         return json(r, 404, { error: "Not Found", uri: r.uri, method: r.method });
     } catch (e) {
         logApi("request failed: " + (e && e.stack ? e.stack : e));

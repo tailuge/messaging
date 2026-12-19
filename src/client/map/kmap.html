@@ -1771,9 +1771,9 @@
               <dt>Match status</dt>
               <dd data-field="matchStatus">matched</dd>
               <dt>Visitors</dt>
-              <dd data-field="visitors">142</dd>
+              <dd data-field="visitors">0</dd>
               <dt>Points</dt>
-              <dd data-field="points">320</dd>
+              <dd data-field="points">0</dd>
             </dl>
           </article>
           <article
@@ -1826,9 +1826,9 @@
               <dt>Match status</dt>
               <dd data-field="matchStatus">not_found_in_maps</dd>
               <dt>Visitors</dt>
-              <dd data-field="visitors">87</dd>
+              <dd data-field="visitors">0</dd>
               <dt>Points</dt>
-              <dd data-field="points">140</dd>
+              <dd data-field="points">0</dd>
             </dl>
           </article>
           <article
@@ -1883,9 +1883,9 @@
               <dt>Match status</dt>
               <dd data-field="matchStatus">matched</dd>
               <dt>Visitors</dt>
-              <dd data-field="visitors">206</dd>
+              <dd data-field="visitors">0</dd>
               <dt>Points</dt>
-              <dd data-field="points">460</dd>
+              <dd data-field="points">0</dd>
             </dl>
           </article>
           <article
@@ -1939,9 +1939,9 @@
               <dt>Match status</dt>
               <dd data-field="matchStatus">matched</dd>
               <dt>Visitors</dt>
-              <dd data-field="visitors">173</dd>
+              <dd data-field="visitors">0</dd>
               <dt>Points</dt>
-              <dd data-field="points">250</dd>
+              <dd data-field="points">0</dd>
             </dl>
           </article>
           <article
@@ -1994,9 +1994,9 @@
               <dt>Match status</dt>
               <dd data-field="matchStatus">approximate_area_match</dd>
               <dt>Visitors</dt>
-              <dd data-field="visitors">119</dd>
+              <dd data-field="visitors">0</dd>
               <dt>Points</dt>
-              <dd data-field="points">380</dd>
+              <dd data-field="points">0</dd>
             </dl>
           </article>
 
@@ -2112,6 +2112,12 @@
           />
         </label>
         <p class="add-club-error" id="club-url-error" role="alert" hidden></p>
+        <p
+          class="add-club-error"
+          id="add-club-submit-error"
+          role="alert"
+          hidden
+        ></p>
         <div class="add-club-actions">
           <button type="button" class="add-club-cancel" id="add-club-cancel">
             취소
@@ -2175,8 +2181,9 @@
           latitude: hallField(club, "latitude"),
           longitude: hallField(club, "longitude"),
           matchStatus: hallField(club, "matchStatus"),
-          visitors: hallField(club, "visitors"),
-          points: hallField(club, "points"),
+          // Both start at 0 and are filled by GET /api/clubs/points.
+          visitors: 0,
+          points: 0,
           youtube: hallField(club, "youtube"),
           youtubeUrl: linkHref("youtube"),
           googleMapsUrl: linkHref("googleMaps"),
@@ -2192,10 +2199,43 @@
             ? story.innerHTML.replace(/\s*\n\s*/g, " ").replace(/ {2,}/g, " ")
             : "",
         };
-      }).sort(function (a, b) {
-        // The list runs in points order: the highest-scoring club first.
-        return Number(b.points) - Number(a.points);
       });
+
+      // Points come from one GET on page load. There is no polling. Only the
+      // clubs in the HTML above exist in halls, so data for any other club id
+      // is discarded. A club with no entry shows 0.
+      const API_BASE =
+        window.location.hostname === "localhost" ||
+        window.location.hostname === "127.0.0.1"
+          ? ""
+          : "https://billiards-network.onrender.com";
+
+      function fetchClubPoints() {
+        return fetch(API_BASE + "/api/clubs/points", { mode: "cors" })
+          .then(function (response) {
+            return response.ok ? response.json() : null;
+          })
+          .then(function (data) {
+            const clubs =
+              data && data.clubs && typeof data.clubs === "object"
+                ? data.clubs
+                : {};
+            halls.forEach(function (hall) {
+              const rec = Object.prototype.hasOwnProperty.call(clubs, hall.id)
+                ? clubs[hall.id]
+                : null;
+              hall.points = rec ? Number(rec.points) || 0 : 0;
+              hall.visitors = rec ? Number(rec.visits) || 0 : 0;
+            });
+            // The list runs in points order: the highest-scoring club first.
+            halls.sort(function (a, b) {
+              return b.points - a.points;
+            });
+          })
+          .catch(function (e) {
+            console.log("map: could not read club points", e);
+          });
+      }
 
       // Markers are HTML divIcons (see .hall-dot) so the star keeps a constant
       // pixel size while the map zooms; a scaled vector shape would balloon.
@@ -2482,21 +2522,24 @@
       // visit.
       const pillHue = Math.random() * 360;
 
-      halls.forEach(function (hall, index) {
-        const item = document.createElement("li");
-        item.dataset.id = hall.id;
-        item.style.setProperty(
-          "--pill",
-          "hsl(" + Math.round((pillHue + index * 137.5) % 360) + " 70% 82%)",
-        );
-        item.innerHTML = `
+      // Build the list and the map markers after the points request settles,
+      // so the rows never show stale HTML values.
+      function buildHalls() {
+        halls.forEach(function (hall, index) {
+          const item = document.createElement("li");
+          item.dataset.id = hall.id;
+          item.style.setProperty(
+            "--pill",
+            "hsl(" + Math.round((pillHue + index * 137.5) % 360) + " 70% 82%)",
+          );
+          item.innerHTML = `
           <span class="hall">
             <b lang="ko">${hall.name}</b>
             <span class="meta">
               <span lang="ko">${hall.district}</span>
             </span>
           </span>
-          ${hall.points ? `<span class="points" title="포인트">${hall.points}</span>` : ""}
+          <span class="points" title="포인트">${hall.points}</span>
           <span class="star" aria-hidden="true"></span>
           <dl class="details">
             <dt>주소</dt>
@@ -2530,77 +2573,83 @@
             </dd>
           </dl>
         `;
-        item.addEventListener("click", function () {
-          select(hall.id, true);
-        });
-        // The hollow/filled star pair is the progress hook: both the side-list
-        // row and the map marker fill once the club's challenge is completed.
-        // `visited` holds every club id recorded in localStorage above.
-        hall.visited = visited.has(hall.id);
-        item.classList.toggle("is-visited", Boolean(hall.visited));
-        list.appendChild(item);
+          item.addEventListener("click", function () {
+            select(hall.id, true);
+          });
+          // The hollow/filled star pair is the progress hook: both the side-list
+          // row and the map marker fill once the club's challenge is completed.
+          // `visited` holds every club id recorded in localStorage above.
+          hall.visited = visited.has(hall.id);
+          item.classList.toggle("is-visited", Boolean(hall.visited));
+          list.appendChild(item);
 
-        // The star outranks the whole Yamanote layer. The drawn line is a pane
-        // below this one (overlay 400 against the marker pane's 600), but the
-        // station dots share the marker pane, where Leaflet stacks markers by
-        // their screen position — so a dot south of a hall would paint over its
-        // star. The offset is far larger than any container height, which puts
-        // every hall star above every station dot at any zoom.
-        const marker = L.marker([hall.lat, hall.lng], {
-          icon: dotIcon,
-          zIndexOffset: 10000,
-        }).addTo(map);
-        // Clicking the dot zooms to it, same as clicking its row in the panel.
-        marker.addEventListener("click", function () {
-          select(hall.id, true);
+          // The star outranks the whole Yamanote layer. The drawn line is a pane
+          // below this one (overlay 400 against the marker pane's 600), but the
+          // station dots share the marker pane, where Leaflet stacks markers by
+          // their screen position — so a dot south of a hall would paint over its
+          // star. The offset is far larger than any container height, which puts
+          // every hall star above every station dot at any zoom.
+          const marker = L.marker([hall.lat, hall.lng], {
+            icon: dotIcon,
+            zIndexOffset: 10000,
+          }).addTo(map);
+          // Clicking the dot zooms to it, same as clicking its row in the panel.
+          marker.addEventListener("click", function () {
+            select(hall.id, true);
+          });
+          // Fill the map star for a completed club, the marker's half of the same
+          // visited state the row above carries.
+          const star = marker.getElement();
+          if (star) {
+            // Leaflet gives an interactive marker role="button", but no name, so
+            // name it with the club it selects. The club names are English on a
+            // Japanese page, so the element is tagged lang="en" for the reader.
+            star.setAttribute("aria-label", hall.name);
+            star.lang = "ko";
+            star.classList.toggle("is-visited", Boolean(hall.visited));
+          }
+          markers[hall.id] = marker;
         });
-        // Fill the map star for a completed club, the marker's half of the same
-        // visited state the row above carries.
-        const star = marker.getElement();
-        if (star) {
-          // Leaflet gives an interactive marker role="button", but no name, so
-          // name it with the club it selects. The club names are English on a
-          // Japanese page, so the element is tagged lang="en" for the reader.
-          star.setAttribute("aria-label", hall.name);
-          star.lang = "ko";
-          star.classList.toggle("is-visited", Boolean(hall.visited));
+
+        // The rows above are what decides this container's height — on a phone the
+        // list takes its 25vh cap and the map gives it up — but the map was built
+        // while that list was still empty, and Leaflet re-measures its container
+        // only on a window resize (getSize hands back the cached one otherwise,
+        // 1.9). Everything it draws is then measured against too tall a box: on a
+        // 390x844 phone it remembers 740px of height where the map ends up 529px,
+        // so a star framed a third of the way down lands at 247px — the middle of
+        // the map — instead of 176px. Re-measure now the rows are in the page; the
+        // pan keeps the view where it was.
+        map.invalidateSize();
+
+        // Hand focus back to the club the game was started from, so its panel and
+        // (on a win) its freshly filled star are on screen immediately.
+        const returnClub = query.get("club");
+        if (
+          returnClub &&
+          halls.some(function (h) {
+            return h.id === returnClub;
+          })
+        ) {
+          select(returnClub, true);
         }
-        markers[hall.id] = marker;
-      });
-
-      // The rows above are what decides this container's height — on a phone the
-      // list takes its 25vh cap and the map gives it up — but the map was built
-      // while that list was still empty, and Leaflet re-measures its container
-      // only on a window resize (getSize hands back the cached one otherwise,
-      // 1.9). Everything it draws is then measured against too tall a box: on a
-      // 390x844 phone it remembers 740px of height where the map ends up 529px,
-      // so a star framed a third of the way down lands at 247px — the middle of
-      // the map — instead of 176px. Re-measure now the rows are in the page; the
-      // pan keeps the view where it was.
-      map.invalidateSize();
-
-      // Hand focus back to the club the game was started from, so its panel and
-      // (on a win) its freshly filled star are on screen immediately.
-      const returnClub = query.get("club");
-      if (
-        returnClub &&
-        halls.some(function (h) {
-          return h.id === returnClub;
-        })
-      ) {
-        select(returnClub, true);
       }
 
-      // Add-a-club modal. UI only for now: the form validates locally, shows
-      // inline messages instead of browser popups, and confirms without
-      // sending anything.
+      fetchClubPoints().then(buildHalls);
+
+      // Add-a-club modal: the form validates locally, shows inline messages
+      // instead of browser popups, and posts one row to /api/clubs/pending.
       const addClubDialog = document.getElementById("add-club");
       const addClubForm = document.getElementById("add-club-form");
       const addClubSuccess = document.getElementById("add-club-success");
+      const addClubSubmit = addClubForm.querySelector(".add-club-submit");
       const clubNameInput = addClubForm.elements.clubName;
       const clubUrlInput = addClubForm.elements.clubUrl;
       const clubNameError = document.getElementById("club-name-error");
       const clubUrlError = document.getElementById("club-url-error");
+      const addClubSubmitError = document.getElementById(
+        "add-club-submit-error",
+      );
 
       function setFieldError(input, errorNode, message) {
         errorNode.textContent = message;
@@ -2617,6 +2666,8 @@
         addClubForm.hidden = false;
         setFieldError(clubNameInput, clubNameError, "");
         setFieldError(clubUrlInput, clubUrlError, "");
+        addClubSubmitError.textContent = "";
+        addClubSubmitError.hidden = true;
       }
 
       function closeAddClub() {
@@ -2656,7 +2707,8 @@
         });
       });
 
-      function submitAddClub() {
+      async function submitAddClub() {
+        if (addClubSubmit.disabled) return;
         const name = clubNameInput.value.trim();
         const url = clubUrlInput.value.trim();
         const nameMessage = !name
@@ -2664,7 +2716,11 @@
           : name.length > 12
             ? "당구장 이름은 최대 12자까지 입력할 수 있습니다."
             : "";
-        const urlMessage = url ? "" : "당구장 URL을 입력해 주세요.";
+        const urlMessage = !url
+          ? "당구장 URL을 입력해 주세요."
+          : !/^https?:\/\/\S+$/i.test(url)
+            ? "URL은 http:// 또는 https://로 시작해야 합니다."
+            : "";
         setFieldError(clubNameInput, clubNameError, nameMessage);
         setFieldError(clubUrlInput, clubUrlError, urlMessage);
         if (nameMessage) {
@@ -2675,9 +2731,25 @@
           clubUrlInput.focus();
           return;
         }
-        addClubForm.hidden = true;
-        addClubSuccess.hidden = false;
-        document.getElementById("add-club-done").focus();
+        addClubSubmitError.hidden = true;
+        addClubSubmit.disabled = true;
+        try {
+          const response = await fetch(API_BASE + "/api/clubs/pending", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name: name, url: url }),
+          });
+          if (!response.ok) throw new Error("HTTP " + response.status);
+          addClubForm.hidden = true;
+          addClubSuccess.hidden = false;
+          document.getElementById("add-club-done").focus();
+        } catch (e) {
+          addClubSubmitError.textContent =
+            "요청을 보내지 못했어요. 잠시 후 다시 시도해 주세요.";
+          addClubSubmitError.hidden = false;
+        } finally {
+          addClubSubmit.disabled = false;
+        }
       }
 
       addClubForm.addEventListener("submit", function (event) {

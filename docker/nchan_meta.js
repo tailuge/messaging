@@ -973,6 +973,8 @@ const API_SLUGS = [
   ["/api/arena", "arena"],
   ["/api/hiscores", "hiscores"],
   ["/api/match-results", "match-results"],
+  ["/api/clubs/points", "clubs-points"],
+  ["/api/clubs/pending", "clubs-pending"],
   ["/api/stats", "stats"],
   ["/api/online/presence", "presence"],
   ["/api/online/users", "online"],

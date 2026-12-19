@@ -428,6 +428,36 @@
             </ul>
           </div>
         </div>
+        <div class="card" id="pending-clubs-card">
+          <div class="toggle-header" onclick="toggleCard('pending-clubs-card')">
+            <h2>Pending clubs</h2>
+            <span class="toggle-indicator">▾</span>
+          </div>
+          <div class="card-content" id="pending-clubs-info">
+            <div class="presence-controls">
+              <span id="pending-clubs-meta" class="refresh-tag">Loading…</span>
+              <button type="button" onclick="loadPendingClubs()">
+                Refresh pending clubs
+              </button>
+            </div>
+            <table id="pending-clubs-table">
+              <thead>
+                <tr>
+                  <th scope="col">Name</th>
+                  <th scope="col">URL</th>
+                  <th scope="col">Added</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td colspan="3" class="empty-cell">
+                    Loading pending clubs…
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
       </div>
 
       <div class="card collapsed" id="ip-cache-card">
@@ -650,6 +680,41 @@
           const failed = document.createElement("li")
           failed.textContent = "Unable to load the presence registry."
           list.appendChild(failed)
+        }
+      }
+
+      // Rows the add-club dialog posted to clubs:pending. There is no cache:
+      // each load reads KV through GET /api/clubs/pending.
+      async function loadPendingClubs() {
+        const meta = document.getElementById("pending-clubs-meta")
+        const body = document.querySelector("#pending-clubs-table tbody")
+        if (!meta || !body) return
+        meta.textContent = "Loading…"
+        try {
+          const response = await fetch("/api/clubs/pending", {
+            cache: "no-store",
+          })
+          if (!response.ok) throw new Error(`HTTP ${response.status}`)
+          const data = await response.json()
+          const rows = Array.isArray(data.pending) ? data.pending : []
+          meta.textContent = `${rows.length} pending`
+          if (rows.length === 0) {
+            body.innerHTML =
+              '<tr><td colspan="3" class="empty-cell">No pending clubs.</td></tr>'
+            return
+          }
+          body.innerHTML = rows
+            .map((row) => {
+              const added = row.createdAt
+                ? new Date(row.createdAt).toLocaleString()
+                : "-"
+              return `<tr><td>${escapeHtml(row.name || "")}</td><td class="cities-col">${escapeHtml(row.url || "")}</td><td>${escapeHtml(added)}</td></tr>`
+            })
+            .join("")
+        } catch (error) {
+          meta.textContent = `Pending fetch failed: ${error.message}`
+          body.innerHTML =
+            '<tr><td colspan="3" class="empty-cell">Unable to load pending clubs.</td></tr>'
         }
       }
 
@@ -1047,6 +1112,7 @@
       // The registry is cheap (one shared-dict read); show it with the rest of
       // the dashboard and keep the button above for an on-demand refresh.
       loadPresence()
+      loadPendingClubs()
     </script>
   </body>
 </html>
