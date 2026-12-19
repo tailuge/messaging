@@ -31,10 +31,10 @@ export class UserSlotManager {
   #clock
 
   /**
-   * @param {number}   gracePeriodMs - Grace period in ms (default 30000)
+   * @param {number}   gracePeriodMs - Grace period in ms (default 15000)
    * @param {() => number} [clock]   - () => number, defaults to () => Date.now()
    */
-  constructor(gracePeriodMs = 30000, clock = () => Date.now()) {
+  constructor(gracePeriodMs = 15000, clock = () => Date.now()) {
     this.#gracePeriodMs = gracePeriodMs
     this.#clock = clock
   }

@@ -112,15 +112,20 @@ function scoped(scope) {
 
 // Credentials + URL check shared by the single-command and pipeline callers, so
 // the two can't drift. Trailing slash is stripped because the pipeline endpoint is
-// reached by appending a path.
+// reached by appending a path. Cached after the first valid read: the env is
+// fixed for the process life, so later calls skip the env lookup and regex.
+let cachedEndpoint = null;
+
 function redisEndpoint() {
+    if (cachedEndpoint) return cachedEndpoint;
     const url = process.env.UPSTASH_REDIS_REST_URL;
     const token = process.env.UPSTASH_REDIS_REST_TOKEN;
     if (!url || !token) throw new Error("UPSTASH_REDIS_REST_URL/TOKEN not configured");
     if (typeof url !== "string" || !/^https?:\/\//.test(url)) {
         throw new Error("UPSTASH_REDIS_REST_URL must start with http:// or https://");
     }
-    return { url: url.replace(/\/$/, ""), token: token };
+    cachedEndpoint = { url: url.replace(/\/$/, ""), token: token };
+    return cachedEndpoint;
 }
 
 function redis() {

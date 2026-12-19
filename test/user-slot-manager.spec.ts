@@ -22,7 +22,7 @@ function createManager(graceMs) {
   const clock = function () {
     return fakeNow
   }
-  const manager = new UserSlotManager(graceMs || 30000, clock)
+  const manager = new UserSlotManager(graceMs || 15000, clock)
   return {
     manager: manager,
     advance: function (ms) {
@@ -64,7 +64,7 @@ describe("UserSlotManager", function () {
         advance = _a.advance
       manager.update([alice])
       manager.update([]) // alice leaves at t=0
-      advance(10000) // 10 seconds later — within 30s grace
+      advance(10000) // 10 seconds later — within 15s grace
       var slots = manager.update([alice])
       expect(slots).toHaveLength(1)
       expect(slots[0].status).toBe("online")
@@ -78,7 +78,7 @@ describe("UserSlotManager", function () {
         advance = _a.advance
       manager.update([alice])
       manager.update([]) // alice leaves at t=0
-      advance(60000) // 60 seconds — well past 30s grace
+      advance(60000) // 60 seconds — well past 15s grace
       var slots = manager.update([alice])
       // Reservation check doesn't check expiry — user always reclaims
       expect(slots).toHaveLength(1)
@@ -125,7 +125,7 @@ describe("UserSlotManager", function () {
     })
 
     it("7. Evict: picks the one with largest elapsed, not first in array", function () {
-      var _a = createManager(),
+      var _a = createManager(30000),
         manager = _a.manager,
         advance = _a.advance
       manager.update([alice]) // alice joins at t=0
@@ -284,16 +284,16 @@ describe("UserSlotManager", function () {
         advance = _a.advance
       manager.update([alice])
       manager.update([]) // t=0
-      advance(29999) // just inside grace
+      advance(14999) // just inside grace
       var slots1 = manager.update([bob])
-      // Alice is not evictable yet (< 30000), so bob pushes
+      // Alice is not evictable yet (< 15000), so bob pushes
       expect(slots1).toHaveLength(2)
       expect(slots1[0].userId).toBe("alice")
       expect(slots1[0].status).toBe("offline")
       // Now advance past grace
-      advance(2) // t=30001
+      advance(2) // t=15001
       var slots2 = manager.update([bob, dave])
-      // Now alice's slot IS evictable (30001ms elapsed > 30000ms grace)
+      // Now alice's slot IS evictable (15001ms elapsed > 15000ms grace)
       // Dave should take alice's slot
       expect(slots2).toHaveLength(2)
       expect(slots2[0].userId).toBe("dave")

@@ -3,9 +3,10 @@
  *
  * P1: top-level, `seek` and `meta` keys are renamed to short codes.
  * P2a: `messageType` and the `type` values of presence/challenge messages are
- * coded. Keys and values with no table entry pass through unchanged, so
- * canonical frames from older publishers, server auto-leaves and table-channel
- * frames all decode to themselves.
+ * coded, as is the `sagu-eat` `ruleType` value (`E`). Keys and values with no
+ * table entry pass through unchanged, so canonical frames from older
+ * publishers, server auto-leaves and table-channel frames all decode to
+ * themselves.
  *
  * `encodeWire` is applied to lobby and table publishes. `decodeWire` is applied
  * to every inbound frame.
@@ -107,6 +108,10 @@ const TYPE_DECODE = new Map<string, Map<string, string>>(
   [...TYPE_ENCODE].map(([mt, codes]) => [mt, invert(codes)])
 )
 
+/** Values of `ruleType` (wire key `r`), canonical -> wire. */
+const RULE_TYPE_ENCODE = new Map<string, string>([["sagu-eat", "E"]])
+const RULE_TYPE_DECODE = invert(RULE_TYPE_ENCODE)
+
 /** Keys inside `meta` (server-stamped and client-stamped alike). */
 const META_ENCODE = new Map<string, string>([
   ["ts", "t"],
@@ -137,6 +142,32 @@ function mapIfObj(v: unknown, map: Map<string, string>): unknown {
   return isObj(v) ? mapKeys(v, map) : v
 }
 
+function mapRuleType(v: unknown, map: Map<string, string>): unknown {
+  return typeof v === "string" ? (map.get(v) ?? v) : v
+}
+
+/** Renames and value-codes the nested `seek` object. Canonical keys pass through. */
+function encodeSeek(v: unknown): unknown {
+  if (!isObj(v)) return v
+  return Object.fromEntries(
+    Object.entries(v).map(([k, val]) => {
+      const key = SEEK_ENCODE.get(k) ?? k
+      return [key, key === "r" ? mapRuleType(val, RULE_TYPE_ENCODE) : val]
+    })
+  )
+}
+
+/** Decodes compact `seek` keys and `r` values; canonical keys pass through. */
+function decodeSeek(v: unknown): unknown {
+  if (!isObj(v)) return v
+  return Object.fromEntries(
+    Object.entries(v).map(([k, val]) => {
+      const value = k === "r" ? mapRuleType(val, RULE_TYPE_DECODE) : val
+      return [SEEK_DECODE.get(k) ?? k, value]
+    })
+  )
+}
+
 /** Canonical lobby message -> compact JSON string. */
 export function encodeWire(msg: Obj): string {
   const messageType =
@@ -149,10 +180,11 @@ export function encodeWire(msg: Obj): string {
       const key = ROLE_ENCODE.get(k) ?? TOP_ENCODE.get(k) ?? k
       let value: unknown = v
       if (k === "meta") value = mapIfObj(v, META_ENCODE)
-      else if (k === "seek") value = mapIfObj(v, SEEK_ENCODE)
+      else if (k === "seek") value = encodeSeek(v)
       else if (k === "messageType")
         value = MESSAGE_TYPE_ENCODE.get(v as string) ?? v
       else if (k === "type") value = typeCodes?.get(v as string) ?? v
+      else if (k === "ruleType") value = mapRuleType(v, RULE_TYPE_ENCODE)
       return [key, value]
     })
   )
@@ -183,10 +215,11 @@ export function decodeWireValue(parsed: unknown): unknown {
       const key = roles?.get(k) ?? TOP_DECODE.get(k) ?? k
       let value: unknown = v
       if (k === "meta") value = mapIfObj(v, META_DECODE)
-      else if (k === "s") value = mapIfObj(v, SEEK_DECODE)
+      else if (k === "s") value = decodeSeek(v)
       else if (k === "m")
         value = typeof rawMessageType === "string" ? messageType : v
       else if (k === "t") value = typeCodes?.get(v as string) ?? v
+      else if (k === "r") value = mapRuleType(v, RULE_TYPE_DECODE)
       return [key, value]
     })
   )
