@@ -1,6 +1,6 @@
 import { html } from "lit"
 
-export const CLIENTVERSION = 1815
+export const CLIENTVERSION = 1823
 export const formatVersion = (v) =>
   `v${Math.floor(v / 100)}.${String(v % 100).padStart(2, "0")}`
 
@@ -287,7 +287,8 @@ export function getEmoji(
   }
 
   // Korean map pages: show a compass in the lobby.
-  if (ruleType.includes("kmap")) return decorate({ emoji: "\u{1F9ED}", title: "kmap" })
+  if (ruleType.includes("kmap"))
+    return decorate({ emoji: "\u{1F9ED}", title: "kmap" })
 
   // Map pages and map challenges: keep the underlying rule's icon and add the torii gate,
   // e.g. `threecushion-map` -> ③⛩️, or a bare `map` (the map page itself) -> ⛩️.

@@ -180,7 +180,7 @@ class ChallengeModal extends I18nElement {
           label: "Race to 11",
           img: "assets/sagu.png",
           options: { raceTo: "11" },
-        },	  
+        },
         {
           id: "sagu",
           label: "Handicap",
@@ -227,8 +227,8 @@ class ChallengeModal extends I18nElement {
           id: "libre",
           label: "Handicap",
           img: "assets/libre.png",
-            options: { handicap: true, shotClock: "30" },
-        },	  
+          options: { handicap: true, shotClock: "30" },
+        },
       ],
     },
   ]
