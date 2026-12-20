@@ -1,6 +1,6 @@
 import { html } from "lit"
 
-export const CLIENTVERSION = 1841
+export const CLIENTVERSION = 1843
 export const formatVersion = (v) =>
   `v${Math.floor(v / 100)}.${String(v % 100).padStart(2, "0")}`
 
@@ -283,19 +283,20 @@ export function getEmoji(
 
   if (ruleType.includes("-club")) {
     const clubmap = ruleMap[ruleType.replace("-club", "")]
-    if (clubmap) return decorate({ emoji: clubmap.emoji + "⛩️", title: "club" })
+    if (clubmap)
+      return decorate({ emoji: clubmap.emoji + "\u{1F9ED}", title: "club" })
   }
 
   // Korean map pages: show a compass in the lobby.
   if (ruleType.includes("kmap"))
     return decorate({ emoji: "\u{1F9ED}", title: "kmap" })
 
-  // Map pages and map challenges: keep the underlying rule's icon and add the torii gate,
-  // e.g. `threecushion-map` -> ③⛩️, or a bare `map` (the map page itself) -> ⛩️.
+  // Map pages and map challenges: keep the underlying rule's icon and add the compass,
+  // e.g. `threecushion-map` -> ③🧭, or a bare `map` (the map page itself) -> 🧭.
   if (ruleType.includes("map")) {
     const maprule = ruleMap[ruleType.replace("map", "").replace(/-$/, "")]
     return decorate({
-      emoji: (maprule ? maprule.emoji : "") + "⛩️",
+      emoji: (maprule ? maprule.emoji : "") + "\u{1F9ED}",
       title: "map",
     })
   }
@@ -613,7 +614,7 @@ const assetUrl = (file) => {
   return `${"../".repeat(depth)}assets/${file}`
 }
 const RULE_SUFFIXES = {
-  "-club": "⛩️",
+  "-club": "\u{1F9ED}",
   "-bot": "🤖",
   "-exam": "📜",
   "-speedrun": "👟",

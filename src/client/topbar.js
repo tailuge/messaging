@@ -342,7 +342,7 @@ class AppTopbar extends LitElement {
       type: "join",
       userId: userStore.clientId,
       userName: userStore.userName,
-      // Lets a host page declare what it is (e.g. `rule-type="map"` shows the torii gate in
+      // Lets a host page declare what it is (e.g. `rule-type="map"` shows the compass in
       // the lobby). Omitted when unset, so reveal's presence is unchanged.
       ...(this.ruleType ? { ruleType: this.ruleType } : {}),
     })

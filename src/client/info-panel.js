@@ -52,16 +52,16 @@ const replayLabel = (m) => {
 
 // A map challenge can name the hall it was played for: the game adds an optional `club`
 // to the result it uploads, holding the hall's own name (e.g. ビリヤード山手) rather than
-// an id. On those rows the torii replaces the rule icon rather than sitting beside it -
-// the run is a three-cushion game at one hall, so the gate says something the ball does
-// not. Older rows have no `club` and keep the plain rule icon.
+// an id. On those rows the compass replaces the rule icon rather than sitting beside it -
+// the run is a three-cushion game at one hall, so the map symbol says something the ball
+// does not. Older rows have no `club` and keep the plain rule icon.
 const ruleCell = (m) =>
   typeof m.club === "string" && m.club
     ? html`<span
         role="img"
         title="Map challenge at ${m.club}"
         aria-label="Map challenge at ${m.club}"
-        >⛩️</span
+        >\u{1F9ED}</span
       >`
     : ruleIcon(m.ruleType)
 
