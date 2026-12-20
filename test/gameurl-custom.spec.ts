@@ -229,15 +229,14 @@ describe("mapGameUrl custom flattening", () => {
 
     const url = (mapGameUrl as any)({
       raceTo: 10,
-      clubId: "tokyo",
-      clubJapaneseName: "東京",
+      club: "東京",
       emoji: "🇯🇵",
     })
 
     expect(param(url, "ruletype")).toBe("threecushion")
     expect(param(url, "raceTo")).toBe("10")
-    expect(param(url, "club")).toBe("tokyo")
-    expect(param(url, "clubName")).toBe("東京")
+    expect(param(url, "club")).toBe("東京")
+    expect(param(url, "clubName")).toBeNull()
     expect(param(url, "custom.cue.shaftColour")).toBe("#d2b48c")
     expect(param(url, "custom.cue.length")).toBe("57")
     expect(param(url, "custom.skin")).toBe("blue")

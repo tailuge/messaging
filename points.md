@@ -25,7 +25,6 @@ Value: one JSON object.
 ```json
 {
   "version": 1,
-  "updatedAt": "2026-12-19T10:00:00.000Z",
   "clubs": {
     "까치당구클럽": { "points": 320, "visits": 12 },
     "라이온당구장": { "points": 140, "visits": 5 }
@@ -38,7 +37,6 @@ Value: one JSON object.
 - `points` is the running total for that club.
 - `visits` counts how many times points were added to that club. It goes up
   by one on each POST.
-- Only the top level carries `updatedAt`.
 - `version` lets a later shape change migrate cleanly.
 - A missing key means "no points yet": use an empty `clubs` map, not an error.
 
@@ -50,7 +48,6 @@ Returns the whole list.
 
 ```json
 {
-  "updatedAt": "2026-12-19T10:00:00.000Z",
   "clubs": {
     "까치당구클럽": { "points": 320, "visits": 12 }
   }
@@ -120,10 +117,9 @@ from memory until the TTL runs out.
 ETag makes the client skip the body when the list has not changed.
 
 - The GET handler computes the tag from the cached list. Use a weak tag made
-  from `version` and the top-level `updatedAt`:
-  `ETag: W/"<version>-<updatedAt>"`. A content hash of the body is also safe.
-- Every successful POST sets a new top-level `updatedAt`, so the tag changes
-  on each write. Two different lists cannot share a tag.
+  from a content hash of the body (an md5 of the JSON payload).
+- Every successful POST changes the clubs map, so the hash changes on each
+  write. Two different lists cannot share a tag.
 - On a GET, if the request has `If-None-Match` equal to the current tag, return
   `304 Not Modified` with the same `ETag` and no body. The client keeps its
   stored copy.
@@ -142,8 +138,7 @@ ETag makes the client skip the body when the list has not changed.
 
 1. Load the cache with `getPoints()`.
 2. Make a new copy of the object with the club's points added and its
-   `visits` raised by one, and the top-level `updatedAt` set. Do not change
-   the cached object before the KV write.
+   `visits` raised by one. Do not change the cached object before the KV write.
 3. `await env.KV.put("clubs:points", JSON.stringify(next))`.
 4. If the write succeeds, replace `data` with `next` and return the response.
 5. If the write fails, leave the cache as it was and return `500` with

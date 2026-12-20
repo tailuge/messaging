@@ -449,6 +449,7 @@ async function summary(r) {
 const K_ACTIVE = "arena:active";
 const K_ARCHIVED = "arena:archived";
 const K_WINNERS = "arena:winners";
+const K_HOURLY_LOCK = "arena:hourly:lock";
 const RESULT_HISTORY_LIMIT = 20;
 const ARENA_DURATION_MINUTES = [10, 30];
 // Duplicate-result guard: a challengeId older than this is pruned from the
@@ -943,6 +944,27 @@ async function arenaCreate(r) {
         durationMinutes = body.durationMinutes;
         endTime = start + durationMinutes * 60 * 1000;
     }
+    const isHourlySeed = body.creatorId === "hourly-arena";
+    // Clients seed the hourly arena independently, and cached old builds use a
+    // different id format, so their "no active arena" checks can race and
+    // create two active arenas for one slot. Serialise seeds with a short lock
+    // and return the existing active hourly arena when one is already present.
+    if (isHourlySeed) {
+        const lock = await kvArena.redis("SET", K_HOURLY_LOCK, "1", "NX", "PX", "10000");
+        if (!lock) return json(r, 409, { error: "Hourly Arena is being created" });
+        const entries = parseHashEntries(await kvArena.redis("HGETALL", K_ACTIVE));
+        for (let i = 0; i < entries.length; i += 1) {
+            try {
+                const existing = typeof entries[i][1] === "string" ? JSON.parse(entries[i][1]) : entries[i][1];
+                if (!existing || typeof existing !== "object") continue;
+                transition(existing);
+                if (existing.creatorId === "hourly-arena" && existing.status !== "finished" && existing.endTime > start) {
+                    await kvArena.redis("DEL", K_HOURLY_LOCK);
+                    return json(r, 200, { status: "success", arena: existing });
+                }
+            } catch (e) {}
+        }
+    }
     const id = typeof body.id === "string" && body.id.length > 0
         ? body.id
         : "ar-" + Math.random().toString(36).slice(2, 6);
@@ -964,6 +986,7 @@ async function arenaCreate(r) {
         createdAt: start,
     };
     await writeArena(id, arena, true);
+    if (isHourlySeed) await kvArena.redis("DEL", K_HOURLY_LOCK);
     return json(r, 201, { status: "success", arena });
 }
 

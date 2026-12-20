@@ -23,8 +23,7 @@ export function mapGameUrl({
   ruleType = "threecushion",
   raceTo,
   opponent = false,
-  clubId,
-  clubJapaneseName,
+  club,
   emoji,
   tableSize,
 } = {}) {
@@ -34,8 +33,7 @@ export function mapGameUrl({
   }
   const options = {
     raceTo,
-    club: clubId,
-    clubName: clubJapaneseName,
+    club,
   }
   if (tableSize) options.tableSize = tableSize
 

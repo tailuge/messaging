@@ -69,7 +69,7 @@ function etagJsonText(r, payload) {
 }
 
 function emptyPoints() {
-    return { version: 1, updatedAt: null, clubs: {} };
+    return { version: 1, clubs: {} };
 }
 
 function parsePoints(raw) {
@@ -96,7 +96,6 @@ function parsePoints(raw) {
     }
     return {
         version: typeof value.version === "number" ? value.version : 1,
-        updatedAt: typeof value.updatedAt === "string" ? value.updatedAt : null,
         clubs: clubs,
     };
 }
@@ -130,7 +129,7 @@ function getPoints() {
 
 // Pure copy-and-add: the input value is not changed, so a failed KV write
 // leaves the cache as it was.
-function withAddedPoints(value, clubName, points, nowIso) {
+function withAddedPoints(value, clubName, points, visitsAdded) {
     const clubs = {};
     const ids = Object.keys(value.clubs);
     for (let i = 0; i < ids.length; i += 1) {
@@ -142,33 +141,29 @@ function withAddedPoints(value, clubName, points, nowIso) {
     }
     const existing = clubs[clubName];
     const total = (existing ? existing.points : 0) + points;
-    // Each added points entry counts as one visit.
-    const visits = (existing ? existing.visits : 0) + 1;
+    const visits = (existing ? existing.visits : 0) + visitsAdded;
     clubs[clubName] = { points: total, visits: visits };
     return {
         version: typeof value.version === "number" ? value.version : 1,
-        updatedAt: nowIso,
         clubs: clubs,
     };
 }
 
-async function applyAdd(clubName, points) {
+async function applyAdd(clubName, points, visitsAdded) {
     const current = await getPoints();
-    const nowIso = new Date().toISOString();
-    const next = withAddedPoints(current, clubName, points, nowIso);
+    const next = withAddedPoints(current, clubName, points, visitsAdded);
     await kvPoints.redis("SET", KV_KEY, JSON.stringify(next));
     cache = { value: next, loadedAt: Date.now() };
     return {
         clubName: clubName,
         points: next.clubs[clubName].points,
         visits: next.clubs[clubName].visits,
-        updatedAt: nowIso,
     };
 }
 
-function addPoints(clubName, points) {
+function addPoints(clubName, points, visitsAdded) {
     const run = writeQueue.then(function () {
-        return applyAdd(clubName, points);
+        return applyAdd(clubName, points, visitsAdded);
     });
     // The queue moves on even if this write failed.
     writeQueue = run.catch(function () {});
@@ -178,7 +173,7 @@ function addPoints(clubName, points) {
 async function listPoints(r) {
     r.headersOut['Cache-Control'] = 'private, no-cache';
     const value = await getPoints();
-    const payload = JSON.stringify({ updatedAt: value.updatedAt || null, clubs: value.clubs });
+    const payload = JSON.stringify({ clubs: value.clubs });
     return etagJsonText(r, payload);
 }
 
@@ -200,7 +195,7 @@ async function addClubPoints(r) {
     if (typeof points !== "number" || !Number.isInteger(points) || points < 1 || points > MAX_POINTS) {
         return json(r, 400, { error: "points must be a whole number from 1 to " + MAX_POINTS });
     }
-    await addPoints(clubName, points);
+    await addPoints(clubName, points, 1);
     // Success has no body; the client refreshes the list with GET if it needs
     // the new totals.
     r.headersOut['Content-Type'] = 'text/plain';

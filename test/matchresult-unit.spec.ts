@@ -52,6 +52,12 @@ function loadMatchResult(options: any = {}): any {
   const nchanMeta = {
     geoForRequest: async () => options.geo || { country: "XX", city: "" },
   }
+  const clubPointsCalls: any[][] = []
+  const clubpoints = {
+    addPoints: async (...args: any[]) => {
+      clubPointsCalls.push(args)
+    },
+  }
   const ngx = {
     log: () => {},
     ERR: "err",
@@ -71,6 +77,7 @@ function loadMatchResult(options: any = {}): any {
     "require",
     "upstash",
     "nchanMeta",
+    "clubpoints",
     `${source}
      return { matchResult, recentMatches, buildRecord, planWrites, planRatings, readRating, uid, WRITES_ENABLED, MATCH_RESULTS_WINDOW, RECENT_MATCHES_CACHE_KEY };`
   )(
@@ -79,10 +86,11 @@ function loadMatchResult(options: any = {}): any {
       throw new Error("require is not available in this test")
     },
     upstash,
-    nchanMeta
+    nchanMeta,
+    clubpoints
   )
 
-  return { mod, calls, store }
+  return { mod, calls, store, clubPointsCalls }
 }
 
 function rating(overrides: any = {}): string {
@@ -441,6 +449,30 @@ describe("matchresult writes", () => {
     // HSET elo:<ruleType> carries the rating JSON with a fresh epoch-ms stamp.
     expect(commands[3][1]).toBe("elo:threecushion")
     expect(JSON.parse(commands[3][3]).lastUpdated).toBe(record.timestamp)
+  })
+
+  test("a two-player club upload adds both scores and two visits", async () => {
+    const { mod, clubPointsCalls } = loadMatchResult({
+      redisResult: [rating({ rating: 2118 }), rating({ rating: 1460 })],
+    })
+
+    await mod.matchResult(fakeRequest({ ...payload, club: "ビリヤード山手" }))
+
+    expect(clubPointsCalls).toEqual([["ビリヤード山手", 26, 2]])
+  })
+
+  test("a solo club upload adds the winner score and one visit", async () => {
+    const { mod, clubPointsCalls } = loadMatchResult()
+    const solo = {
+      winner: "A",
+      winnerScore: 9,
+      ruleType: "nineball",
+      club: "ビリヤード山手",
+    }
+
+    await mod.matchResult(fakeRequest(solo))
+
+    expect(clubPointsCalls).toEqual([["ビリヤード山手", 9, 1]])
   })
 
   test("an upload without a replay plans no SET", async () => {

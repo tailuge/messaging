@@ -14,6 +14,7 @@
 // "Non-default import is not supported".
 import upstash from './upstash.njs';
 import nchanMeta from './nchan_meta.js';
+import clubpoints from './clubpoints.njs';
 
 // One upload is a read (HMGET for the Elo maths) plus one write pipeline, so it
 // gets its own line in the per-caller KV counters.
@@ -315,6 +316,11 @@ async function matchResult(r) {
                 // landed, and one refetch is cheaper than a list that stays stale
                 // until the next restart. The dry run invalidates nothing.
                 invalidateRecentMatches();
+            }
+            if (record.club) {
+                const twoPlayers = record.loserScore != null;
+                const points = record.winnerScore + (twoPlayers ? record.loserScore : 0);
+                await clubpoints.addPoints(record.club, points, twoPlayers ? 2 : 1);
             }
         }
         return json(r, 201, record);

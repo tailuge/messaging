@@ -74,7 +74,6 @@ function fakeRequest(method: string, body: unknown = "", headers: any = {}) {
 const CLUB = "까치당구클럽"
 const SEED = JSON.stringify({
   version: 1,
-  updatedAt: "2026-12-19T09:00:00.000Z",
   clubs: { [CLUB]: { points: 320, visits: 7 } },
 })
 
@@ -106,7 +105,6 @@ describe("clubpoints", () => {
     await mod.listPoints(r)
     expect(r.answered[0].status).toBe(200)
     expect(JSON.parse(r.answered[0].payload)).toEqual({
-      updatedAt: null,
       clubs: {},
     })
   })
@@ -194,8 +192,21 @@ describe("clubpoints", () => {
     await mod.getPoints()
     failNextSet()
 
-    await expect(mod.addPoints(CLUB, 25)).rejects.toThrow("kv down")
+    await expect(mod.addPoints(CLUB, 25, 1)).rejects.toThrow("kv down")
     const value = await mod.getPoints()
     expect(value.clubs[CLUB].points).toBe(320)
+  })
+
+  test("addPoints adds the given number of visits", async () => {
+    const { mod, store } = loadClubPoints({
+      seed: { "clubs:points": SEED },
+    })
+
+    await mod.addPoints(CLUB, 26, 2)
+
+    expect(JSON.parse(store.get("clubs:points")).clubs[CLUB]).toEqual({
+      points: 346,
+      visits: 9,
+    })
   })
 })
