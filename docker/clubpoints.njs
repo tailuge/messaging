@@ -20,7 +20,7 @@ const KV_KEY = "clubs:points";
 // njs shared-dict TTL is not involved here: this cache is a module variable,
 // per worker process.
 const CACHE_TTL_MS = 60 * 1000;
-const CLUB_ID_RE = /^[a-z0-9-]{1,32}$/;
+const MAX_CLUB_NAME = 16;
 const MAX_POINTS = 1000;
 
 // Per-process cache: { value, loadedAt }, plus the shared promise for an
@@ -130,7 +130,7 @@ function getPoints() {
 
 // Pure copy-and-add: the input value is not changed, so a failed KV write
 // leaves the cache as it was.
-function withAddedPoints(value, clubId, points, nowIso) {
+function withAddedPoints(value, clubName, points, nowIso) {
     const clubs = {};
     const ids = Object.keys(value.clubs);
     for (let i = 0; i < ids.length; i += 1) {
@@ -140,11 +140,11 @@ function withAddedPoints(value, clubId, points, nowIso) {
             visits: parseInt(rec && rec.visits, 10) || 0,
         };
     }
-    const existing = clubs[clubId];
+    const existing = clubs[clubName];
     const total = (existing ? existing.points : 0) + points;
     // Each added points entry counts as one visit.
     const visits = (existing ? existing.visits : 0) + 1;
-    clubs[clubId] = { points: total, visits: visits };
+    clubs[clubName] = { points: total, visits: visits };
     return {
         version: typeof value.version === "number" ? value.version : 1,
         updatedAt: nowIso,
@@ -152,23 +152,23 @@ function withAddedPoints(value, clubId, points, nowIso) {
     };
 }
 
-async function applyAdd(clubId, points) {
+async function applyAdd(clubName, points) {
     const current = await getPoints();
     const nowIso = new Date().toISOString();
-    const next = withAddedPoints(current, clubId, points, nowIso);
+    const next = withAddedPoints(current, clubName, points, nowIso);
     await kvPoints.redis("SET", KV_KEY, JSON.stringify(next));
     cache = { value: next, loadedAt: Date.now() };
     return {
-        clubId: clubId,
-        points: next.clubs[clubId].points,
-        visits: next.clubs[clubId].visits,
+        clubName: clubName,
+        points: next.clubs[clubName].points,
+        visits: next.clubs[clubName].visits,
         updatedAt: nowIso,
     };
 }
 
-function addPoints(clubId, points) {
+function addPoints(clubName, points) {
     const run = writeQueue.then(function () {
-        return applyAdd(clubId, points);
+        return applyAdd(clubName, points);
     });
     // The queue moves on even if this write failed.
     writeQueue = run.catch(function () {});
@@ -192,15 +192,15 @@ async function addClubPoints(r) {
     if (!body || typeof body !== "object") {
         return json(r, 400, { error: "Body must be JSON" });
     }
-    const clubId = body.clubId;
-    if (typeof clubId !== "string" || !CLUB_ID_RE.test(clubId)) {
-        return json(r, 400, { error: "clubId must match ^[a-z0-9-]{1,32}$" });
+    const clubName = body.clubName;
+    if (typeof clubName !== "string" || clubName.length < 1 || clubName.length > MAX_CLUB_NAME) {
+        return json(r, 400, { error: "clubName must be a non-empty string of at most " + MAX_CLUB_NAME + " characters" });
     }
     const points = body.points;
     if (typeof points !== "number" || !Number.isInteger(points) || points < 1 || points > MAX_POINTS) {
         return json(r, 400, { error: "points must be a whole number from 1 to " + MAX_POINTS });
     }
-    await addPoints(clubId, points);
+    await addPoints(clubName, points);
     // Success has no body; the client refreshes the list with GET if it needs
     // the new totals.
     r.headersOut['Content-Type'] = 'text/plain';

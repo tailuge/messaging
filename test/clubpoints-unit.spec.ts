@@ -71,10 +71,11 @@ function fakeRequest(method: string, body: unknown = "", headers: any = {}) {
   return r
 }
 
+const CLUB = "까치당구클럽"
 const SEED = JSON.stringify({
   version: 1,
   updatedAt: "2026-12-19T09:00:00.000Z",
-  clubs: { kkachi: { points: 320, visits: 7 } },
+  clubs: { [CLUB]: { points: 320, visits: 7 } },
 })
 
 describe("clubpoints", () => {
@@ -84,7 +85,7 @@ describe("clubpoints", () => {
     const first = fakeRequest("GET")
     await mod.listPoints(first)
     expect(first.answered[0].status).toBe(200)
-    expect(JSON.parse(first.answered[0].payload).clubs.kkachi.points).toBe(320)
+    expect(JSON.parse(first.answered[0].payload).clubs[CLUB].points).toBe(320)
     expect(first.headersOut["ETag"]).toBeTruthy()
     expect(first.headersOut["Cache-Control"]).toBe("private, no-cache")
 
@@ -116,11 +117,11 @@ describe("clubpoints", () => {
     })
     await mod.getPoints()
 
-    const r = fakeRequest("POST", { clubId: "kkachi", points: 25 })
+    const r = fakeRequest("POST", { clubName: CLUB, points: 25 })
     await mod.addClubPoints(r)
     expect(r.answered[0].status).toBe(200)
     expect(r.answered[0].payload).toBeUndefined()
-    expect(JSON.parse(store.get("clubs:points")).clubs.kkachi).toEqual({
+    expect(JSON.parse(store.get("clubs:points")).clubs[CLUB]).toEqual({
       points: 345,
       visits: 8,
     })
@@ -129,31 +130,53 @@ describe("clubpoints", () => {
     const before = calls.length
     const list = fakeRequest("GET")
     await mod.listPoints(list)
-    expect(JSON.parse(list.answered[0].payload).clubs.kkachi).toEqual({
+    expect(JSON.parse(list.answered[0].payload).clubs[CLUB]).toEqual({
       points: 345,
       visits: 8,
     })
     expect(calls.length).toBe(before)
 
-    // A new club starts at the posted points with one visit.
-    const r2 = fakeRequest("POST", { clubId: "new-club", points: 10 })
+    // A new club name starts at the posted points with one visit.
+    const r2 = fakeRequest("POST", { clubName: "새 클럽", points: 10 })
     await mod.addClubPoints(r2)
     expect(r2.answered[0].status).toBe(200)
     const list2 = fakeRequest("GET")
     await mod.listPoints(list2)
-    expect(JSON.parse(list2.answered[0].payload).clubs["new-club"]).toEqual({
+    expect(JSON.parse(list2.answered[0].payload).clubs["새 클럽"]).toEqual({
       points: 10,
       visits: 1,
     })
   })
 
-  test("POST rejects bad ids and points without touching KV", async () => {
-    const { mod, calls } = loadClubPoints()
-    const badId = fakeRequest("POST", { clubId: "Bad Id!", points: 5 })
-    await mod.addClubPoints(badId)
-    expect(badId.answered[0].status).toBe(400)
+  test("POST accepts any non-empty name up to 16 characters", async () => {
+    const { mod } = loadClubPoints()
+    const fifteen = "ビリヤード ARAI 本店" // 13 characters
+    const sixteen = "0123456789abcdef"
+    for (const clubName of [fifteen, sixteen]) {
+      const r = fakeRequest("POST", { clubName, points: 5 })
+      await mod.addClubPoints(r)
+      expect(r.answered[0].status).toBe(200)
+    }
+  })
 
-    const badPoints = fakeRequest("POST", { clubId: "kkachi", points: -1 })
+  test("POST rejects bad names and points without touching KV", async () => {
+    const { mod, calls } = loadClubPoints()
+    const emptyName = fakeRequest("POST", { clubName: "", points: 5 })
+    await mod.addClubPoints(emptyName)
+    expect(emptyName.answered[0].status).toBe(400)
+
+    const longName = fakeRequest("POST", {
+      clubName: "0123456789abcdefg",
+      points: 5,
+    })
+    await mod.addClubPoints(longName)
+    expect(longName.answered[0].status).toBe(400)
+
+    const noName = fakeRequest("POST", { points: 5 })
+    await mod.addClubPoints(noName)
+    expect(noName.answered[0].status).toBe(400)
+
+    const badPoints = fakeRequest("POST", { clubName: CLUB, points: -1 })
     await mod.addClubPoints(badPoints)
     expect(badPoints.answered[0].status).toBe(400)
 
@@ -171,8 +194,8 @@ describe("clubpoints", () => {
     await mod.getPoints()
     failNextSet()
 
-    await expect(mod.addPoints("kkachi", 25)).rejects.toThrow("kv down")
+    await expect(mod.addPoints(CLUB, 25)).rejects.toThrow("kv down")
     const value = await mod.getPoints()
-    expect(value.clubs.kkachi.points).toBe(320)
+    expect(value.clubs[CLUB].points).toBe(320)
   })
 })

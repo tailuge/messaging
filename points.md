@@ -27,13 +27,14 @@ Value: one JSON object.
   "version": 1,
   "updatedAt": "2026-12-19T10:00:00.000Z",
   "clubs": {
-    "kkachi": { "points": 320, "visits": 12 },
-    "yongin": { "points": 140, "visits": 5 }
+    "까치당구클럽": { "points": 320, "visits": 12 },
+    "라이온당구장": { "points": 140, "visits": 5 }
   }
 }
 ```
 
-- `clubs` maps club id (same as `data-id` in the map HTML) to its record.
+- `clubs` maps the club name (the `clubName` value in the map launch URL) to
+  its record. Any non-empty string of up to 16 characters is accepted.
 - `points` is the running total for that club.
 - `visits` counts how many times points were added to that club. It goes up
   by one on each POST.
@@ -51,7 +52,7 @@ Returns the whole list.
 {
   "updatedAt": "2026-12-19T10:00:00.000Z",
   "clubs": {
-    "kkachi": { "points": 320, "visits": 12 }
+    "까치당구클럽": { "points": 320, "visits": 12 }
   }
 }
 ```
@@ -71,7 +72,7 @@ Adds points to one club.
 Request:
 
 ```json
-{ "clubId": "kkachi", "points": 25 }
+{ "clubName": "까치당구클럽", "points": 25 }
 ```
 
 Response `200` with no body. The client calls GET to read the new totals.
@@ -79,7 +80,8 @@ The list response always carries both `points` and `visits` for every club.
 
 Validation:
 
-- `clubId`: required, `^[a-z0-9-]{1,32}$`. An unknown id creates a new record.
+- `clubName`: required, a non-empty string of at most 16 characters. An
+  unknown name creates a new record.
 - `points`: required, whole number, `1` to `1000`. Negative values are
   rejected so a client cannot subtract.
 - Wrong body: `400` with `{ "error": "..." }`.
@@ -167,14 +169,15 @@ same.
 ## Page integration
 
 - On load, the map page calls `GET /api/clubs/points` once. No polling.
-- The page renders only the clubs in its HTML. A club id in the response that
-  matches a club in the HTML (`data-id`) shows that record's `points` and
-  `visits`. Any other entry is discarded.
+- The page renders only the clubs in its HTML. A name in the response that
+  matches the `clubName` the page sends for that club (`name` on `kmap.html`,
+  `japaneseName` on `index.html`) shows that record's `points` and `visits`.
+  Any other entry is discarded.
 - Clubs with no matching entry show `0` for points and visits.
 - The list is built after the points request settles, so the HTML holds no
   temporary point values.
-- After a game win, the game calls `POST /api/clubs/points` with the club id
-  and the points scored.
+- After a game win, the game calls `POST /api/clubs/points` with the club
+  name (the `clubName` URL value) and the points scored.
 
 ## Pending club requests
 
@@ -224,6 +227,6 @@ GET on load and on its refresh button.
 
 - Is a 60 second cache TTL right, or should it be longer to cut KV reads
   further?
-- Should an unknown `clubId` on `POST` be accepted or rejected?
+- Should an unknown `clubName` on `POST` be accepted or rejected?
 - Are negative points ever needed (for example to correct a mistake)? The
   design rejects them by default.
