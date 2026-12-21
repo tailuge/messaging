@@ -15,7 +15,7 @@ const estimateResponseHeaderBytes = upstash.estimateResponseHeaderBytes;
 const ROUTE_SLUG = "clubs-pending";
 const KV_KEY = "clubs:pending";
 const MAX_NAME = 12;
-const MAX_URL = 500;
+const MAX_NOTES = 256;
 
 function logPending(message) {
     ngx.log(ngx.ERR, "CLUB-PENDING: " + message);
@@ -56,9 +56,18 @@ function parsePending(raw) {
     if (!value || typeof value !== "object" || !Array.isArray(value.pending)) {
         return emptyPending();
     }
+    // Rows are name, notes and createdAt only; any older url field is dropped.
+    const pending = value.pending.map(function (row) {
+        const obj = row && typeof row === "object" ? row : {};
+        return {
+            name: typeof obj.name === "string" ? obj.name : "",
+            notes: typeof obj.notes === "string" ? obj.notes : "",
+            createdAt: typeof obj.createdAt === "string" ? obj.createdAt : "",
+        };
+    });
     return {
         version: typeof value.version === "number" ? value.version : 1,
-        pending: value.pending,
+        pending: pending,
     };
 }
 
@@ -87,12 +96,12 @@ async function addPending(r) {
     if (!name || name.length > MAX_NAME) {
         return json(r, 400, { error: "name must be 1 to " + MAX_NAME + " characters" });
     }
-    const url = typeof body.url === "string" ? body.url.trim() : "";
-    if (!/^https?:\/\/\S+$/i.test(url) || url.length > MAX_URL) {
-        return json(r, 400, { error: "url must start with http:// or https://" });
+    const notes = typeof body.notes === "string" ? body.notes.trim() : "";
+    if (notes.length > MAX_NOTES) {
+        return json(r, 400, { error: "notes must be at most " + MAX_NOTES + " characters" });
     }
     const current = await readPending();
-    current.pending.push({ name: name, url: url, createdAt: new Date().toISOString() });
+    current.pending.push({ name: name, notes: notes, createdAt: new Date().toISOString() });
     await kvPending.redis("SET", KV_KEY, JSON.stringify(current));
     logPending("added name=" + name);
     // Success has no body; the dashboard reads the list with GET.
@@ -101,4 +110,4 @@ async function addPending(r) {
     return r.return(200);
 }
 
-export default { listPending, addPending, readPending, parsePending, KV_KEY };
+export default { listPending, addPending, readPending, parsePending, KV_KEY, MAX_NOTES };

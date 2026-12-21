@@ -73,7 +73,7 @@ describe("clubpending", () => {
 
     const post = fakeRequest("POST", {
       name: "까치당구클럽",
-      url: "https://example.com",
+      notes: "유튜브 채널 https://youtube.com/@club",
     })
     await mod.addPending(post)
     expect(post.answered[0].status).toBe(200)
@@ -81,7 +81,7 @@ describe("clubpending", () => {
 
     const post2 = fakeRequest("POST", {
       name: "Second",
-      url: "https://second.example.com",
+      notes: "",
     })
     await mod.addPending(post2)
     expect(post2.answered[0].status).toBe(200)
@@ -89,7 +89,8 @@ describe("clubpending", () => {
     const saved = JSON.parse(store.get("clubs:pending"))
     expect(saved.pending).toHaveLength(2)
     expect(saved.pending[0].name).toBe("까치당구클럽")
-    expect(saved.pending[0].url).toBe("https://example.com")
+    expect(saved.pending[0].notes).toBe("유튜브 채널 https://youtube.com/@club")
+    expect(saved.pending[0].url).toBeUndefined()
     expect(typeof saved.pending[0].createdAt).toBe("string")
 
     const list = fakeRequest("GET")
@@ -97,34 +98,84 @@ describe("clubpending", () => {
     expect(JSON.parse(list.answered[0].payload).pending).toEqual(saved.pending)
   })
 
-  test("POST rejects bad name, url and JSON without touching KV", async () => {
+  test("POST rejects bad name, long notes and JSON without touching KV", async () => {
     const { mod, store } = loadClubPending()
 
     const badName = fakeRequest("POST", {
       name: "",
-      url: "https://example.com",
+      notes: "x",
     })
     await mod.addPending(badName)
     expect(badName.answered[0].status).toBe(400)
 
     const longName = fakeRequest("POST", {
       name: "1234567890123",
-      url: "https://example.com",
+      notes: "x",
     })
     await mod.addPending(longName)
     expect(longName.answered[0].status).toBe(400)
 
-    const badUrl = fakeRequest("POST", {
+    const longNotes = fakeRequest("POST", {
       name: "Club",
-      url: "example.com",
+      notes: "x".repeat(257),
     })
-    await mod.addPending(badUrl)
-    expect(badUrl.answered[0].status).toBe(400)
+    await mod.addPending(longNotes)
+    expect(longNotes.answered[0].status).toBe(400)
 
     const notJson = fakeRequest("POST", "nope")
     await mod.addPending(notJson)
     expect(notJson.answered[0].status).toBe(400)
 
     expect(store.size).toBe(0)
+  })
+
+  test("POST accepts empty notes and ignores a legacy url field", async () => {
+    const { mod, store } = loadClubPending()
+
+    const withNotes = fakeRequest("POST", {
+      name: "Club",
+      notes: "유튜브 채널 https://youtube.com/@club",
+    })
+    await mod.addPending(withNotes)
+    expect(withNotes.answered[0].status).toBe(200)
+
+    const legacyUrl = fakeRequest("POST", {
+      name: "Legacy",
+      url: "not-a-url",
+      notes: "",
+    })
+    await mod.addPending(legacyUrl)
+    expect(legacyUrl.answered[0].status).toBe(200)
+
+    const saved = JSON.parse(store.get("clubs:pending"))
+    expect(saved.pending).toHaveLength(2)
+    expect(saved.pending[0].notes).toBe("유튜브 채널 https://youtube.com/@club")
+    expect(saved.pending[0].url).toBeUndefined()
+    expect(saved.pending[1].notes).toBe("")
+    expect(saved.pending[1].url).toBeUndefined()
+  })
+
+  test("GET drops a legacy url field from stored rows", async () => {
+    const seed = JSON.stringify({
+      version: 1,
+      pending: [
+        {
+          name: "Old",
+          url: "https://example.com",
+          notes: "note",
+          createdAt: "2026-12-19T10:00:00.000Z",
+        },
+      ],
+    })
+    const { mod } = loadClubPending({ seed: { "clubs:pending": seed } })
+    const r = fakeRequest("GET")
+    await mod.listPending(r)
+    expect(JSON.parse(r.answered[0].payload).pending).toEqual([
+      {
+        name: "Old",
+        notes: "note",
+        createdAt: "2026-12-19T10:00:00.000Z",
+      },
+    ])
   })
 })

@@ -187,7 +187,7 @@ KV value:
   "pending": [
     {
       "name": "까치당구클럽",
-      "url": "https://example.com",
+      "notes": "유튜브 채널 https://youtube.com/@club",
       "createdAt": "2026-12-19T10:00:00.000Z"
     }
   ]
@@ -196,7 +196,9 @@ KV value:
 
 ### `GET /api/clubs/pending`
 
-Returns `{ "pending": [...] }` with `Cache-Control: no-store`.
+Returns `{ "pending": [...] }` with `Cache-Control: no-store`. Each row has
+`name`, `notes` and `createdAt` only. A stored row's older `url` field is
+dropped on read.
 
 ### `POST /api/clubs/pending`
 
@@ -205,7 +207,7 @@ Adds one row to the list.
 Request:
 
 ```json
-{ "name": "까치당구클럽", "url": "https://example.com" }
+{ "name": "까치당구클럽", "notes": "유튜브 채널 https://youtube.com/@club" }
 ```
 
 Response `200` with no body.
@@ -213,7 +215,7 @@ Response `200` with no body.
 Validation:
 
 - `name`: required, 1 to 12 characters.
-- `url`: required, starts with `http://` or `https://`, up to 500 characters.
+- `notes`: optional, up to 256 characters. A `url` field in the body is ignored.
 
 `src/client/dashboard.html` has a Pending clubs panel that reads the list with
 GET on load and on its refresh button.

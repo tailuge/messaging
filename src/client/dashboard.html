@@ -444,7 +444,7 @@
               <thead>
                 <tr>
                   <th scope="col">Name</th>
-                  <th scope="col">URL</th>
+                  <th scope="col">Notes</th>
                   <th scope="col">Added</th>
                 </tr>
               </thead>
@@ -706,7 +706,7 @@
               const added = row.createdAt
                 ? new Date(row.createdAt).toLocaleString()
                 : "-"
-              return `<tr><td>${escapeHtml(row.name || "")}</td><td class="cities-col">${escapeHtml(row.url || "")}</td><td>${escapeHtml(added)}</td></tr>`
+              return `<tr><td>${escapeHtml(row.name || "")}</td><td class="cities-col">${escapeHtml(row.notes || "")}</td><td>${escapeHtml(added)}</td></tr>`
             })
             .join("")
         } catch (error) {
