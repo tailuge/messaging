@@ -43,7 +43,7 @@
     <meta property="og:locale" content="ko_KR" />
     <meta
       property="og:url"
-      content="https://billiards.tailuge.workers.dev/map/"
+      content="https://billiards.tailuge.workers.dev/map/kmap"
     />
     <meta
       property="og:image"
@@ -458,8 +458,8 @@
         background: var(--surface);
       }
 
-      /* Section headings inside the directory (놀이 방법, 3쿠션 놀이 방법,
-             마지막으로, the language list). These open prose, so they take
+      /* Section headings inside the directory (놀이 방법 etc). These open
+         prose, so they take
          the masthead's mincho at reading size rather than the muted label
          treatment the index heading below uses — otherwise every section of
          the sheet looks like the same kind of thing. */
@@ -516,10 +516,13 @@
         font-weight: 200;
       }
 
+      /* The links sit on one line under the name, and the address takes the
+         row below it. The address has no label: it reads as the address. */
       .club dl {
-        display: grid;
-        grid-template-columns: auto 1fr;
-        gap: 2px 0.7rem;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 2px 0.8rem;
         margin: 0;
         color: var(--text-soft);
         font-size: 0.75rem;
@@ -532,6 +535,7 @@
       }
 
       .club dd {
+        flex: 0 0 100%;
         margin: 0;
 
         /* Long URLs break anywhere rather than widen the panel. */
@@ -576,100 +580,6 @@
       }
 
       .clubs-note li + li {
-        margin-top: 0.35rem;
-      }
-
-      /* The "how to play three-cushion" primer that follows the challenge
-         instructions: the same spanned, two-column preface treatment as
-         .clubs-note, plus the game's own screenshot. flow-root contains the
-         floated figure so the section's rule and padding sit below the image
-         rather than beside it. */
-      .clubs-howto {
-        display: flow-root;
-        column-span: all;
-        margin-bottom: 0.9rem;
-        padding-bottom: 0.9rem;
-        border-bottom: 1px solid var(--border-light);
-      }
-
-      /* Japanese reads better with looser leading than the stories' 1.7, and
-         the measure is capped because the note spans both columns. */
-      .clubs-howto p,
-      .clubs-howto ol {
-        max-width: 42rem;
-        margin: 0;
-        color: var(--text-soft);
-        font-size: 0.78rem;
-        line-height: 1.8;
-      }
-
-      .clubs-howto ol {
-        padding-left: 1.3rem;
-      }
-
-      .clubs-howto li + li {
-        margin-top: 0.35rem;
-      }
-
-      /* The game's own screenshot, served from the same host as the game the
-         primer links to, so it shows the real table rather than a drawing. It
-         floats right on a wide panel and drops below the steps on a narrow one
-         (see the media query). */
-      .clubs-howto figure {
-        float: right;
-        width: 18rem;
-        max-width: 45%;
-        margin: 0 0 0.6rem 0.8rem;
-      }
-
-      .clubs-howto img {
-        display: block;
-        width: 100%;
-        height: auto;
-        border: 1px solid var(--border);
-        border-radius: 6px;
-      }
-
-      .clubs-howto figcaption {
-        margin-top: 4px;
-        color: var(--muted);
-        font-size: 0.7rem;
-        text-align: right;
-      }
-
-      /* The closing note: how a hall gets onto the list, and the author's
-         thanks. Spans both columns and rules off from the entries above, the
-         mirror of .clubs-note's rule under its preface. */
-      .clubs-help {
-        column-span: all;
-        margin-top: 0.9rem;
-        padding-top: 0.9rem;
-        border-top: 1px solid var(--border-light);
-      }
-
-      /* Japanese reads better with looser leading than the stories' 1.7, and
-         the measure is capped because the note spans both columns. */
-      .clubs-help p {
-        max-width: 42rem;
-        margin: 0;
-        color: var(--text-soft);
-        font-size: 0.78rem;
-        line-height: 1.8;
-      }
-
-      /* The language list that closes the index: the note's measure and size,
-         indented like the instructions' lists so the entry text still reads as
-         prose rather than as another column of halls. */
-      .clubs-help ul {
-        max-width: 42rem;
-        margin: 0;
-        padding-left: 1.1rem;
-        color: var(--text-soft);
-        font-size: 0.78rem;
-        line-height: 1.8;
-      }
-
-      .clubs-help li + li {
         margin-top: 0.35rem;
       }
 
@@ -1011,6 +921,7 @@
          the effect to the raster tiles' own pixels — the markers, labels and
          Leaflet's chrome are separate panes painted on top and keep the exact
          colours their contrast ratios were measured against. */
+
       /* The line's stations are context rather than the point of the page, so
          their labels are bare text — no chip, border or arrow — in the line's
          own yellow-green. Against the dark tiles that green is 9.2:1,
@@ -1138,8 +1049,7 @@
          `a` rule needs ascending specificity (stylelint
          no-descending-specificity). */
       .clubs-panel .club-meta a,
-      .clubs-panel .club-story a,
-      .clubs-panel .clubs-help a {
+      .clubs-panel .club-story a {
         color: var(--accent);
 
         /* Underlined because a link beside prose must not rely on colour alone
@@ -1153,8 +1063,7 @@
       }
 
       .clubs-panel .club-meta a:hover,
-      .clubs-panel .club-story a:hover,
-      .clubs-panel .clubs-help a:hover {
+      .clubs-panel .club-story a:hover {
         color: var(--accent-hover);
         text-decoration-color: currentcolor;
       }
@@ -1458,15 +1367,6 @@
         .clubs-panel {
           column-count: 1;
         }
-
-        /* The panel is one narrow column here, so the screenshot drops below
-           the steps at full width instead of squeezing the prose beside it. */
-        .clubs-howto figure {
-          float: none;
-          width: auto;
-          max-width: 100%;
-          margin: 0.5rem 0 0;
-        }
       }
     </style>
   </head>
@@ -1556,19 +1456,10 @@
               목록에서 동네 당구장을 찾아 게임 한 판 어때요? 플레이할 때마다
               포인트가 그 클럽의 총점에 쏙쏙 더해지고, 클럽 순위도 쭉 올라가요.
               좋아하는 클럽이 있다면 많이많이 플레이해서 응원해 주세요. 한국의
-              모든 당구장을 다 돌아다니는 것도 잊지 마시고요!
+              모든 당구장을 다 돌아다니는 것도 잊지 마시고요! 그리고 우리 동네
+              당구장이나 학교가 보이지 않는다면, 부담 갖지 말고 편하게 ‘내
+              당구장 추가’로 알려 주세요. 금방 함께할 수 있어요!
             </p>
-          </section>
-
-          <!-- How to play the game itself, as opposed to how the map challenge
-               above works. The steps name the touch controls explicitly (drag
-               to aim, then set spin and power) and reassure that a near miss
-               still scores, because the game credits a hit within a ball's
-               width — the point the game's own Japanese page makes, and the
-               reason a miss is less stressful than it sounds. The screenshot
-               is the same one that page uses, served from the game's host. -->
-          <section class="clubs-howto" lang="ko">
-            <h2>3쿠션 놀이 방법</h2>
           </section>
 
           <article
@@ -1590,7 +1481,6 @@
                   >지도</a
                 >
               </dt>
-              <dt>주소</dt>
               <dd data-field="address" lang="ko">
                 대한민국, 서울특별시 강서구, 화곡동 339-15 2층
               </dd>
@@ -1618,7 +1508,6 @@
                   >지도</a
                 >
               </dt>
-              <dt>주소</dt>
               <dd data-field="address" lang="ko">
                 대한민국, 경기도 용인시 기흥구, 새천년로16번길 7 4층
               </dd>
@@ -1649,7 +1538,6 @@
                   >지도</a
                 >
               </dt>
-              <dt>주소</dt>
               <dd data-field="address" lang="ko">
                 대한민국, 인천광역시 남동구, 장수서창동 664-1 401호 4층
               </dd>
@@ -1680,7 +1568,6 @@
                   >지도</a
                 >
               </dt>
-              <dt>주소</dt>
               <dd data-field="address" lang="ko">
                 대한민국, 대구광역시 북구, 관음동 1383-5 5층
               </dd>
@@ -1710,7 +1597,6 @@
                   >지도</a
                 >
               </dt>
-              <dt>주소</dt>
               <dd data-field="address" lang="ko">
                 대한민국, 대구광역시 달서구, 호산동 168-1 2층
               </dd>
@@ -1732,7 +1618,6 @@
                   >지도</a
                 >
               </dt>
-              <dt>주소</dt>
               <dd data-field="address" lang="ko">
                 대한민국, 서울특별시 종로구, 관수동
               </dd>
@@ -1754,7 +1639,6 @@
                   >지도</a
                 >
               </dt>
-              <dt>주소</dt>
               <dd data-field="address" lang="ko">
                 대한민국, 서울특별시 강서구, 화곡동 1031-1 2층
               </dd>
@@ -1776,7 +1660,6 @@
                   >지도</a
                 >
               </dt>
-              <dt>주소</dt>
               <dd data-field="address" lang="ko">
                 대한민국, 서울특별시 동대문구, 장안동 306-3 지하
               </dd>
@@ -1798,7 +1681,6 @@
                   >지도</a
                 >
               </dt>
-              <dt>주소</dt>
               <dd data-field="address" lang="ko">
                 대한민국, 서울특별시 송파구, 송이로 194 래미안빌딩 4F
               </dd>
@@ -1820,82 +1702,12 @@
                   >지도</a
                 >
               </dt>
-              <dt>주소</dt>
               <dd data-field="address" lang="ko">
                 대한민국, 경기도 하남시, 덕풍동 744-2 풍산캐슬빌딩 10층
                 1001호-1005호
               </dd>
             </dl>
           </article>
-
-          <!-- The closing note: how a hall gets onto the list, the author's
-               thanks to everyone who made the years in Tokyo what they were,
-               and a link to the blog post those memories are collected in —
-               the same Ameblo entry the lobby's site index carries, tagged
-               lang="ja" for the Japanese title. It is inside the directory so
-               it opens with it, and it is not a .club, so the map script
-               leaves it alone (it reads no field from it). The prose is one
-               unwrapped line because a wrapped source line renders as a space
-               between Japanese characters. -->
-          <section class="clubs-help" lang="ko">
-            <h2>마지막으로</h2>
-          </section>
-
-          <!-- The localised pages the lobby and front page index. This page
-               lives in /map/, so the links step up a directory; each entry
-               carries its own lang. -->
-          <section class="clubs-help">
-            <h2>Play Billiards in Your Language</h2>
-            <ul>
-              <li>
-                <a href="../korean" lang="ko">무료 당구 게임 — 온라인 당구</a>
-                — 3쿠션, 4구(사구), 포켓볼을 브라우저에서 무료로 즐기세요.
-                설치나 회원가입 없이 바로 플레이할 수 있습니다.
-                <a href="https://blog.naver.com/jasuil/224416229214"
-                  >네이버 블로그</a
-                >,
-                <a href="https://news11213.tistory.com/1">티스토리 블로그</a>.
-              </li>
-              <li>
-                <a href="../japanese" lang="ja"
-                  >無料ビリヤードゲーム・オンラインビリヤード</a
-                >
-                —
-                ブラウザで無料のビリヤードゲームをプレイ。3クッション（スリークッション）や
-                9ボールなどを、ダウンロード・会員登録なしで楽しめます。
-                <a
-                  href="https://ameblo.jp/tailuge/entry-12981511558.html"
-                  lang="ja"
-                  >日本でのビリヤードの思い出</a
-                >
-                もご覧ください。
-              </li>
-              <li>
-                <a href="../chinese" lang="zh">免費線上斯諾克</a> —
-                免安裝、免註冊，手機也能玩。
-              </li>
-              <li>
-                <a href="../turkish" lang="tr">Ücretsiz online bilardo</a>
-                — 3 bant karambol, gerçekçi fizik, kayıt gerekmez.
-              </li>
-              <li>
-                <a href="../german" lang="de">Kostenloses 3-Band-Billard</a>
-                — ohne Download und Anmeldung im Browser.
-              </li>
-              <li>
-                <a href="../spanish" lang="es">Billar a tres bandas gratis</a>
-                — sin descargas ni registro, también en el móvil.
-              </li>
-              <li>
-                <a href="../dutch" lang="nl">Online driebanden spelen</a>
-                — gratis carambole in je browser.
-              </li>
-              <li>
-                <a href="../vietnamese" lang="vi">Game bi-a 3 băng</a> — miễn
-                phí, không cần cài đặt hay đăng ký.
-              </li>
-            </ul>
-          </section>
         </div>
       </details>
     </footer>
@@ -2103,7 +1915,13 @@
         zoomControl: false,
       }).setView(appHomeView.center, appHomeView.zoom);
 
-      L.control.zoom({ zoomInTitle: "확대", zoomOutTitle: "축소" }).addTo(map);
+      L.control
+        .zoom({
+          position: "topright",
+          zoomInTitle: "확대",
+          zoomOutTitle: "축소",
+        })
+        .addTo(map);
 
       // CARTO "Dark Matter" tiles, so the map matches the dark page. The
       // keyless dark_all URL only returns a watermark placeholder, hence the key.

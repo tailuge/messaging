@@ -42,7 +42,7 @@ function json(r, status, obj) {
 }
 
 function emptyPending() {
-    return { version: 1, pending: [] };
+    return { pending: [] };
 }
 
 function parsePending(raw) {
@@ -65,10 +65,7 @@ function parsePending(raw) {
             createdAt: typeof obj.createdAt === "string" ? obj.createdAt : "",
         };
     });
-    return {
-        version: typeof value.version === "number" ? value.version : 1,
-        pending: pending,
-    };
+    return { pending: pending };
 }
 
 async function readPending() {

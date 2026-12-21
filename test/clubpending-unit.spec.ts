@@ -87,6 +87,7 @@ describe("clubpending", () => {
     expect(post2.answered[0].status).toBe(200)
 
     const saved = JSON.parse(store.get("clubs:pending"))
+    expect(saved.version).toBeUndefined()
     expect(saved.pending).toHaveLength(2)
     expect(saved.pending[0].name).toBe("까치당구클럽")
     expect(saved.pending[0].notes).toBe("유튜브 채널 https://youtube.com/@club")
@@ -157,7 +158,6 @@ describe("clubpending", () => {
 
   test("GET drops a legacy url field from stored rows", async () => {
     const seed = JSON.stringify({
-      version: 1,
       pending: [
         {
           name: "Old",
