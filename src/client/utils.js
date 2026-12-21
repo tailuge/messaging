@@ -1,6 +1,6 @@
 import { html } from "lit"
 
-export const CLIENTVERSION = 1850
+export const CLIENTVERSION = 1852
 export const formatVersion = (v) =>
   `v${Math.floor(v / 100)}.${String(v % 100).padStart(2, "0")}`
 
