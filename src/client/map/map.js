@@ -4,6 +4,7 @@
 // page then uses as a plain element.
 import "../lobby-session.js"
 import "../topbar.js"
+import "./snes-hall.js"
 import { logUsage } from "../logusage.js"
 
 logUsage("map")

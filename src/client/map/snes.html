@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SNES Billiards Hall</title>
+    <link
+      rel="preconnect"
+      href="https://billiards-network.onrender.com"
+      crossorigin
+    />
+    <style>
+      :root {
+        --page-bg: #120d0a;
+        --page-border-light: #2a3033;
+        --page-text: #f4ebd8;
+        --page-muted: #a8aeab;
+        color-scheme: dark;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        padding: 0;
+        overflow: hidden;
+        background-color: var(--page-bg);
+        color: var(--page-text);
+        font-family:
+          "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", "Courier New",
+          sans-serif;
+      }
+
+      body {
+        display: flex;
+        flex-direction: column;
+        gap: 0.2rem;
+        padding: 0 1rem 1rem;
+      }
+
+      app-topbar,
+      header,
+      snes-hall {
+        width: 100%;
+        max-width: min(80rem, 100%);
+        margin-inline: auto;
+      }
+
+      /* Reserve the shared top bar's height before its deferred module upgrades
+         the custom element, so the panel does not jump. */
+      app-topbar {
+        display: block;
+        min-height: 40px;
+      }
+
+      header {
+        flex: 0 0 auto;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 0.4rem 0 0.55rem;
+        border-bottom: 1px solid var(--page-border-light);
+      }
+
+      h1 {
+        margin: 0;
+        font-size: clamp(1.2rem, 3vw, 1.5rem);
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        line-height: 1.2;
+      }
+
+      header p {
+        margin: 0.2rem 0 0;
+        color: var(--page-muted);
+        font-size: 0.75rem;
+        line-height: 1.4;
+      }
+
+      /* Reserve the panel's rounded border before the deferred module upgrades
+         <snes-hall>, so the canvas does not jump when the element first paints. */
+      snes-hall {
+        display: block;
+        margin-top: 0.4rem;
+      }
+
+      @media (width <= 520px) {
+        body {
+          padding: 0 0.5rem 0.5rem;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <lobby-session rule-type="snes" handoff>
+      <app-topbar></app-topbar>
+    </lobby-session>
+
+    <header>
+      <div class="masthead">
+        <h1>SNES Billiards Hall</h1>
+        <p>당구장 구경하기</p>
+      </div>
+    </header>
+
+    <snes-hall></snes-hall>
+
+    <script type="module" src="snes.js"></script>
+  </body>
+</html>
