@@ -8,8 +8,8 @@ import {
   shareOrCopy,
 } from "../utils.js"
 import { logUsage } from "../logusage.js"
+import "../lobby-session.js"
 import "../topbar.js"
-import "../remote-inbox.js"
 
 // One page view per load, recorded from the module's top level the way the map page does, so
 // every way in (a bare visit, a shared ?mode= link, a deck switch) counts once for "reveal".
@@ -1484,12 +1484,13 @@ class RevealApp extends LitElement {
     )
     return html`
       <div class="container">
-        <app-topbar
-          @theme-changed=${(e) => {
-            this._theme = e.detail
-          }}
-        ></app-topbar>
-        <remote-inbox></remote-inbox>
+        <lobby-session handoff>
+          <app-topbar
+            @theme-changed=${(e) => {
+              this._theme = e.detail
+            }}
+          ></app-topbar>
+        </lobby-session>
 
         <section class="intro">
           <div class="intro-head">

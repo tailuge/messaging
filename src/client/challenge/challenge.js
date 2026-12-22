@@ -2,8 +2,8 @@
 // site header (logo, user badge, lobby presence and the incoming-challenge
 // flag) so it matches the map and reveal pages, and drives the page's own
 // score/gallery behaviour.
+import "../lobby-session.js"
 import "../topbar.js"
-import "../remote-inbox.js"
 import { logUsage } from "../logusage.js"
 import {
   API_BASE,
@@ -144,8 +144,8 @@ function bindPresenceLobby(lobby) {
 document.addEventListener("lobby-ready", (event) => {
   bindPresenceLobby(event.detail?.lobby)
 })
-// The top bar may have joined before this module runs; bind to its lobby then.
-bindPresenceLobby(document.querySelector("app-topbar")?.lobby)
+// The session may have joined before this module runs; bind to its lobby then.
+bindPresenceLobby(document.querySelector("lobby-session")?.lobby)
 
 let currentIndex = -1
 // The dish the user picked from the collection; null means "follow the score".
@@ -634,12 +634,12 @@ function closeSagu() {
   // and leaves no frame behind to come back on a back press.
   unmountSaguFrame()
   // The iframe is gone, so chat and challenges are this page's again at once.
-  document.querySelector("app-topbar")?.resumeMessages?.()
+  document.querySelector("lobby-session")?.resumeMessages?.()
   // The page's own presence went out with the iframe's leave; resume it (heartbeat
   // plus an immediate publish) once that leave has landed, rather than leaving the
   // player missing until the record expires or the player changes tabs.
   setTimeout(() => {
-    document.querySelector("app-topbar")?.resumePresence?.()
+    document.querySelector("lobby-session")?.resumePresence?.()
   }, PRESENCE_REFRESH_MS)
 }
 
@@ -739,10 +739,10 @@ function startSaguRun() {
   hideHiscorePopover()
   // The game iframe publishes its own presence under this page's userId, so this
   // page stops heartbeating while it is open rather than overwriting that record.
-  document.querySelector("app-topbar")?.pausePresence?.()
+  document.querySelector("lobby-session")?.pausePresence?.()
   // It also reads chat and challenges itself while it is open, so this page drops
   // them for the length of the game instead of opening its own windows.
-  document.querySelector("app-topbar")?.pauseMessages?.()
+  document.querySelector("lobby-session")?.pauseMessages?.()
   mountSaguFrame(saguUrl())
   saguOverlay.classList.add("active")
 }

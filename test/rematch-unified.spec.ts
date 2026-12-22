@@ -45,6 +45,7 @@ jest.mock("../src/client/logusage.js", () => ({
 }))
 
 jest.mock("../src/client/styles.js", () => ({
+  THEME_VARS: "",
   SHARED_STYLES: "",
   PLAYER_PANEL_STYLES: "",
   CHALLENGE_BANNER_STYLES: "",
@@ -296,10 +297,10 @@ describe("Unified Rematch Scenarios (newspec.md)", () => {
     })
   })
 
-  describe("OnlinePanel Rematch Option Extraction & Challenge Trigger", () => {
+  describe("LobbySession Rematch Option Extraction & Challenge Trigger", () => {
     let originalWindow: any
 
-    let onlinePanelConstructor: any
+    let lobbySessionConstructor: any
 
     beforeAll(() => {
       originalWindow = (globalThis as any).window
@@ -317,12 +318,12 @@ describe("Unified Rematch Scenarios (newspec.md)", () => {
         },
         customElements: {
           define: jest.fn().mockImplementation((name, ctor) => {
-            if (name === "online-panel") {
-              onlinePanelConstructor = ctor
+            if (name === "lobby-session") {
+              lobbySessionConstructor = ctor
             }
           }),
           get: jest.fn().mockImplementation((name) => {
-            if (name === "online-panel") return onlinePanelConstructor
+            if (name === "lobby-session") return lobbySessionConstructor
             return null
           }),
         },
@@ -363,8 +364,8 @@ describe("Unified Rematch Scenarios (newspec.md)", () => {
     })
 
     it("should parse whitelisted rematch options and trigger challenge with them", async () => {
-      await import("../src/client/online-panel.js" as any)
-      const panel = new (customElements.get("online-panel") as any)()
+      await import("../src/client/lobby-session.js" as any)
+      const panel = new (customElements.get("lobby-session") as any)()
 
       // Connect and verify that the auto-challenge triggers challenge call with correct options
       await panel._connect()
@@ -418,8 +419,8 @@ describe("Unified Rematch Scenarios (newspec.md)", () => {
       ;(window.location as any).search =
         "?opponent.userId=bob&opponent.userName=Bob&ruletype=eightball&tournamentId=arena-hourly-20260910-0800"
 
-      await import("../src/client/online-panel.js" as any)
-      const panel = new (customElements.get("online-panel") as any)()
+      await import("../src/client/lobby-session.js" as any)
+      const panel = new (customElements.get("lobby-session") as any)()
 
       await panel._connect()
       await new Promise((resolve) => setTimeout(resolve, 30))

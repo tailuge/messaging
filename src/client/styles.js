@@ -973,10 +973,6 @@ export const PLAYER_PANEL_STYLES = css`
     display: flex;
     flex-direction: column;
   }
-  :host([sidebar]) user-list {
-    flex: 1 1 auto;
-    min-height: 0;
-  }
   .panel-header {
     display: flex;
     align-items: center;
@@ -1035,77 +1031,10 @@ export const LOBBY_APP_STYLES = [
     :host::-webkit-scrollbar {
       display: none;
     }
-    h1 {
-      font-size: 1rem;
-      color: var(--text-dim);
-      text-align: left;
-      margin: 0;
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
-      flex-shrink: 0;
-    }
-    h1 a {
-      color: inherit;
-      text-decoration: none;
-    }
-    h1 a:hover {
-      text-decoration: underline;
-    }
-    h1 .version {
-      font-size: 0.65rem;
-      color: var(--text-dim);
-      margin-left: 0.25rem;
-      vertical-align: super;
-      font-weight: 200;
-    }
-    .topbar {
-      display: flex;
-      align-items: center;
-      flex-shrink: 0;
-      gap: 0.4rem;
-    }
-    .topbar .logo {
-      width: 32px;
-      height: 32px;
-      flex-shrink: 0;
-      filter: grayscale(100%);
-      opacity: 0.7;
-    }
-    .topbrand {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.4rem;
-      text-decoration: none;
-      color: inherit;
-      flex-shrink: 0;
-    }
-    .topbrand:hover {
-      opacity: 0.85;
-    }
-    .topbrand .logo {
-      opacity: 1;
-      transition: opacity 0.2s;
-    }
-    .topbar h1 {
-      flex: 1;
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      min-width: 0;
-    }
-    .topbar settings-modal {
-      flex-shrink: 0;
-    }
-    .topbar user-badge {
-      min-width: 0;
-    }
-    /* The name hint hangs off the badge. It is absolute inside this wrapper, so
-       it needs no measurement: the wrap is exactly as wide as the badge. */
-    .badge-wrap {
-      position: relative;
-      display: flex;
-      min-width: 0;
+    app-topbar {
+      width: 100%;
+      max-width: 900px;
+      margin: 0 auto;
     }
     .panel {
       background: var(--surface);

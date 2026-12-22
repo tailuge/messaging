@@ -1,16 +1,17 @@
 import { html } from "lit"
 import { I18nElement, i18n } from "./i18n.js"
 import { LOBBY_APP_STYLES } from "./styles.js"
+import { userStore } from "./user-store.js"
+import { gameUrl, GAME_LAUNCH_DELAY_MS } from "./utils.js"
+import { logUsage } from "./logusage.js"
+import "./lobby-session.js"
+import "./topbar.js"
 import "./solo-panel.js"
 import "./info-panel.js"
 import "./online-panel.js"
-import "./user-badge.js"
-import "./trophy.js"
-import "./settings-modal.js"
+import "./online-users.js"
 import "./active-arenas.js"
 import "./arena-panel.js"
-import { CLIENTVERSION, formatVersion } from "./utils.js"
-import { logUsage } from "./logusage.js"
 import "./name-hint.js"
 
 // One page view per load, recorded from the module's top level the way the map and
@@ -44,6 +45,7 @@ class LobbyApp extends I18nElement {
       params.get("arena") ||
       null
     this._lobby = null
+    this._gameLaunchScheduled = false
     this.addEventListener("user-list-toggle", (e) => {
       this._sidebarOpen = e.detail.expanded
     })
@@ -55,7 +57,7 @@ class LobbyApp extends I18nElement {
       this._scrollToArenaPanel("nearest")
     })
     this.addEventListener("lobby-ready", (e) => {
-      this._lobby = e.detail
+      this._lobby = e.detail?.lobby ?? null
     })
     window.addEventListener("popstate", () => {
       const p = new URLSearchParams(window.location.search)
@@ -96,7 +98,7 @@ class LobbyApp extends I18nElement {
       url.searchParams.delete("arenaId")
       url.searchParams.delete("arena")
       // Drop the accept-in-game handoff params too (an active regular-challenge
-      // redirect never coexists with an arena param — online-panel consumes and
+      // redirect never coexists with an arena param — lobby-session consumes and
       // strips those immediately), so a later reload cannot be misread as a
       // fresh non-arena challenge.
       url.searchParams.delete("opponent.userId")
@@ -111,69 +113,98 @@ class LobbyApp extends I18nElement {
     }
   }
 
-  get _ctrl() {
-    return this.shadowRoot.querySelector("online-panel")
+  get _session() {
+    return this.shadowRoot.querySelector("lobby-session")
+  }
+
+  _launchMatch = (e) => {
+    if (this._gameLaunchScheduled) return
+    const { match, userId, userName, custom } = e.detail
+    if (!match?.tableId) return
+    this._gameLaunchScheduled = true
+    const url = gameUrl({
+      tableId: match.tableId,
+      userId,
+      userName,
+      ruleType: match.ruleType || "standard",
+      isFirst: !!match.isFirst,
+      options: match.options,
+      lod: userStore.lod,
+      flip: userStore.flip,
+      custom,
+      opponent: match.opponentId
+        ? {
+            userId: match.opponentId,
+            userName: match.opponentName,
+            custom: match.opponentCustom,
+          }
+        : undefined,
+    })
+    setTimeout(() => {
+      window.location.href = url
+    }, GAME_LAUNCH_DELAY_MS)
+  }
+
+  _launchBot = (e) => {
+    const { user, ruleType, options, userId, userName, custom } = e.detail
+    if (!user) return
+    const tableId = "bot-" + Math.random().toString(36).slice(2, 4)
+    window.location.href = gameUrl({
+      tableId,
+      userId,
+      userName,
+      ruleType,
+      isFirst: true,
+      options,
+      bot: user.userName,
+      lod: userStore.lod,
+      flip: userStore.flip,
+      custom,
+    })
   }
 
   render() {
     return html`
-      <div class="container">
-        <header class="topbar">
-          <a
-            href="https://billiards.tailuge.workers.dev/lobby"
-            class="topbrand"
-            aria-label="Billiards lobby"
-            ><img src="assets/threecushion.png" class="logo" alt=""
-          /></a>
-          <h1>
-            <a href="https://billiards.tailuge.workers.dev/lobby">Billiards</a
-            ><a
-              href="https://github.com/tailuge/billiards"
-              target="_blank"
-              rel="noopener"
-              class="version"
-              >${formatVersion(CLIENTVERSION)}</a
-            >
-          </h1>
-          <trophy-item></trophy-item>
-          <div class="badge-wrap">
-            <user-badge></user-badge>
-            <name-hint></name-hint>
-          </div>
-          <settings-modal
-            @theme-changed=${(e) => {
-              this._theme = e.detail
-            }}
-          ></settings-modal>
-        </header>
-        <main class="${this._sidebarOpen ? "has-sidebar" : ""}">
-          <div class="solo">
-            <div class="panel">
-              <div class="panel-title">${i18n.t("Solo Practice")}</div>
-              <solo-panel></solo-panel>
+      <lobby-session
+        @match-ready=${this._launchMatch}
+        @bot-challenge=${this._launchBot}
+      >
+        <app-topbar
+          no-lobby-link
+          name-hint
+          @theme-changed=${(e) => {
+            this._theme = e.detail
+          }}
+        ></app-topbar>
+        <div class="container">
+          <main class="${this._sidebarOpen ? "has-sidebar" : ""}">
+            <div class="solo">
+              <div class="panel">
+                <div class="panel-title">${i18n.t("Solo Practice")}</div>
+                <solo-panel></solo-panel>
+              </div>
             </div>
-          </div>
-          <online-panel
-            class="panel"
-            ?sidebar=${this._sidebarOpen}
-          ></online-panel>
-          <div class="arenas-row">
-            <div class="arena-col panel">
-              ${
-                this._activeArenaId
-                  ? html`<arena-panel
-                      .arenaId=${this._activeArenaId}
-                      .lobby=${this._lobby || this._ctrl?.lobby}
-                      .theme=${this._theme}
-                      @close=${this._closeArenaPanel}
-                    ></arena-panel>`
-                  : html`<active-arenas selectable></active-arenas>`
-              }
+            <online-panel class="panel">
+              <online-users ?sidebar=${this._sidebarOpen}></online-users>
+            </online-panel>
+            <div class="arenas-row">
+              <div class="arena-col panel">
+                ${
+                  this._activeArenaId
+                    ? html`<arena-panel
+                        .arenaId=${this._activeArenaId}
+                        .lobby=${this._lobby || this._session?.lobby}
+                        .theme=${this._theme}
+                        @close=${this._closeArenaPanel}
+                      ></arena-panel>`
+                    : html`<active-arenas selectable></active-arenas>`
+                }
+              </div>
             </div>
-          </div>
-          <div class="info-row"><info-panel></info-panel></div>
-        </main>
-      </div>
+            <div class="info-row"><info-panel></info-panel></div>
+          </main>
+        </div>
+      </lobby-session>
     `
   }
 }

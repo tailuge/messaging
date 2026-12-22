@@ -1,19 +1,19 @@
 import { LitElement, html, css } from "lit"
-import { MessagingClient } from "../index.ts"
 import { THEME_VARS, SHARED_STYLES } from "./styles.js"
-import { userStore } from "./user-store.js"
-import { formatVersion, CLIENTVERSION, NCHANBASE } from "./utils.js"
+import { formatVersion, CLIENTVERSION } from "./utils.js"
 import "./user-badge.js"
 import "./name-hint.js"
 import "./trophy.js"
 import "./settings-modal.js"
 
-// The pages that use this top bar (reveal, map) are served one level below the site root
-// (`/reveal/`, `/map/`), so the logo and the lobby link are written for that depth. The
-// lobby link uses the canonical extensionless URL, which Cloudflare Workers and GitHub
-// Pages serve; the local Docker nginx has no extensionless fallback and serves only
-// `lobby.html`.
-const LOBBY_HREF = "../lobby"
+// The pages that use this top bar are served from the site root (lobby.html) or one
+// level below it (`/reveal/`, `/map/`), so the logo and the lobby link are written for
+// that depth. The local Docker nginx serves only `lobby.html`; deployed hosts serve
+// the extensionless `lobby` URL.
+const _local =
+  typeof location !== "undefined" &&
+  (location.hostname === "localhost" || location.hostname === "127.0.0.1")
+const LOBBY_HREF = _local ? "../lobby.html" : "../lobby"
 const LOGO_SRC = "../assets/threecushion.png"
 
 const storedTheme = () => {
@@ -25,17 +25,15 @@ const storedTheme = () => {
 }
 
 /**
- * `<app-topbar>` — the site header used by the standalone game pages (reveal, map).
+ * `<app-topbar>` — the site header used by every page.
  *
  * It owns everything the header needs and nothing page-specific: the brand/logo, the version,
  * the centred link back to the lobby (which carries the live online count on the pages that
- * ask for it), the trophy cabinet, the user badge and the settings modal. It also establishes
- * lobby presence, then announces the joined lobby with a `lobby-ready` event so that
- * `<remote-inbox>` can show chat on these pages with the lobby's own message window — which
- * is where an incoming challenge is answered, so the button itself never flags one.
- * A host page that hands chat and challenges to another document for a while (the
- * game iframe) pauses them with `pauseMessages()` and restores them with
- * `resumeMessages()`.
+ * ask for it), the trophy cabinet, the user badge and the settings modal. Presence, chat and
+ * challenges belong to the ancestor `<lobby-session>`; the top bar only reads its user count
+ * and emits `theme-changed` when the settings modal switches theme.
+ *
+ * `no-lobby-link` hides the centred lobby button on the lobby page itself.
  *
  * The component is the theme owner: it is the only element carrying the switch, so it applies
  * the chosen theme to the document element and to itself, then re-emits `theme-changed`
@@ -44,13 +42,12 @@ const storedTheme = () => {
 class AppTopbar extends LitElement {
   static properties = {
     theme: { type: String, reflect: true, attribute: "theme" },
-    ruleType: { type: String, attribute: "rule-type" },
     // Opt-in live user count in the lobby button (the Korean pages use it).
     onlineCount: { type: Boolean, attribute: "online-count" },
     // Opt-in nickname reminder bubble, counted once per page load.
     nameHint: { type: Boolean, attribute: "name-hint" },
-    // Omit the build version from published presence/messages (challenge page).
-    noVersion: { type: Boolean, attribute: "no-version" },
+    // Hide the centred lobby link (the lobby page itself).
+    noLobbyLink: { type: Boolean, attribute: "no-lobby-link" },
     _onlineUsers: { state: true },
     _glinting: { state: true },
   }
@@ -272,31 +269,32 @@ class AppTopbar extends LitElement {
     this._onlineUsers = 0
     this._glinting = false
     this._countKnown = false
-    this._lobby = null
-    this._client = null
   }
 
   connectedCallback() {
     super.connectedCallback()
     this._applyTheme(this.theme)
-    // Keep presence fresh when the player renames themselves in the badge
-    this._onNameChanged = (e) => this._updatePresence(e)
-    document.addEventListener("user-name-changed", this._onNameChanged)
-    // Presence — same path as lobby
-    this._connectPresence().catch((e) =>
-      console.error("topbar presence failed", e)
-    )
+    // Presence is owned by <lobby-session>, which emits `users-change` as the
+    // list changes. Its first event is the snapshot, not a change.
+    this._onUsers = (e) => this._applyUsers(e.detail)
+    document.addEventListener("users-change", this._onUsers)
+    const session = this.closest("lobby-session")
+    if (session?.lobby) this._applyUsers(session.users)
   }
 
   disconnectedCallback() {
     super.disconnectedCallback()
-    document.removeEventListener("user-name-changed", this._onNameChanged)
-    try {
-      this._lobby?.leave()
-    } catch {}
-    try {
-      this._client?.stop()
-    } catch {}
+    document.removeEventListener("users-change", this._onUsers)
+  }
+
+  _applyUsers(users) {
+    const count = Array.isArray(users) ? users.length : 0
+    // That first callback is the current snapshot, not a change, so only a
+    // later count that differs gets the glint.
+    const changed = this._countKnown && count !== this._onlineUsers
+    this._countKnown = true
+    this._onlineUsers = count
+    if (changed && this.onlineCount) this._glint()
   }
 
   // Apply a theme to the document and to this host; the host is where THEME_VARS resolves the
@@ -319,111 +317,6 @@ class AppTopbar extends LitElement {
         composed: true,
       })
     )
-  }
-
-  async _connectPresence() {
-    const baseHost =
-      typeof NCHANBASE !== "undefined" && NCHANBASE
-        ? NCHANBASE
-        : "billiards-network.onrender.com"
-    let baseUrl = `https://${baseHost}`
-    if (
-      location.hostname === "localhost" ||
-      location.hostname === "127.0.0.1"
-    ) {
-      const protocol = location.protocol === "https:" ? "https:" : "http:"
-      baseUrl = `${protocol}//${location.host}`
-    }
-    const client = new MessagingClient({ baseUrl, slimPresence: true })
-    if (!this.noVersion) client.setVersion(formatVersion(CLIENTVERSION))
-    this._client = client
-    const lobby = await client.joinLobby({
-      messageType: "presence",
-      type: "join",
-      userId: userStore.clientId,
-      userName: userStore.userName,
-      // Lets a host page declare what it is (e.g. `rule-type="map"` shows the compass in
-      // the lobby). Omitted when unset, so reveal's presence is unchanged.
-      ...(this.ruleType ? { ruleType: this.ruleType } : {}),
-    })
-    this._lobby = lobby
-    // Live presence, for the lobby button's online count. The callback fires at
-    // once with the current list, then on every meaningful presence change.
-    lobby.onUsersChange((users) => {
-      const count = users.length
-      // That first call is the current snapshot, not a change, so only a later
-      // count that differs gets the glint.
-      const changed = this._countKnown && count !== this._onlineUsers
-      this._countKnown = true
-      this._onlineUsers = count
-      if (changed && this.onlineCount) this._glint()
-    })
-    // Hand the joined lobby to <remote-inbox>, which opens the lobby's own chat window for
-    // messages that arrive while the player is on this page.
-    this.dispatchEvent(
-      new CustomEvent("lobby-ready", {
-        detail: { lobby },
-        bubbles: true,
-        composed: true,
-      })
-    )
-  }
-
-  // The joined Lobby (null until presence is up). <remote-inbox> reads this when it connects
-  // after the `lobby-ready` event has already fired.
-  get lobby() {
-    return this._lobby
-  }
-
-  // Re-assert this page's presence while it is still open. A second document
-  // sharing the same userId (the challenge page's game iframe) publishes its
-  // own leave when it unloads, which drops the single `u:<userId>` presence
-  // record; this puts ours back without waiting for the next heartbeat.
-  // A heartbeat re-creates a missing record and republishes only on a change,
-  // where a join would broadcast the whole frame to every lobby subscriber.
-  refreshPresence() {
-    this._lobby
-      ?.syncPresence({ type: "heartbeat" })
-      .catch((err) => console.error("topbar: refreshPresence failed", err))
-  }
-
-  // Stop this page's heartbeat while another document owns the shared `u:<userId>`
-  // presence record (the challenge page's game iframe), so the two do not overwrite
-  // each other. The subscription stays open, so chat and challenges still arrive.
-  pausePresence() {
-    this._lobby?.pauseHeartbeat()
-  }
-
-  // Hand presence back after the other document has closed: restart the heartbeat
-  // (it would otherwise lapse on the server's TTL) and republish at once.
-  resumePresence() {
-    this._lobby?.resumeHeartbeat()
-    this.refreshPresence()
-  }
-
-  // Chat and challenges belong to the game document while it is open on this page
-  // (the challenge page's game iframe): the inbox drops them instead of opening
-  // its own chat window or challenge card for them.
-  pauseMessages() {
-    const inbox = document.querySelector("remote-inbox")
-    if (inbox) inbox.paused = true
-  }
-
-  // Hand chat and challenges back once the game document has closed.
-  resumeMessages() {
-    const inbox = document.querySelector("remote-inbox")
-    if (inbox) inbox.paused = false
-  }
-
-  // Keep presence fresh on name change via updatePresence
-  _updatePresence(e) {
-    if (!this._lobby) return
-    const detail = e.detail || {}
-    const userName = detail.userName || userStore.userName
-    const userId = detail.userId || userStore.clientId
-    this._lobby
-      .updatePresence({ userId, userName })
-      .catch((err) => console.error("topbar: updatePresence failed", err))
   }
 
   // Sweep the glint once along the count button. Removing the class and letting
@@ -480,18 +373,22 @@ class AppTopbar extends LitElement {
             >${formatVersion(CLIENTVERSION)}</a
           >
         </h1>
-        <a
-          class="top-link ${linkClass} ${
-            this._glinting ? "top-link--glint" : ""
-          }"
-          href=${LOBBY_HREF}
-          aria-label=${lobbyLabel}
-          title=${lobbyLabel}
-          @animationend=${() => {
-            this._glinting = false
-          }}
-          >${label}</a
-        >
+        ${
+          this.noLobbyLink
+            ? ""
+            : html`<a
+                class="top-link ${linkClass} ${
+                  this._glinting ? "top-link--glint" : ""
+                }"
+                href=${LOBBY_HREF}
+                aria-label=${lobbyLabel}
+                title=${lobbyLabel}
+                @animationend=${() => {
+                  this._glinting = false
+                }}
+                >${label}</a
+              >`
+        }
         <trophy-item></trophy-item>
         <div class="badge-wrap">
           <user-badge></user-badge>
