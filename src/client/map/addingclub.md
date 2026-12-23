@@ -1,39 +1,51 @@
-# Adding a club to kmap.html
+# Adding a club to a map page
 
-This note tells you how to add a Korean billiards club to
-`src/client/map/kmap.html`. You start with only the club name. You use search
-to fill the rest of the fields. You must not guess or invent data.
+This note tells you how to add a billiards club to:
 
-All club data stays in Korean: the name, the address, the story, and the link
-labels (`유튜브`, `웹사이트`, `지도`). Only the page text around it is English.
+- `src/client/map/kmap.html` (Korea, Korean text)
+- `src/client/map/index.html` (Tokyo, Japanese text)
+
+Both pages use the same article shape and the same page script. You start with
+only the club name. You use search to fill the rest of the fields. You must not
+guess or invent data.
+
+All club data stays in the page's own language: the name, the address, the
+story, and the link labels (`유튜브`/`웹사이트`/`지도` on kmap.html,
+`ウェブサイト`/`地図` on index.html). Only the page text around the clubs is
+Japanese or Korean.
 
 ## What you need first
 
-- The club name in Korean, as players write it (for example `까치당구클럽`).
-  Ask the player, or read it from a video or a listing.
-- A web search you can use (Google, Naver). A map (Google Maps or Naver Map).
+- The club name as players write it (for example `까치당구클럽` on kmap.html,
+  `ビリヤードクラブナビー` on index.html). Ask the player, or read it from a
+  video or a listing.
+- A web search you can use. A map (Google Maps, Naver Map).
 
 ## 1. Search for the club
 
-Search the Korean name plus `당구` or `당구장`. Open the results that look like
-the club: a map listing, a Naver place page, a YouTube channel, a club listing
-(for example billiboard.co.kr or daangn.com).
+Search the club name plus `당구` (Korea) or `ビリヤード` (Tokyo). Open the
+results that look like the club: a map listing, a place page, a YouTube
+channel, or a club listing.
 
-Check that the result is the same club. Club names repeat across Korea. Compare
-the city or district with the name the player gave you.
+Check that the result is the same club. Club names repeat. Compare the city
+or district with the name the player gave you.
 
-Decide the exact Korean name to show on the page. Use the name on the sign or
-on the main listing. If the sources differ, use the most common one.
+Decide the exact name to show on the page. Use the name on the sign or on the
+main listing. If the sources differ, use the most common one.
+
+The name is the key for the club's points, its game link and its star in the
+cutover list. Use the same name in the article and in the JSON-LD structured
+data.
 
 ## 2. Find the location
 
-You need four things: the Korean address, the latitude, the longitude, and a
-map link.
+You need four things: the address, the latitude, the longitude, and a map
+link.
 
 1. Search the club name on **Google Maps**. If a pin shows, open it.
-2. If Google Maps has no pin, search the name on **Naver Map**. Get the Korean
-   address from the place page. Then search that address on Google Maps to get
-   the pin.
+2. If Google Maps has no pin, search the name on a local map service (Naver
+   Map for Korea). Get the address from the place page. Then search that
+   address on Google Maps to get the pin.
 3. Check that the pin is on the right building. Compare the road name and the
    nearby streets with the address. Do not trust the first search hit.
 4. On Google Maps, right-click the pin and copy the coordinates. They look like
@@ -43,18 +55,20 @@ map link.
    `Share` link. If there is no place page, use a search link with the
    coordinates:
    `https://www.google.com/maps/search/?api=1&query=LAT,LNG`
-6. Write the address on one line, in Korean, in three parts that commas
-   separate: country, region, street address.
+6. Write the address on one line in three parts that commas separate: country,
+   region, street address.
 
    ```
    대한민국, 서울특별시 강서구, 화곡동 339-15 2층
+   Japan, Toshima-ku, 1-18-11 Kita-Otsuka, Otsuka KY Bldg, Tokyo
    ```
 
-   - Part 1 is always `대한민국`.
-   - Part 2 is the region: the city and the district (시/구). The side list of
-     the page shows this part under the club name.
+   - Part 1 is the country (`대한민국` or `Japan`).
+   - Part 2 is the region: the city and the district (시/구, or the ward such as
+     `Toshima-ku`). The side list of the page shows this part under the club
+     name.
    - Part 3 is the rest of the address, as the map shows it: street, number,
-     floor.
+     floor, and the city or postal code.
 
 If you cannot find the pin or the exact address, stop. Ask the player. Do not
 pick a nearby point or a similar address.
@@ -66,8 +80,7 @@ Look for these links:
 - **YouTube**: search the club name plus `유튜브` or `TV`, or look at the videos
   that show the club. Use the channel URL (`https://www.youtube.com/@...` or
   `https://www.youtube.com/channel/...`), not a single video.
-- **Website**: look for an official site, a Naver place page, a Daangn profile,
-  or a club listing page.
+- **Website**: look for an official site, a place page, or a listing page.
 
 Rules for links:
 
@@ -84,8 +97,8 @@ Rules for links:
 
 ## 4. Add the club to the structured data
 
-Near the top of `src/client/map/kmap.html`, add one `SportsActivityLocation`
-item to the `@graph` list (`ItemList`). Copy the shape of an existing item:
+Near the top of the page, add one `SportsActivityLocation` item to the
+`@graph` list (`ItemList`). Copy the shape of an existing item:
 
 ```json
 {
@@ -114,15 +127,17 @@ item to the `@graph` list (`ItemList`). Copy the shape of an existing item:
 - `position`: use the next number. Increase `numberOfItems` by one.
 - `sameAs`: the YouTube link first, then the website or profile link. Leave out
   any link you did not find.
-- `hasMap`: the same Google Maps link as the `지도` row.
+- `hasMap`: the same Google Maps link as the map row.
 - `streetAddress`: part 3 of the address. `addressRegion`: part 2.
 - Do not add `@id`, `alternateName`, or `addressLocality`.
 - Keep the items in the same order as the articles in the footer.
+- On `index.html`, each item also has a `@id` (`#club-...`) and an
+  `alternateName` (the Japanese name). Keep the existing shape.
 
 ## 5. Add the club to the footer list
 
 In the footer, inside `<div class="clubs-panel">`, add one `<article>` after the
-last club. It must come before the closing note:
+last club. It must come before the closing note (`最後に`):
 
 ```html
 <article
@@ -144,13 +159,24 @@ last club. It must come before the closing note:
     <dt data-field="map">
       <a href="https://www.google.com/maps/place/...">지도</a>
     </dt>
-    <dt>Address</dt>
     <dd data-field="address" lang="ko">
       대한민국, 서울특별시 강서구, 화곡동 339-15 2층
     </dd>
   </dl>
 </article>
 ```
+
+On `index.html`, use these values instead:
+
+- `data-emoji="🇯🇵"` (unless the club has its own emoji, such as `🏇`).
+- `lang="ja"` on the name and address spans.
+- The website link label is `ウェブサイト`, the map link label is `地図`.
+- The name is the Japanese name (`data-field="name"`). There is no English name
+  field.
+- There is no YouTube row on `index.html` today. Add one only when you have a
+  channel URL.
+
+Other rules:
 
 - Remove a `youtube` or `website` row if you have no link for it.
 - The `data-lat` and `data-lng` values must match `latitude` and `longitude` in
@@ -161,25 +187,29 @@ last club. It must come before the closing note:
 - Each `<dl>` row is a `<dt>` label with the link inside it, followed by a
   `<dd>` with the address. Do not print a URL as text.
 - A story is optional. Add it as
-  `<p class="club-story" lang="ko">...</p>` inside the article, after the
-  `<dl>`. Write it in Korean and do not add claims you cannot source.
+  `<p class="club-story" data-field="story">...</p>` inside the article, after
+  the `<dl>`. Write it in the page's language and do not add claims you cannot
+  source. The page shows it in the club's expanded row.
+- Do not add fields the page does not use (phone, opening hours, tables,
+  tags). They are not shown.
 
 ## 6. Build and check
 
 ```bash
-npx prettier --write --trailing-comma es5 --no-semi src/client/map/kmap.html
+npx prettier --write --trailing-comma es5 --no-semi src/client/map/index.html
 npm run lint:html
 npm run lint
 npm run build:all
 ```
 
-`build:all` copies the page to `docker/html/map/kmap.html`, bumps
-`CLIENTVERSION`, and restarts the local server. Then open
-`http://localhost/map/kmap.html` and check:
+`build:all` copies the page to `docker/html/map/`, bumps `CLIENTVERSION`, and
+restarts the local server. Then open `http://localhost/map/` (or
+`http://localhost/map/kmap.html`) and check:
 
 - The new club is in the side list with the region under its name.
 - Its star sits on the correct point of the map.
-- The footer entry shows only the links you found.
+- Its expanded row shows the address, the story (if any), the links you found
+  and the game buttons.
 - Each link opens the expected page.
 
 ## Do not do this
@@ -187,5 +217,6 @@ npm run build:all
 - Do not add a field you could not find.
 - Do not repeat the YouTube link as the website.
 - Do not guess coordinates from a street name. Take them from the map pin.
-- Do not translate Korean names or addresses into English on the page.
+- Do not translate the club name or address on the page.
 - Do not use a link to a different club with a similar name.
+- Do not add target points (`data-race-to`). They are gone from both pages.
