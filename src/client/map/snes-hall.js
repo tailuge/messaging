@@ -1085,6 +1085,65 @@ class SnesHall extends LitElement {
       }
     }
 
+    // A small ginger cat that wanders the hall and naps a lot.
+    const cat = {
+      x: WORLD_W / 2,
+      y: WALL_BOTTOM - 28,
+      tx: WORLD_W / 2,
+      ty: WALL_BOTTOM - 28,
+      dir: "right",
+      speed: 16,
+      state: "walk", // "walk" | "idle" | "nap"
+      timer: 3,
+      animTime: 0,
+    }
+
+    function chooseCatGoal() {
+      const roll = Math.random()
+      // Mostly naps, with short walks in between.
+      if (roll < 0.45) {
+        cat.state = "nap"
+        cat.timer = 6 + Math.random() * 8
+        return
+      }
+      if (roll < 0.6) {
+        cat.state = "idle"
+        cat.timer = 2 + Math.random() * 2.5
+        return
+      }
+      const spot = getRandomOpenSpot()
+      cat.tx = spot.x
+      cat.ty = spot.y
+      cat.state = "walk"
+      cat.timer = 4 + Math.random() * 5
+    }
+
+    function updateCat(dt) {
+      cat.timer -= dt
+      if (cat.state === "walk") {
+        const dx = cat.tx - cat.x
+        const dy = cat.ty - cat.y
+        const dist = Math.hypot(dx, dy)
+        if (dist < 2.5 || cat.timer <= 0) {
+          chooseCatGoal()
+        } else {
+          const stepX = (dx / dist) * cat.speed * dt
+          const stepY = (dy / dist) * cat.speed * dt
+          if (Math.abs(dx) > 0.1) cat.dir = dx > 0 ? "right" : "left"
+          if (!isBlocked(cat.x + stepX, cat.y, 3)) cat.x += stepX
+          else cat.timer -= 0.4
+          if (!isBlocked(cat.x, cat.y + stepY, 3)) cat.y += stepY
+          else cat.timer -= 0.4
+          cat.animTime += dt * 8
+        }
+      } else {
+        cat.animTime += dt * 2.5
+        if (cat.timer <= 0) chooseCatGoal()
+      }
+    }
+
+    chooseCatGoal()
+
     function selectAvatar(avatar) {
       if (!avatar) {
         selectedAvatarId = null;
@@ -1114,6 +1173,8 @@ class SnesHall extends LitElement {
     // 7. UPDATE LOOP
     // ============================================================
     function update(dt) {
+      updateCat(dt)
+
       for (let i = 0; i < avatars.length; i++) {
         const a = avatars[i];
         a.timer -= dt;
@@ -1458,6 +1519,70 @@ class SnesHall extends LitElement {
       ctx.fillRect(x + d.w - 14, y + 4, 8, 3);
     }
 
+    function drawCat(timeSec) {
+      const px = Math.round(cat.x)
+      const py = Math.round(cat.y)
+      const facingRight = cat.dir === "right"
+      const walking = cat.state === "walk"
+      const napping = cat.state === "nap"
+      const tailWag = Math.round(Math.sin(timeSec * 5) * 1)
+
+      // Shadow
+      ctx.fillStyle = "rgba(0,0,0,0.32)"
+      ctx.fillRect(px - 5, py - 1, 10, 2)
+
+      if (napping) {
+        // Curled-up sleeping loaf
+        ctx.fillStyle = "#d98236"
+        ctx.fillRect(px - 4, py - 4, 8, 4)
+        ctx.fillStyle = "#a85a1e"
+        ctx.fillRect(px - 3, py - 4, 2, 1)
+        ctx.fillRect(px + 1, py - 4, 2, 1)
+        ctx.fillStyle = "#f4e1c1"
+        ctx.fillRect(px - 1, py - 2, 3, 1)
+        // Ears
+        ctx.fillStyle = "#d98236"
+        ctx.fillRect(px + (facingRight ? 2 : -4), py - 5, 1, 1)
+        ctx.fillRect(px + (facingRight ? 4 : -2), py - 5, 1, 1)
+        // Tiny rising Zzz
+        const zPhase = Math.floor(timeSec * 1.5) % 3
+        ctx.fillStyle = "rgba(255,255,255,0.7)"
+        ctx.fillRect(px + 3, py - 8 - zPhase * 2, 2, 1)
+        ctx.fillRect(px + 5, py - 9 - zPhase * 2, 1, 1)
+      } else {
+        // Tail
+        ctx.fillStyle = "#c46e27"
+        const tx = facingRight ? px - 5 : px + 4
+        ctx.fillRect(tx, py - 4 + tailWag, 1, 3)
+        ctx.fillRect(tx + (facingRight ? -1 : 1), py - 5 + tailWag, 1, 2)
+
+        // Tiny paws
+        const step = walking && Math.floor(cat.animTime) % 2 === 1 ? 1 : 0
+        ctx.fillStyle = "#f4e1c1"
+        ctx.fillRect(px - 3, py - 2 + step, 1, 2)
+        ctx.fillRect(px + 2, py - 2 - step, 1, 2)
+
+        // Body
+        ctx.fillStyle = "#d98236"
+        ctx.fillRect(px - 4, py - 5, 8, 3)
+        // Tabby stripes
+        ctx.fillStyle = "#a85a1e"
+        ctx.fillRect(px - 2, py - 5, 1, 2)
+        ctx.fillRect(px + 1, py - 5, 1, 2)
+
+        // Head
+        const hx = facingRight ? px + 1 : px - 5
+        ctx.fillStyle = "#d98236"
+        ctx.fillRect(hx, py - 7, 4, 3)
+        // Ears
+        ctx.fillRect(hx, py - 8, 1, 1)
+        ctx.fillRect(hx + 3, py - 8, 1, 1)
+        // Eye
+        ctx.fillStyle = "#1c1614"
+        ctx.fillRect(facingRight ? hx + 3 : hx, py - 6, 1, 1)
+      }
+    }
+
     function drawAvatar(a, timeSec) {
       const px = Math.round(a.x);
       const py = Math.round(a.y);
@@ -1583,6 +1708,7 @@ class SnesHall extends LitElement {
         const a = avatars[i];
         drawList.push({ sortY: a.y, type: "avatar", obj: a });
       }
+      drawList.push({ sortY: cat.y, type: "cat", obj: cat });
       drawList.sort((a, b) => a.sortY - b.sortY);
 
       for (let i = 0; i < drawList.length; i++) {
@@ -1595,6 +1721,8 @@ class SnesHall extends LitElement {
           drawTable(item.obj, item.lit);
         } else if (item.type === "desk") {
           drawReceptionDesk(item.obj);
+        } else if (item.type === "cat") {
+          drawCat(timeSec);
         } else {
           drawAvatar(item.obj, timeSec);
         }
