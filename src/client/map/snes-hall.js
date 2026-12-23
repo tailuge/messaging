@@ -8,6 +8,7 @@
 //          height: 50vh). Without it the host shrinks to the canvas, and the
 //          canvas sizes itself to the space left in the window below the host.
 import { LitElement, html, css } from "lit"
+import { getEmoji } from "../utils.js"
 
 class SnesHall extends LitElement {
   static properties = {
@@ -477,9 +478,10 @@ class SnesHall extends LitElement {
         y: 96,
         w: TABLE_W,
         h: TABLE_H,
-        felt: "#2c6b48",
-        feltDark: "#225438",
-        sagu: false,
+        felt: "#2e5e7a",
+        feltDark: "#234a61",
+        sagu: true,
+        threeBall: true,
         balls: [],
       },
       {
@@ -546,14 +548,23 @@ class SnesHall extends LitElement {
       const innerW = t.w - 24
       const innerH = t.h - 20
       if (t.sagu) {
-        // Korean 4-ball (sagu): 1 yellow, 1 white, and 2 red balls
-        const saguColors = ["#e8e4d8", "#e0b83a", "#c93b32", "#c93b32"]
-        const spots = [
-          [12, Math.floor(innerH * 0.3)],
-          [18, Math.floor(innerH * 0.72)],
-          [innerW - 14, Math.floor(innerH * 0.28)],
-          [innerW - 22, Math.floor(innerH * 0.68)],
-        ]
+        // Korean 4-ball (sagu): 1 yellow, 1 white, and 2 red balls.
+        // The top-left table uses the 3-ball set: white, red, yellow.
+        const saguColors = t.threeBall
+          ? ["#e8e4d8", "#c93b32", "#e0b83a"]
+          : ["#e8e4d8", "#e0b83a", "#c93b32", "#c93b32"]
+        const spots = t.threeBall
+          ? [
+              [12, Math.floor(innerH * 0.3)],
+              [innerW - 14, Math.floor(innerH * 0.3)],
+              [innerW - 22, Math.floor(innerH * 0.68)],
+            ]
+          : [
+              [12, Math.floor(innerH * 0.3)],
+              [18, Math.floor(innerH * 0.72)],
+              [innerW - 14, Math.floor(innerH * 0.28)],
+              [innerW - 22, Math.floor(innerH * 0.68)],
+            ]
         saguColors.forEach((c, i) => {
           t.balls.push({
             rx: spots[i][0] + Math.floor(Math.random() * 5) - 2,
@@ -974,6 +985,7 @@ class SnesHall extends LitElement {
         userId: user.userId,
         name: avatarName,
         ruleType: user.ruleType,
+        origin: user.meta?.origin ?? "",
         tableId: user.tableId,
         options: user.options,
         isSpectator: user.isSpectator,
@@ -1015,6 +1027,18 @@ class SnesHall extends LitElement {
       // their tableId so players in the same game meet.
       if (a.tableId) {
         const t = tables[hashTableId(String(a.tableId)) % tables.length]
+        const s = getLeftSideSpot(t)
+        a.tx = s.x
+        a.ty = s.y
+        a.desiredFace = s.face
+        a.statusText = Math.random() < 0.5 ? "각도 잡는 중" : "게임 구경 중"
+        a.state = "walk"
+        a.timer = 4 + Math.random() * 4
+        return
+      }
+      // Three-cushion players stand at the top-left sagu table, even with no tableId.
+      if (String(a.ruleType || "").includes("threecushion")) {
+        const t = tables[0]
         const s = getLeftSideSpot(t)
         a.tx = s.x
         a.ty = s.y
@@ -1099,11 +1123,17 @@ class SnesHall extends LitElement {
       for (const [userId, user] of byId) {
         const a = byAvatarId.get(userId)
         if (!a) continue
+        const ruleChanged = a.ruleType !== user.ruleType
         a.ruleType = user.ruleType
         const tableChanged = a.tableId !== user.tableId
         a.tableId = user.tableId
         // A new or cleared tableId changes the goal right away.
-        if (tableChanged && a.state !== "leaving" && !a.commanded) {
+        // A ruleType change also re-picks the goal (for threecushion players).
+        if (
+          (tableChanged || ruleChanged) &&
+          a.state !== "leaving" &&
+          !a.commanded
+        ) {
           chooseNextGoal(a)
         }
         a.options = user.options
@@ -1188,7 +1218,11 @@ class SnesHall extends LitElement {
       selectedAvatarId = avatar.id
       inspName.textContent = displayName(avatar.name)
       const nextStatus =
-        avatar.state === "walk" ? "돌아다니는 중" : avatar.statusText
+        (avatar.state === "walk" ? "돌아다니는 중" : avatar.statusText) +
+        (avatar.ruleType
+          ? " " +
+            getEmoji(avatar.origin, avatar.ruleType, "", avatar.options).emoji
+          : "")
       lastInspStatus = nextStatus
       inspStatus.textContent = nextStatus
       inspector.classList.add("visible")
@@ -1337,7 +1371,11 @@ class SnesHall extends LitElement {
 
         // Keep inspector status synced (only touch DOM when text changes)
         if (a.id === selectedAvatarId) {
-          const nextStatus = a.state === "walk" ? "돌아다니는 중" : a.statusText
+          const nextStatus =
+            (a.state === "walk" ? "돌아다니는 중" : a.statusText) +
+            (a.ruleType
+              ? " " + getEmoji(a.origin, a.ruleType, "", a.options).emoji
+              : "")
           if (nextStatus !== lastInspStatus) {
             lastInspStatus = nextStatus
             inspStatus.textContent = nextStatus
