@@ -13,6 +13,7 @@ import { getEmoji } from "../utils.js"
 class SnesHall extends LitElement {
   static properties = {
     fill: { type: Boolean, reflect: true },
+    club: { type: String },
   }
 
   static styles = css`
@@ -121,6 +122,10 @@ class SnesHall extends LitElement {
       will-change: transform;
     }
 
+    .npc-tag.me {
+      color: var(--snes-accent);
+    }
+
     .npc-tag.selected {
       border-color: var(--snes-accent);
       color: var(--snes-accent);
@@ -183,6 +188,17 @@ class SnesHall extends LitElement {
       text-transform: uppercase;
     }
 
+    #insp-link {
+      color: var(--snes-accent);
+      font-size: 12px;
+      text-decoration: underline;
+    }
+
+    #insp-link[hidden],
+    #insp-status[hidden] {
+      display: none;
+    }
+
     #insp-close {
       background: none;
       border: none;
@@ -239,6 +255,12 @@ class SnesHall extends LitElement {
           </div>
           <div class="inspector-row">
             <span id="insp-status">돌아다니는 중</span>
+            <a
+              id="insp-link"
+              href="https://billiards.tailuge.workers.dev/lobby"
+              hidden
+              >플레이하려면 로비로 가세요</a
+            >
           </div>
         </div>
       </div>
@@ -276,6 +298,7 @@ class SnesHall extends LitElement {
     const inspector = root.getElementById("inspector")
     const inspName = root.getElementById("insp-name")
     const inspStatus = root.getElementById("insp-status")
+    const inspLink = root.getElementById("insp-link")
     const inspClose = root.getElementById("insp-close")
 
     let lastInspStatus = ""
@@ -504,6 +527,7 @@ class SnesHall extends LitElement {
         felt: "#2c6b48",
         feltDark: "#225438",
         sagu: false,
+        snooker: true,
         balls: [],
       },
       {
@@ -569,6 +593,25 @@ class SnesHall extends LitElement {
           t.balls.push({
             rx: spots[i][0] + Math.floor(Math.random() * 5) - 2,
             ry: spots[i][1] + Math.floor(Math.random() * 3) - 1,
+            c,
+          })
+        })
+      } else if (t.snooker) {
+        // Snooker table: white cue ball, black ball and three reds.
+        const white = "#e8e4d8"
+        const black = "#1e1e22"
+        const red = "#c93b32"
+        const spots = [
+          [12, Math.floor(innerH * 0.5), white],
+          [innerW - 14, Math.floor(innerH * 0.5), black],
+          [Math.floor(innerW * 0.55), Math.floor(innerH * 0.25), red],
+          [Math.floor(innerW * 0.55), Math.floor(innerH * 0.75), red],
+          [Math.floor(innerW * 0.72), Math.floor(innerH * 0.5), red],
+        ]
+        spots.forEach(([rx, ry, c]) => {
+          t.balls.push({
+            rx: rx + Math.floor(Math.random() * 3) - 1,
+            ry: ry + Math.floor(Math.random() * 3) - 1,
             c,
           })
         })
@@ -1036,10 +1079,23 @@ class SnesHall extends LitElement {
         a.timer = 4 + Math.random() * 4
         return
       }
-      // Three-cushion players stand at the top-left sagu table, even with no tableId.
+      // Three-cushion players stand around the top-left sagu table, even
+      // with no tableId, on any side of it.
       if (String(a.ruleType || "").includes("threecushion")) {
         const t = tables[0]
-        const s = getLeftSideSpot(t)
+        const s = getRandomSpotAroundTable(t)
+        a.tx = s.x
+        a.ty = s.y
+        a.desiredFace = s.face
+        a.statusText = Math.random() < 0.5 ? "각도 잡는 중" : "게임 구경 중"
+        a.state = "walk"
+        a.timer = 4 + Math.random() * 4
+        return
+      }
+      // Snooker players stand around the top-right snooker table.
+      if (String(a.ruleType || "").includes("snooker")) {
+        const t = tables.find((tbl) => tbl.snooker) || tables[2]
+        const s = getRandomSpotAroundTable(t)
         a.tx = s.x
         a.ty = s.y
         a.desiredFace = s.face
@@ -1212,10 +1268,14 @@ class SnesHall extends LitElement {
       if (!avatar) {
         selectedAvatarId = null
         lastInspStatus = ""
+        inspLink.hidden = true
+        inspStatus.hidden = false
         inspector.classList.remove("visible")
         return
       }
       selectedAvatarId = avatar.id
+      inspLink.hidden = true
+      inspStatus.hidden = false
       inspName.textContent = displayName(avatar.name)
       const nextStatus =
         (avatar.state === "walk" ? "돌아다니는 중" : avatar.statusText) +
@@ -1570,6 +1630,61 @@ class SnesHall extends LitElement {
       ctx.fillRect(x + d.w - 14, y + 4, 8, 3)
     }
 
+    // Club shop sign on the top-left wall. Only pages that set `.club` (kmap)
+    // show it; snes.html leaves it unset. Text is thresholded to 1-bit pixels
+    // so the low-res Korean glyphs read as a painted wooden sign, not neon.
+    const signCache = { name: "", canvas: null, w: 0, h: 0 }
+    function drawShopSign(name) {
+      const font =
+        "bold 10px 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif"
+      if (signCache.name !== name) {
+        ctx.font = font
+        const tw = Math.ceil(ctx.measureText(name).width) + 4
+        const th = 13
+        const c = document.createElement("canvas")
+        c.width = tw
+        c.height = th
+        const t = c.getContext("2d")
+        t.font = font
+        t.textBaseline = "middle"
+        t.fillStyle = "#bfb28f"
+        t.fillText(name, 2, th / 2 + 1)
+        const img = t.getImageData(0, 0, tw, th)
+        const d = img.data
+        for (let i = 0; i < d.length; i += 4) {
+          if (d[i + 3] > 100) {
+            d[i] = 191
+            d[i + 1] = 178
+            d[i + 2] = 143
+            d[i + 3] = 255
+          } else {
+            d[i + 3] = 0
+          }
+        }
+        t.putImageData(img, 0, 0)
+        signCache.name = name
+        signCache.canvas = c
+        signCache.w = tw
+        signCache.h = th
+      }
+      const w = signCache.w + 8
+      const h = signCache.h + 6
+      const x = 17
+      const y = 11
+      ctx.fillStyle = "rgba(0, 0, 0, 0.45)"
+      ctx.fillRect(x + 2, y + 2, w, h)
+      ctx.fillStyle = "#2a1c13"
+      ctx.fillRect(x, y, w, h)
+      ctx.fillStyle = "#8a6240"
+      ctx.fillRect(x, y, w, 1)
+      ctx.fillRect(x, y + h - 1, w, 1)
+      ctx.fillRect(x, y, 1, h)
+      ctx.fillRect(x + w - 1, y, 1, h)
+      ctx.fillStyle = "#4e3221"
+      ctx.fillRect(x + 1, y + 1, w - 2, 1)
+      ctx.drawImage(signCache.canvas, x + 4, y + 3)
+    }
+
     function drawCat(timeSec) {
       const px = Math.round(cat.x)
       const py = Math.round(cat.y)
@@ -1728,8 +1843,15 @@ class SnesHall extends LitElement {
 
         const sx = (a.x / WORLD_W) * currentCssW
         const sy = (tagWorldY / WORLD_H) * currentCssH
+        const isMe = Boolean(sessionEl?.myId && a.userId === sessionEl.myId)
         a.tagEl.style.display = a.tagEl.textContent ? "block" : "none"
-        a.tagEl.className = isSelected ? "npc-tag selected" : "npc-tag"
+        a.tagEl.className = isMe
+          ? isSelected
+            ? "npc-tag me selected"
+            : "npc-tag me"
+          : isSelected
+            ? "npc-tag selected"
+            : "npc-tag"
         a.tagEl.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`
       }
     }
@@ -1737,6 +1859,7 @@ class SnesHall extends LitElement {
     function render(timeSec) {
       // 1. Baked wooden floor, walls & side counters
       ctx.drawImage(bgCanvas, 0, 0)
+      if (host.club) drawShopSign(host.club)
 
       // 2. Collect stools, noodle bowls, tables, desk & avatars for Y-sorting
       drawList.length = 0
@@ -1886,19 +2009,29 @@ class SnesHall extends LitElement {
         return
       }
       // Clicking a table with players starts spectating, same as the lobby's
-      // spectate button. Otherwise the click walks the avatar.
+      // spectate button. A table with no live game shows the lobby prompt.
+      // Otherwise the click walks the avatar.
       const table = tables.find(
         (t) => wx >= t.x && wx <= t.x + t.w && wy >= t.y && wy <= t.y + t.h
       )
-      const target = table && spectateTargetAt(table)
-      if (target) {
-        sessionEl.dispatchEvent(
-          new CustomEvent("spectate", {
-            detail: target,
-            bubbles: true,
-            composed: true,
-          })
-        )
+      if (table) {
+        const target = spectateTargetAt(table)
+        if (target) {
+          sessionEl.dispatchEvent(
+            new CustomEvent("spectate", {
+              detail: target,
+              bubbles: true,
+              composed: true,
+            })
+          )
+          return
+        }
+        selectAvatar(null)
+        selectedAvatarId = null
+        inspName.textContent = "로비"
+        inspStatus.hidden = true
+        inspLink.hidden = false
+        inspector.classList.add("visible")
         return
       }
       selectAvatar(null)
