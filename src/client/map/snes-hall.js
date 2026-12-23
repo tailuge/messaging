@@ -230,6 +230,9 @@ class SnesHall extends LitElement {
     const WALL_LEFT = 14
     const WALL_RIGHT = WORLD_W - 14
     const WALL_BOTTOM = WORLD_H - 12
+    // Bottom-right exit area where avatars enter and leave the hall
+    const EXIT_X = WALL_RIGHT - 70
+    const EXIT_Y = WALL_BOTTOM - 12
 
     const canvas = root.getElementById("gameCanvas")
     const ctx = canvas.getContext("2d", { alpha: false })
@@ -504,7 +507,7 @@ class SnesHall extends LitElement {
     ]
 
     // Populate tiny colored billiard balls on each table
-    tables.forEach((t, idx) => {
+    tables.forEach((t) => {
       const innerX = t.x + 12
       const innerY = t.y + 10
       const innerW = t.w - 24
@@ -892,12 +895,12 @@ class SnesHall extends LitElement {
     }
 
     function createAvatar(user) {
-      const spot =
-        Math.random() < 0.65
-          ? getRandomSpotAroundTable(
-              tables[Math.floor(Math.random() * tables.length)]
-            )
-          : getRandomOpenSpot()
+      // New avatars enter from the bottom-right exit area.
+      const spot = {
+        x: EXIT_X + Math.random() * 8 - 4,
+        y: EXIT_Y,
+        face: "up",
+      }
 
       const avatarName = user.userName || user.userId || ""
       const tagEl = document.createElement("div")
@@ -909,6 +912,10 @@ class SnesHall extends LitElement {
         id: nextId++,
         userId: user.userId,
         name: avatarName,
+        ruleType: user.ruleType,
+        tableId: user.tableId,
+        options: user.options,
+        isSpectator: user.isSpectator,
         tagEl,
         x: spot.x,
         y: spot.y,
@@ -931,12 +938,22 @@ class SnesHall extends LitElement {
       return avatar
     }
 
+    // Stable string hash so players with the same tableId pick the same table.
+    function hashTableId(id) {
+      let h = 0
+      for (let i = 0; i < id.length; i++) {
+        h = (h * 31 + id.charCodeAt(i)) >>> 0
+      }
+      return h
+    }
+
     function chooseNextGoal(a) {
       a.commanded = false
       releaseStool(a)
       const roll = Math.random()
-      // ~28% chance to go sit on an open stool and eat noodles
-      if (roll < 0.28) {
+      // ~28% chance to go sit on an open stool and eat noodles;
+      // sagu-eat avatars are much more likely to head for a stool
+      if (roll < (a.ruleType === "sagu-eat" ? 0.85 : 0.28)) {
         const stool = getFreeStool()
         if (stool) {
           stool.occupant = a.id
@@ -950,8 +967,13 @@ class SnesHall extends LitElement {
           return
         }
       }
-      if (roll < 0.78) {
-        const t = tables[Math.floor(Math.random() * tables.length)]
+      // Avatars at a table are more likely to stand near a table, and the
+      // table is picked from their tableId so players in the same game meet.
+      const tableChance = a.tableId ? 0.95 : 0.78
+      if (roll < tableChance) {
+        const t = a.tableId
+          ? tables[hashTableId(String(a.tableId)) % tables.length]
+          : tables[Math.floor(Math.random() * tables.length)]
         const s = getRandomSpotAroundTable(t)
         a.tx = s.x
         a.ty = s.y
@@ -972,15 +994,19 @@ class SnesHall extends LitElement {
       const list = Array.isArray(users) ? users : []
       const byId = new Map(list.map((u) => [u.userId, u]))
 
-      // Remove avatars whose user is no longer online.
+      // Walk avatars whose user is no longer online to the exit; the update
+      // loop removes them there.
       for (let i = avatars.length - 1; i >= 0; i--) {
         const a = avatars[i]
         if (!byId.has(a.userId)) {
-          avatars.splice(i, 1)
+          if (a.state === "leaving") continue
           releaseStool(a)
-          if (a.tagEl && a.tagEl.parentNode) {
-            a.tagEl.parentNode.removeChild(a.tagEl)
-          }
+          a.commanded = false
+          a.state = "leaving"
+          a.tx = EXIT_X
+          a.ty = EXIT_Y
+          a.desiredFace = null
+          a.timer = 20
           if (a.id === selectedAvatarId) {
             selectAvatar(null)
           }
@@ -988,17 +1014,27 @@ class SnesHall extends LitElement {
       }
 
       // Add avatars for new users and refresh names for existing ones.
-      const present = new Set(avatars.map((a) => a.userId))
+      const present = new Set(
+        avatars.filter((a) => a.state !== "leaving").map((a) => a.userId)
+      )
       for (const user of list) {
         if (present.has(user.userId)) continue
         const avatar = createAvatar(user)
         avatars.push(avatar)
         present.add(user.userId)
       }
-      const byAvatarId = new Map(avatars.map((a) => [a.userId, a]))
+      const byAvatarId = new Map(
+        avatars
+          .filter((a) => a.state !== "leaving")
+          .map((a) => [a.userId, a])
+      )
       for (const [userId, user] of byId) {
         const a = byAvatarId.get(userId)
         if (!a) continue
+        a.ruleType = user.ruleType
+        a.tableId = user.tableId
+        a.options = user.options
+        a.isSpectator = user.isSpectator
         const name = user.userName || user.userId || ""
         if (a.name !== name) {
           a.name = name
@@ -1043,11 +1079,27 @@ class SnesHall extends LitElement {
         const a = avatars[i]
         a.timer -= dt
 
-        if (a.state === "walk" || a.state === "to_stool") {
+        if (
+          a.state === "walk" ||
+          a.state === "to_stool" ||
+          a.state === "leaving"
+        ) {
           const dx = a.tx - a.x
           const dy = a.ty - a.y
           const dist = Math.hypot(dx, dy)
 
+          if (a.state === "leaving" && (dist < 3 || a.timer <= 0)) {
+            releaseStool(a)
+            avatars.splice(i, 1)
+            i--
+            if (a.tagEl && a.tagEl.parentNode) {
+              a.tagEl.parentNode.removeChild(a.tagEl)
+            }
+            if (a.id === selectedAvatarId) {
+              selectAvatar(null)
+            }
+            continue
+          }
           if (dist < 2.5 || a.timer <= 0) {
             if (a.state === "to_stool" && a.targetStool) {
               if (dist < 5) {
@@ -1082,17 +1134,21 @@ class SnesHall extends LitElement {
 
             // Slide collision check separately on X and Y
             const pad = a.state === "to_stool" ? 4 : 6
-            if (a.commanded) {
-              // The clicked destination stops the walk on any obstacle.
-              if (
-                isBlocked(a.x + stepX, a.y, pad) ||
-                isBlocked(a.x, a.y + stepY, pad)
-              ) {
-                a.timer = 0
-              } else {
+            if (a.commanded || a.state === "leaving") {
+              // Slide along obstacles on each axis; stop only when both block.
+              let moved = false
+              if (!isBlocked(a.x + stepX, a.y, pad)) {
                 a.x += stepX
+                moved = true
+              }
+              if (!isBlocked(a.x, a.y + stepY, pad)) {
                 a.y += stepY
+                moved = true
+              }
+              if (moved) {
                 a.animTime += dt * 7
+              } else {
+                a.timer = 0
               }
             } else {
               if (!isBlocked(a.x + stepX, a.y, pad)) {
@@ -1135,31 +1191,6 @@ class SnesHall extends LitElement {
     // ============================================================
     // 8. DRAWING ROUTINES (Pixel-aligned SNES style)
     // ============================================================
-    function drawCounter(c) {
-      const x = Math.round(c.x)
-      const y = Math.round(c.y)
-      // Floor shadow
-      ctx.fillStyle = "rgba(0,0,0,0.34)"
-      if (c.side === "left") {
-        ctx.fillRect(x + c.w, y + 2, 4, c.h)
-      } else {
-        ctx.fillRect(x - 4, y + 2, 4, c.h)
-      }
-      // Dark wood body
-      ctx.fillStyle = "#382114"
-      ctx.fillRect(x, y, c.w, c.h)
-      // Countertop wooden ledge
-      ctx.fillStyle = "#91633e"
-      ctx.fillRect(x, y, c.w, c.h - 4)
-      // Top highlight bevel
-      ctx.fillStyle = "#b38156"
-      ctx.fillRect(x + 1, y + 1, c.w - 2, 2)
-      ctx.fillRect(x + (c.side === "left" ? c.w - 2 : 1), y + 1, 2, c.h - 6)
-      // Bottom trim
-      ctx.fillStyle = "#26150c"
-      ctx.fillRect(x, y + c.h - 2, c.w, 2)
-    }
-
     function drawStool(s) {
       const x = Math.round(s.x)
       const y = Math.round(s.y)
@@ -1552,12 +1583,62 @@ class SnesHall extends LitElement {
           best = a
         }
       }
-      selectAvatar(best)
-      if (!best) commandCurrentAvatar(wx, wy)
+      if (best) {
+        selectAvatar(best)
+        return
+      }
+      // Clicking a table with players starts spectating, same as the lobby's
+      // spectate button. Otherwise the click walks the avatar.
+      const table = tables.find(
+        (t) =>
+          wx >= t.x && wx <= t.x + t.w && wy >= t.y && wy <= t.y + t.h
+      )
+      const target = table && spectateTargetAt(table)
+      if (target) {
+        sessionEl.dispatchEvent(
+          new CustomEvent("spectate", {
+            detail: target,
+            bubbles: true,
+            composed: true,
+          })
+        )
+        return
+      }
+      selectAvatar(null)
+      commandCurrentAvatar(wx, wy)
     }
 
-    // Walk the current user's avatar to a clicked canvas point. It stops
-    // on an obstacle or at the point, then resumes roaming after a pause.
+    // A player (not spectator) to spectate at this table, matched by the same
+    // tableId hash used by chooseNextGoal. Needs more than one user at the game,
+    // like the lobby list's spectate button.
+    function spectateTargetAt(table) {
+      const myId = sessionEl?.myId
+      const currentTableId = sessionEl?.state?.currentMatch?.tableId
+      const byTable = new Map()
+      for (const a of avatars) {
+        if (!a.tableId || a.state === "leaving" || a.tableId === currentTableId)
+          continue
+        if (hashTableId(String(a.tableId)) % tables.length !== table.id) continue
+        if (!byTable.has(a.tableId)) byTable.set(a.tableId, [])
+        byTable.get(a.tableId).push(a)
+      }
+      for (const [tableId, list] of byTable) {
+        if (list.length <= 1) continue
+        const player = list.find((a) => !a.isSpectator && a.userId !== myId)
+        if (player) {
+          return {
+            tableId,
+            ruleType: player.ruleType,
+            options: player.options,
+          }
+        }
+      }
+      return null
+    }
+
+    // Walk the current user's avatar to a clicked canvas point. It slides
+    // along obstacles and stops when both axes are blocked or at the point,
+    // then resumes roaming after a pause.
     function commandCurrentAvatar(wx, wy) {
       const myId = sessionEl?.myId
       const avatar = avatars.find((a) => a.userId === myId)

@@ -556,6 +556,13 @@ function showHiscorePopover(text) {
   hiscorePopoverText.textContent = text
   hiscorePopover.classList.add("show")
   hiscorePopoverActions.inert = false
+  // Highlight one action at random each time the card opens.
+  const controls = [...hiscorePopoverActions.children].filter((el) =>
+    el.matches("button, a")
+  )
+  controls.forEach((el) => el.classList.remove("is-highlighted"))
+  const pick = controls[Math.floor(Math.random() * controls.length)]
+  pick?.classList.add("is-highlighted")
 }
 
 // A run is only uploaded under a name the player picked. The generated `Anon…`
