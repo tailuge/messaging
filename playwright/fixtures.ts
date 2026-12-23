@@ -1,7 +1,13 @@
-import { test as base, expect, APIRequestContext, Frame, Page } from '@playwright/test';
+import {
+  test as base,
+  expect,
+  APIRequestContext,
+  Frame,
+  Page,
+} from "@playwright/test";
 
-const PRESENCE_LEAVE_URL = 'http://localhost/publish/presence/lobby';
-const PRESENCE_SNAPSHOT_URL = 'http://localhost/api/online/presence';
+const PRESENCE_LEAVE_URL = "http://localhost/publish/presence/lobby";
+const PRESENCE_SNAPSHOT_URL = "http://localhost/api/online/presence";
 
 /**
  * Find the userId a frame is connected as. The URL carries it for lobby and
@@ -11,20 +17,21 @@ const PRESENCE_SNAPSHOT_URL = 'http://localhost/api/online/presence';
  */
 async function userIdFromFrame(frame: Frame): Promise<string | null> {
   const url = frame.url();
-  if (url.startsWith('http')) {
-    const fromUrl = new URL(url).searchParams.get('userId');
+  if (url.startsWith("http")) {
+    const fromUrl = new URL(url).searchParams.get("userId");
     if (fromUrl && fromUrl.trim().length > 2) return fromUrl.trim();
   }
   const name = frame.name();
-  if (name && name.includes('-')) return name;
+  if (name && name.includes("-")) return name;
   try {
     return await frame.evaluate(() => {
-      const app = document.querySelector('lobby-app') as
-        | { _ctrl?: { shadowRoot?: ShadowRoot | null } }
-        | null;
-      const list = app?._ctrl?.shadowRoot?.querySelector('user-list');
-      const id = list?.getAttribute('myId');
-      return typeof id === 'string' && id.trim().length > 2 ? id.trim() : null;
+      const app = document.querySelector("lobby-app");
+      const list = app?.shadowRoot
+        ?.querySelector("lobby-session")
+        ?.querySelector("online-users")
+        ?.shadowRoot?.querySelector("user-list");
+      const id = list?.getAttribute("myId");
+      return typeof id === "string" && id.trim().length > 2 ? id.trim() : null;
     });
   } catch {
     return null;
@@ -53,7 +60,7 @@ async function collectUserIds(page: Page): Promise<string[]> {
  */
 export async function leavePlayers(
   page: Page,
-  request: APIRequestContext
+  request: APIRequestContext,
 ): Promise<void> {
   if (page.isClosed()) return;
   const userIds = await collectUserIds(page);
@@ -64,10 +71,10 @@ export async function leavePlayers(
     userIds.map((userId) =>
       request
         .post(PRESENCE_LEAVE_URL, {
-          data: { messageType: 'presence', type: 'leave', userId },
+          data: { messageType: "presence", type: "leave", userId },
         })
-        .catch(() => {})
-    )
+        .catch(() => {}),
+    ),
   );
 
   const ids = new Set(userIds);
@@ -79,7 +86,7 @@ export async function leavePlayers(
         users?: { userId?: string; u?: string }[];
       };
       const present = (body.users ?? []).some((u) =>
-        ids.has(u.userId ?? u.u ?? '')
+        ids.has(u.userId ?? u.u ?? ""),
       );
       if (!present) return;
     }

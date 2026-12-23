@@ -7,12 +7,12 @@
 //   fill — the page gives the host a fixed height from CSS (for example
 //          height: 50vh). Without it the host shrinks to the canvas, and the
 //          canvas sizes itself to the space left in the window below the host.
-import { LitElement, html, css } from "lit";
+import { LitElement, html, css } from "lit"
 
 class SnesHall extends LitElement {
   static properties = {
     fill: { type: Boolean, reflect: true },
-  };
+  }
 
   static styles = css`
     :host {
@@ -69,6 +69,37 @@ class SnesHall extends LitElement {
       overflow: hidden;
       z-index: 5;
       transform: translate(-50%, -50%);
+    }
+
+    /* Crisp overlay for the light of active (spectatable) tables */
+    #light-layer {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      pointer-events: none;
+      overflow: visible;
+      z-index: 4;
+      transform: translate(-50%, -50%);
+    }
+
+    .table-light {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      pointer-events: none;
+      mix-blend-mode: screen;
+      background: radial-gradient(
+        ellipse at center,
+        rgba(255, 232, 175, 0.24) 0%,
+        rgba(255, 232, 175, 0.24) 24%,
+        rgba(255, 214, 138, 0.16) 24%,
+        rgba(255, 214, 138, 0.16) 46%,
+        rgba(255, 196, 108, 0.09) 46%,
+        rgba(255, 196, 108, 0.09) 70%,
+        rgba(255, 180, 90, 0.04) 70%,
+        rgba(255, 180, 90, 0.04) 88%,
+        rgba(255, 180, 90, 0) 88%
+      );
     }
 
     .npc-tag {
@@ -167,35 +198,36 @@ class SnesHall extends LitElement {
         padding: 3px 6px;
       }
     }
-  `;
+  `
 
-  #cleanup = null;
-  #onUsers = (e) => this.__sync?.(e.detail);
+  #cleanup = null
+  #onUsers = (e) => this.__sync?.(e.detail)
 
   connectedCallback() {
-    super.connectedCallback();
+    super.connectedCallback()
     // users-change bubbles and is composed, so the document sees the
     // <lobby-session> event wherever the session lives in the page.
-    document.addEventListener("users-change", this.#onUsers);
-    if (this.__ready) this.#cleanup = this.#start();
+    document.addEventListener("users-change", this.#onUsers)
+    if (this.__ready) this.#cleanup = this.#start()
   }
 
   firstUpdated() {
-    this.__ready = true;
-    this.#cleanup = this.#start();
+    this.__ready = true
+    this.#cleanup = this.#start()
   }
 
   disconnectedCallback() {
-    super.disconnectedCallback();
-    document.removeEventListener("users-change", this.#onUsers);
-    this.#cleanup?.();
-    this.#cleanup = null;
+    super.disconnectedCallback()
+    document.removeEventListener("users-change", this.#onUsers)
+    this.#cleanup?.()
+    this.#cleanup = null
   }
 
   render() {
     return html`
       <div id="viewport">
         <canvas id="gameCanvas"></canvas>
+        <div id="light-layer" aria-hidden="true"></div>
         <div id="name-layer" aria-hidden="true"></div>
 
         <!-- Compact bottom dialog box when an avatar is selected -->
@@ -209,45 +241,46 @@ class SnesHall extends LitElement {
           </div>
         </div>
       </div>
-    `;
+    `
   }
 
   #start() {
-    const host = this;
-    const root = this.renderRoot;
+    const host = this
+    const root = this.renderRoot
     // Presence may be an ancestor (snes.html) or elsewhere in the page (kmap).
     const sessionEl =
-      host.closest("lobby-session") || document.querySelector("lobby-session");
+      host.closest("lobby-session") || document.querySelector("lobby-session")
 
     // ============================================================
     // 1. CONSTANTS & CONFIGURATION
     // ============================================================
     // Low-res virtual SNES-style canvas (3:2 / 16:10 feel)
-    const WORLD_W = 480;
-    const WORLD_H = 300;
+    const WORLD_W = 480
+    const WORLD_H = 300
 
-    const WALL_TOP = 54; // Top playable floor edge
-    const WALL_LEFT = 14;
-    const WALL_RIGHT = WORLD_W - 14;
-    const WALL_BOTTOM = WORLD_H - 12;
-    // Bottom-right exit area where avatars enter and leave the hall
-    const EXIT_X = WALL_RIGHT - 70;
-    const EXIT_Y = WALL_BOTTOM - 12;
+    const WALL_TOP = 54 // Top playable floor edge
+    const WALL_LEFT = 14
+    const WALL_RIGHT = WORLD_W - 14
+    const WALL_BOTTOM = WORLD_H - 12
+    // Far-right exit area just above the desk, where avatars enter and leave
+    const EXIT_X = 452
+    const EXIT_Y = 248
 
-    const canvas = root.getElementById("gameCanvas");
-    const ctx = canvas.getContext("2d", { alpha: false });
-    ctx.imageSmoothingEnabled = false;
-    const nameLayer = root.getElementById("name-layer");
+    const canvas = root.getElementById("gameCanvas")
+    const ctx = canvas.getContext("2d", { alpha: false })
+    ctx.imageSmoothingEnabled = false
+    const nameLayer = root.getElementById("name-layer")
+    const lightLayer = root.getElementById("light-layer")
 
-    const inspector = root.getElementById("inspector");
-    const inspName = root.getElementById("insp-name");
-    const inspStatus = root.getElementById("insp-status");
-    const inspClose = root.getElementById("insp-close");
+    const inspector = root.getElementById("inspector")
+    const inspName = root.getElementById("insp-name")
+    const inspStatus = root.getElementById("insp-status")
+    const inspClose = root.getElementById("insp-close")
 
-    let lastInspStatus = "";
+    let lastInspStatus = ""
     // ============================================================
 
-    const SKIN_TONES = ["#f2cbb0", "#e2b28f", "#c9926b", "#9e6a47", "#f6d7c1"];
+    const SKIN_TONES = ["#f2cbb0", "#e2b28f", "#c9926b", "#9e6a47", "#f6d7c1"]
     const HAIR_COLORS = [
       "#3b2618",
       "#5c3a21",
@@ -257,7 +290,7 @@ class SnesHall extends LitElement {
       "#6e2c22",
       "#4a4e59",
       "#a34a36",
-    ];
+    ]
     const SHIRT_COLORS = [
       "#4c7a57",
       "#42678a",
@@ -269,7 +302,7 @@ class SnesHall extends LitElement {
       "#66707a",
       "#b05c72",
       "#59733d",
-    ];
+    ]
     const PANTS_COLORS = [
       "#2e3440",
       "#3d332c",
@@ -277,7 +310,7 @@ class SnesHall extends LitElement {
       "#3b3545",
       "#4a3f33",
       "#2b3847",
-    ];
+    ]
 
     const BALL_COLORS = [
       "#e8e4d8", // cue
@@ -289,7 +322,7 @@ class SnesHall extends LitElement {
       "#3a7d4e",
       "#7a2c2c",
       "#1e1e22",
-    ];
+    ]
 
     // ============================================================
     // 3. NOODLE COUNTERS, STOOLS & TABLES LAYOUT
@@ -307,7 +340,7 @@ class SnesHall extends LitElement {
         h: 120,
         side: "right",
       },
-    ];
+    ]
 
     // Reception payment counter flush against the bottom-right wall edges
     const receptionDesk = {
@@ -315,7 +348,7 @@ class SnesHall extends LitElement {
       y: WALL_BOTTOM - 22,
       w: 56,
       h: 22,
-    };
+    }
 
     // Round bar stools along the top bar counter and side noodle ledges
     const stools = [
@@ -432,11 +465,11 @@ class SnesHall extends LitElement {
         bowlY: 202,
         steamOffset: 3.1,
       },
-    ];
+    ]
 
     // 6 billiard tables arranged cleanly in 3x2 grid
-    const TABLE_W = 84;
-    const TABLE_H = 44;
+    const TABLE_W = 84
+    const TABLE_H = 44
     const tables = [
       {
         id: 0,
@@ -504,226 +537,228 @@ class SnesHall extends LitElement {
         sagu: true,
         balls: [],
       },
-    ];
+    ]
 
     // Populate tiny colored billiard balls on each table
     tables.forEach((t) => {
-      const innerX = t.x + 12;
-      const innerY = t.y + 10;
-      const innerW = t.w - 24;
-      const innerH = t.h - 20;
+      const innerX = t.x + 12
+      const innerY = t.y + 10
+      const innerW = t.w - 24
+      const innerH = t.h - 20
       if (t.sagu) {
         // Korean 4-ball (sagu): 1 yellow, 1 white, and 2 red balls
-        const saguColors = ["#e8e4d8", "#e0b83a", "#c93b32", "#c93b32"];
+        const saguColors = ["#e8e4d8", "#e0b83a", "#c93b32", "#c93b32"]
         const spots = [
           [12, Math.floor(innerH * 0.3)],
           [18, Math.floor(innerH * 0.72)],
           [innerW - 14, Math.floor(innerH * 0.28)],
           [innerW - 22, Math.floor(innerH * 0.68)],
-        ];
+        ]
         saguColors.forEach((c, i) => {
           t.balls.push({
             rx: spots[i][0] + Math.floor(Math.random() * 5) - 2,
             ry: spots[i][1] + Math.floor(Math.random() * 3) - 1,
             c,
-          });
-        });
+          })
+        })
       } else {
         // Fresh rack triangle + cue ball
-        t.balls.push({ rx: 14, ry: innerH / 2, c: BALL_COLORS[0] });
-        const startX = innerW - 22;
-        const startY = innerH / 2;
-        let b = 1;
+        t.balls.push({ rx: 14, ry: innerH / 2, c: BALL_COLORS[0] })
+        const startX = innerW - 22
+        const startY = innerH / 2
+        let b = 1
         for (let col = 0; col < 3; col++) {
           for (let row = 0; row <= col; row++) {
             t.balls.push({
               rx: startX + col * 4,
               ry: startY + (row - col / 2) * 4,
               c: BALL_COLORS[b % BALL_COLORS.length],
-            });
-            b++;
+            })
+            b++
           }
         }
       }
       // Keep references for drawing
-      t.innerX = innerX;
-      t.innerY = innerY;
-    });
+      t.innerX = innerX
+      t.innerY = innerY
+    })
 
     // ============================================================
     // 4. PROCEDURAL BACKGROUND BAKE (OFFSCREEN CANVAS)
     //    Wooden plank floor, brick/wood-paneled walls, bar & cue rack
     // ============================================================
-    const bgCanvas = document.createElement("canvas");
-    bgCanvas.width = WORLD_W;
-    bgCanvas.height = WORLD_H;
-    const bctx = bgCanvas.getContext("2d");
-    bctx.imageSmoothingEnabled = false;
+    const bgCanvas = document.createElement("canvas")
+    bgCanvas.width = WORLD_W
+    bgCanvas.height = WORLD_H
+    const bctx = bgCanvas.getContext("2d")
+    bctx.imageSmoothingEnabled = false
 
     function bakeBackground() {
       // Outer dark border
-      bctx.fillStyle = "#18100c";
-      bctx.fillRect(0, 0, WORLD_W, WORLD_H);
+      bctx.fillStyle = "#18100c"
+      bctx.fillRect(0, 0, WORLD_W, WORLD_H)
 
       // Warm wooden plank floor
-      const plankH = 12;
-      const woodTones = ["#6e472c", "#664128", "#754c30", "#5f3c24"];
+      const plankH = 12
+      const woodTones = ["#6e472c", "#664128", "#754c30", "#5f3c24"]
       for (let y = WALL_TOP; y < WALL_BOTTOM; y += plankH) {
-        let x = WALL_LEFT;
-        let rowOffset = ((y / plankH) % 2) * 24;
-        let first = true;
+        let x = WALL_LEFT
+        let rowOffset = ((y / plankH) % 2) * 24
+        let first = true
         while (x < WALL_RIGHT) {
-          const w = first ? 32 + rowOffset : 40 + ((x * 13 + y * 7) % 28);
-          first = false;
-          const tone = woodTones[Math.abs((x + y * 3) >> 4) % woodTones.length];
-          bctx.fillStyle = tone;
-          bctx.fillRect(x, y, Math.min(w, WALL_RIGHT - x), plankH);
+          const w = first ? 32 + rowOffset : 40 + ((x * 13 + y * 7) % 28)
+          first = false
+          const tone = woodTones[Math.abs((x + y * 3) >> 4) % woodTones.length]
+          bctx.fillStyle = tone
+          bctx.fillRect(x, y, Math.min(w, WALL_RIGHT - x), plankH)
 
           // Top subtle highlight on plank
-          bctx.fillStyle = "rgba(255, 220, 175, 0.08)";
-          bctx.fillRect(x, y, Math.min(w, WALL_RIGHT - x), 1);
+          bctx.fillStyle = "rgba(255, 220, 175, 0.08)"
+          bctx.fillRect(x, y, Math.min(w, WALL_RIGHT - x), 1)
 
           // Bottom plank seam
-          bctx.fillStyle = "#3d2415";
-          bctx.fillRect(x, y + plankH - 1, Math.min(w, WALL_RIGHT - x), 1);
+          bctx.fillStyle = "#3d2415"
+          bctx.fillRect(x, y + plankH - 1, Math.min(w, WALL_RIGHT - x), 1)
 
           // Vertical seam
-          bctx.fillStyle = "#422717";
-          bctx.fillRect(x, y, 1, plankH);
+          bctx.fillStyle = "#422717"
+          bctx.fillRect(x, y, 1, plankH)
 
           // Occasional nail dot
-          bctx.fillStyle = "#2b190f";
+          bctx.fillStyle = "#2b190f"
           if ((x + y) % 3 === 0) {
-            bctx.fillRect(x + 3, y + 3, 1, 1);
-            bctx.fillRect(x + 3, y + plankH - 4, 1, 1);
+            bctx.fillRect(x + 3, y + 3, 1, 1)
+            bctx.fillRect(x + 3, y + plankH - 4, 1, 1)
           }
-          x += w;
+          x += w
         }
       }
 
       // Top wall: muted brick + dark wood wainscoting
       // Upper brick section
-      bctx.fillStyle = "#4d2f28";
-      bctx.fillRect(WALL_LEFT, 8, WALL_RIGHT - WALL_LEFT, 26);
+      bctx.fillStyle = "#4d2f28"
+      bctx.fillRect(WALL_LEFT, 8, WALL_RIGHT - WALL_LEFT, 26)
       for (let by = 8; by < 34; by += 6) {
-        const off = ((by - 8) / 6) % 2 === 0 ? 0 : 7;
+        const off = ((by - 8) / 6) % 2 === 0 ? 0 : 7
         for (let bx = WALL_LEFT - off; bx < WALL_RIGHT; bx += 14) {
-          const shade = (bx + by) % 28 === 0 ? "#5e3a31" : "#4a2c25";
-          bctx.fillStyle = shade;
-          const dx = Math.max(bx + 1, WALL_LEFT);
-          const dw = Math.min(12, WALL_RIGHT - dx);
-          if (dw > 0) bctx.fillRect(dx, by + 1, dw, 4);
+          const shade = (bx + by) % 28 === 0 ? "#5e3a31" : "#4a2c25"
+          bctx.fillStyle = shade
+          const dx = Math.max(bx + 1, WALL_LEFT)
+          const dw = Math.min(12, WALL_RIGHT - dx)
+          if (dw > 0) bctx.fillRect(dx, by + 1, dw, 4)
         }
       }
 
       // Wood wainscoting lower wall
-      bctx.fillStyle = "#3c2619";
-      bctx.fillRect(WALL_LEFT, 34, WALL_RIGHT - WALL_LEFT, 20);
+      bctx.fillStyle = "#3c2619"
+      bctx.fillRect(WALL_LEFT, 34, WALL_RIGHT - WALL_LEFT, 20)
       // Wainscoting vertical panels
       for (let px = WALL_LEFT + 6; px < WALL_RIGHT - 6; px += 22) {
-        bctx.fillStyle = "#4e3221";
-        bctx.fillRect(px, 37, 16, 13);
-        bctx.fillStyle = "#2b1a10";
-        bctx.fillRect(px, 50, 16, 1);
+        bctx.fillStyle = "#4e3221"
+        bctx.fillRect(px, 37, 16, 13)
+        bctx.fillStyle = "#2b1a10"
+        bctx.fillRect(px, 50, 16, 1)
       }
       // Brass/wood top rail trim
-      bctx.fillStyle = "#8a6240";
-      bctx.fillRect(WALL_LEFT, 33, WALL_RIGHT - WALL_LEFT, 2);
+      bctx.fillStyle = "#8a6240"
+      bctx.fillRect(WALL_LEFT, 33, WALL_RIGHT - WALL_LEFT, 2)
       // Baseboard shadow onto floor
-      bctx.fillStyle = "rgba(0,0,0,0.38)";
-      bctx.fillRect(WALL_LEFT, WALL_TOP, WALL_RIGHT - WALL_LEFT, 5);
+      bctx.fillStyle = "rgba(0,0,0,0.38)"
+      bctx.fillRect(WALL_LEFT, WALL_TOP, WALL_RIGHT - WALL_LEFT, 5)
 
       // Side & bottom walls (frame)
-      bctx.fillStyle = "#2e1c12";
-      bctx.fillRect(0, 0, WALL_LEFT, WORLD_H);
-      bctx.fillRect(WALL_RIGHT, 0, WORLD_W - WALL_RIGHT, WORLD_H);
-      bctx.fillRect(0, 0, WORLD_W, 8);
-      bctx.fillRect(0, WALL_BOTTOM, WORLD_W, WORLD_H - WALL_BOTTOM);
+      bctx.fillStyle = "#2e1c12"
+      bctx.fillRect(0, 0, WALL_LEFT, WORLD_H)
+      bctx.fillRect(WALL_RIGHT, 0, WORLD_W - WALL_RIGHT, WORLD_H)
+      bctx.fillRect(0, 0, WORLD_W, 8)
+      bctx.fillRect(0, WALL_BOTTOM, WORLD_W, WORLD_H - WALL_BOTTOM)
 
       // Inner wall bevel trim
-      bctx.fillStyle = "#6e4b32";
-      bctx.fillRect(WALL_LEFT - 2, 6, 2, WALL_BOTTOM - 4);
-      bctx.fillRect(WALL_RIGHT, 6, 2, WALL_BOTTOM - 4);
-      bctx.fillRect(WALL_LEFT - 2, 6, WALL_RIGHT - WALL_LEFT + 4, 2);
-      bctx.fillRect(WALL_LEFT - 2, WALL_BOTTOM, WALL_RIGHT - WALL_LEFT + 4, 2);
+      bctx.fillStyle = "#6e4b32"
+      bctx.fillRect(WALL_LEFT - 2, 6, 2, WALL_BOTTOM - 4)
+      bctx.fillRect(WALL_RIGHT, 6, 2, WALL_BOTTOM - 4)
+      bctx.fillRect(WALL_LEFT - 2, 6, WALL_RIGHT - WALL_LEFT + 4, 2)
+      bctx.fillRect(WALL_LEFT - 2, WALL_BOTTOM, WALL_RIGHT - WALL_LEFT + 4, 2)
 
       // ---- Props along top wall ----
       // Center: Cozy Snack/Drink Counter
-      drawBarCounter(182, 28, 116, 24);
+      drawBarCounter(182, 28, 116, 24)
       // Right: Chalkboard & Drink Vending Machine
-      drawWallBoard(356, 14, 46, 22);
-      drawVendingMachine(418, 16);
+      drawWallBoard(356, 14, 46, 22)
+      drawVendingMachine(418, 16)
 
       // Small doorway mat at bottom center
-      bctx.fillStyle = "#4d2b24";
-      bctx.fillRect(WORLD_W / 2 - 22, WALL_BOTTOM - 6, 44, 6);
-      bctx.fillStyle = "#7a4438";
-      bctx.fillRect(WORLD_W / 2 - 19, WALL_BOTTOM - 5, 38, 4);
+      bctx.fillStyle = "#4d2b24"
+      bctx.fillRect(WORLD_W / 2 - 22, WALL_BOTTOM - 6, 44, 6)
+      bctx.fillStyle = "#7a4438"
+      bctx.fillRect(WORLD_W / 2 - 19, WALL_BOTTOM - 5, 38, 4)
 
       // Pre-bake static wooden side counters onto background canvas
       for (let i = 0; i < counters.length; i++) {
-        const c = counters[i];
-        const x = Math.round(c.x);
-        const y = Math.round(c.y);
-        bctx.fillStyle = "rgba(0,0,0,0.34)";
+        const c = counters[i]
+        const x = Math.round(c.x)
+        const y = Math.round(c.y)
+        bctx.fillStyle = "rgba(0,0,0,0.34)"
         if (c.side === "left") {
-          bctx.fillRect(x + c.w, y + 2, 4, c.h);
+          bctx.fillRect(x + c.w, y + 2, 4, c.h)
         } else {
-          bctx.fillRect(x - 4, y + 2, 4, c.h);
+          bctx.fillRect(x - 4, y + 2, 4, c.h)
         }
-        bctx.fillStyle = "#382114";
-        bctx.fillRect(x, y, c.w, c.h);
-        bctx.fillStyle = "#91633e";
-        bctx.fillRect(x, y, c.w, c.h - 4);
-        bctx.fillStyle = "#b38156";
-        bctx.fillRect(x + 1, y + 1, c.w - 2, 2);
-        bctx.fillRect(x + (c.side === "left" ? c.w - 2 : 1), y + 1, 2, c.h - 6);
-        bctx.fillStyle = "#26150c";
-        bctx.fillRect(x, y + c.h - 2, c.w, 2);
+        bctx.fillStyle = "#382114"
+        bctx.fillRect(x, y, c.w, c.h)
+        bctx.fillStyle = "#91633e"
+        bctx.fillRect(x, y, c.w, c.h - 4)
+        bctx.fillStyle = "#b38156"
+        bctx.fillRect(x + 1, y + 1, c.w - 2, 2)
+        bctx.fillRect(x + (c.side === "left" ? c.w - 2 : 1), y + 1, 2, c.h - 6)
+        bctx.fillStyle = "#26150c"
+        bctx.fillRect(x, y + c.h - 2, c.w, 2)
       }
     }
 
     // Pre-bake static overhead pendant light overlay onto an offscreen canvas
-    const lightCanvas = document.createElement("canvas");
-    lightCanvas.width = WORLD_W;
-    lightCanvas.height = WORLD_H;
-    const lctx = lightCanvas.getContext("2d");
-    lctx.imageSmoothingEnabled = false;
+    const lightCanvas = document.createElement("canvas")
+    lightCanvas.width = WORLD_W
+    lightCanvas.height = WORLD_H
+    const lctx = lightCanvas.getContext("2d")
+    lctx.imageSmoothingEnabled = false
     function bakeLights() {
       for (let i = 0; i < tables.length; i++) {
-        const t = tables[i];
-        const cx = t.x + t.w / 2;
-        const cy = t.y + t.h / 2;
-        const grad = lctx.createRadialGradient(cx, cy, 8, cx, cy, 66);
-        grad.addColorStop(0, "rgba(255, 224, 150, 0.24)");
-        grad.addColorStop(0.6, "rgba(255, 195, 110, 0.08)");
-        grad.addColorStop(1, "rgba(0, 0, 0, 0)");
-        lctx.fillStyle = grad;
-        lctx.fillRect(cx - 66, cy - 66, 132, 132);
+        const t = tables[i]
+        const cx = t.x + t.w / 2
+        const cy = t.y + t.h / 2
+        // Keep the pool tight: radius is half the table width.
+        const r = t.w / 2
+        const grad = lctx.createRadialGradient(cx, cy, 8, cx, cy, r)
+        grad.addColorStop(0, "rgba(255, 224, 150, 0.24)")
+        grad.addColorStop(0.6, "rgba(255, 195, 110, 0.08)")
+        grad.addColorStop(1, "rgba(0, 0, 0, 0)")
+        lctx.fillStyle = grad
+        lctx.fillRect(cx - r, cy - r, r * 2, r * 2)
       }
     }
-    bakeLights();
+    bakeLights()
 
     function drawVendingMachine(x, y) {
-      const w = 28;
-      const h = 38;
+      const w = 28
+      const h = 38
       // Shadow onto floor/wall
-      bctx.fillStyle = "rgba(0, 0, 0, 0.36)";
-      bctx.fillRect(x + 2, y + h, w - 2, 3);
+      bctx.fillStyle = "rgba(0, 0, 0, 0.36)"
+      bctx.fillRect(x + 2, y + h, w - 2, 3)
       // Outer metallic cabinet (retro red/white drink machine)
-      bctx.fillStyle = "#1c181a";
-      bctx.fillRect(x, y, w, h);
-      bctx.fillStyle = "#b83b32";
-      bctx.fillRect(x + 1, y + 1, w - 2, h - 2);
+      bctx.fillStyle = "#1c181a"
+      bctx.fillRect(x, y, w, h)
+      bctx.fillStyle = "#b83b32"
+      bctx.fillRect(x + 1, y + 1, w - 2, h - 2)
       // Top highlight edge
-      bctx.fillStyle = "#d95b52";
-      bctx.fillRect(x + 1, y + 1, w - 2, 2);
+      bctx.fillStyle = "#d95b52"
+      bctx.fillRect(x + 1, y + 1, w - 2, 2)
       // Dimmed display window backlight
-      bctx.fillStyle = "#8ea8b5";
-      bctx.fillRect(x + 3, y + 4, w - 6, 16);
-      bctx.fillStyle = "#68818e";
-      bctx.fillRect(x + 3, y + 10, w - 6, 1);
-      bctx.fillRect(x + 3, y + 15, w - 6, 1);
+      bctx.fillStyle = "#8ea8b5"
+      bctx.fillRect(x + 3, y + 4, w - 6, 16)
+      bctx.fillStyle = "#68818e"
+      bctx.fillRect(x + 3, y + 10, w - 6, 1)
+      bctx.fillRect(x + 3, y + 15, w - 6, 1)
       // Tiny colorful drink cans/bottles inside
       const cans = [
         "#e0463c",
@@ -732,72 +767,72 @@ class SnesHall extends LitElement {
         "#f0c24b",
         "#8e5ea2",
         "#e67e22",
-      ];
+      ]
       for (let r = 0; r < 2; r++) {
         for (let c = 0; c < 5; c++) {
-          bctx.fillStyle = cans[(r * 5 + c) % cans.length];
-          bctx.fillRect(x + 4 + c * 4, y + 6 + r * 5, 3, 4);
-          bctx.fillStyle = "rgba(255,255,255,0.45)";
-          bctx.fillRect(x + 4 + c * 4, y + 6 + r * 5, 1, 2);
+          bctx.fillStyle = cans[(r * 5 + c) % cans.length]
+          bctx.fillRect(x + 4 + c * 4, y + 6 + r * 5, 3, 4)
+          bctx.fillStyle = "rgba(255,255,255,0.45)"
+          bctx.fillRect(x + 4 + c * 4, y + 6 + r * 5, 1, 2)
         }
       }
       // Selection buttons & coin slot panel
-      bctx.fillStyle = "#2b2528";
-      bctx.fillRect(x + 3, y + 22, w - 6, 5);
-      bctx.fillStyle = "#f2c94c";
-      bctx.fillRect(x + 5, y + 24, 2, 1);
-      bctx.fillRect(x + 9, y + 24, 2, 1);
-      bctx.fillRect(x + 13, y + 24, 2, 1);
-      bctx.fillStyle = "#95a5a6";
-      bctx.fillRect(x + 20, y + 23, 3, 3);
+      bctx.fillStyle = "#2b2528"
+      bctx.fillRect(x + 3, y + 22, w - 6, 5)
+      bctx.fillStyle = "#f2c94c"
+      bctx.fillRect(x + 5, y + 24, 2, 1)
+      bctx.fillRect(x + 9, y + 24, 2, 1)
+      bctx.fillRect(x + 13, y + 24, 2, 1)
+      bctx.fillStyle = "#95a5a6"
+      bctx.fillRect(x + 20, y + 23, 3, 3)
       // Bottom pickup chute
-      bctx.fillStyle = "#181416";
-      bctx.fillRect(x + 4, y + 29, w - 8, 7);
-      bctx.fillStyle = "#3a3336";
-      bctx.fillRect(x + 5, y + 30, w - 10, 2);
+      bctx.fillStyle = "#181416"
+      bctx.fillRect(x + 4, y + 29, w - 8, 7)
+      bctx.fillStyle = "#3a3336"
+      bctx.fillRect(x + 5, y + 30, w - 10, 2)
     }
 
     function drawBarCounter(x, y, w, h) {
       // Counter body
-      bctx.fillStyle = "#382114";
-      bctx.fillRect(x, y, w, h);
+      bctx.fillStyle = "#382114"
+      bctx.fillRect(x, y, w, h)
       // Wooden countertop
-      bctx.fillStyle = "#91633e";
-      bctx.fillRect(x, y, w, 10);
-      bctx.fillStyle = "#b38156";
-      bctx.fillRect(x + 1, y + 1, w - 2, 2);
+      bctx.fillStyle = "#91633e"
+      bctx.fillRect(x, y, w, 10)
+      bctx.fillStyle = "#b38156"
+      bctx.fillRect(x + 1, y + 1, w - 2, 2)
       // Front vertical trim panels
-      bctx.fillStyle = "#4e3221";
+      bctx.fillStyle = "#4e3221"
       for (let px = x + 4; px < x + w - 4; px += 18) {
-        bctx.fillRect(px, y + 12, 14, h - 14);
+        bctx.fillRect(px, y + 12, 14, h - 14)
       }
       // Bottom baseboard
-      bctx.fillStyle = "#26150c";
-      bctx.fillRect(x, y + h - 2, w, 2);
+      bctx.fillStyle = "#26150c"
+      bctx.fillRect(x, y + h - 2, w, 2)
     }
 
     function drawWallBoard(x, y, w, h) {
-      bctx.fillStyle = "#755032";
-      bctx.fillRect(x, y, w, h);
-      bctx.fillStyle = "#203328";
-      bctx.fillRect(x + 2, y + 2, w - 4, h - 4);
+      bctx.fillStyle = "#755032"
+      bctx.fillRect(x, y, w, h)
+      bctx.fillStyle = "#203328"
+      bctx.fillRect(x + 2, y + 2, w - 4, h - 4)
       // Tiny chalk scores
-      bctx.fillStyle = "#c9d4cc";
-      bctx.fillRect(x + 5, y + 6, 12, 1);
-      bctx.fillRect(x + 5, y + 10, 8, 1);
-      bctx.fillRect(x + 5, y + 14, 15, 1);
-      bctx.fillRect(x + 28, y + 6, 10, 1);
-      bctx.fillRect(x + 30, y + 10, 8, 1);
+      bctx.fillStyle = "#c9d4cc"
+      bctx.fillRect(x + 5, y + 6, 12, 1)
+      bctx.fillRect(x + 5, y + 10, 8, 1)
+      bctx.fillRect(x + 5, y + 14, 15, 1)
+      bctx.fillRect(x + 28, y + 6, 10, 1)
+      bctx.fillRect(x + 30, y + 10, 8, 1)
     }
 
-    bakeBackground();
+    bakeBackground()
 
     // ============================================================
     // 5. COLLISION & NAVIGATION HELPERS
     // ============================================================
     function isBlocked(x, y, pad = 6) {
-      if (x < WALL_LEFT + pad || x > WALL_RIGHT - pad) return true;
-      if (y < WALL_TOP + 6 || y > WALL_BOTTOM - 3) return true;
+      if (x < WALL_LEFT + pad || x > WALL_RIGHT - pad) return true
+      if (y < WALL_TOP + 6 || y > WALL_BOTTOM - 3) return true
       // Reception desk & staff area at bottom right
       if (
         x > receptionDesk.x - pad &&
@@ -805,120 +840,119 @@ class SnesHall extends LitElement {
         y > receptionDesk.y - 12 &&
         y < WALL_BOTTOM
       ) {
-        return true;
+        return true
       }
       // Side noodle counters
       for (let i = 0; i < counters.length; i++) {
-        const c = counters[i];
+        const c = counters[i]
         if (
           x > c.x - pad &&
           x < c.x + c.w + pad &&
           y > c.y - 2 &&
           y < c.y + c.h + 2
         ) {
-          return true;
+          return true
         }
       }
       // Billiards tables
       for (let i = 0; i < tables.length; i++) {
-        const t = tables[i];
+        const t = tables[i]
         if (
           x > t.x - pad &&
           x < t.x + t.w + pad &&
           y > t.y - 2 &&
           y < t.y + t.h + 4
         ) {
-          return true;
+          return true
         }
       }
-      return false;
+      return false
     }
 
     // Returns the table that blocks the point, or null.
     function blockingTable(x, y, pad = 6) {
       for (let i = 0; i < tables.length; i++) {
-        const t = tables[i];
+        const t = tables[i]
         if (
           x > t.x - pad &&
           x < t.x + t.w + pad &&
           y > t.y - 2 &&
           y < t.y + t.h + 4
         ) {
-          return t;
+          return t
         }
       }
-      return null;
+      return null
     }
 
     function getFreeStool() {
-      const free = stools.filter((s) => s.occupant === null);
-      if (free.length === 0) return null;
-      return free[Math.floor(Math.random() * free.length)];
+      const free = stools.filter((s) => s.occupant === null)
+      if (free.length === 0) return null
+      return free[Math.floor(Math.random() * free.length)]
     }
 
     function releaseStool(a) {
       if (a.targetStool && a.targetStool.occupant === a.id) {
-        a.targetStool.occupant = null;
+        a.targetStool.occupant = null
       }
-      a.targetStool = null;
+      a.targetStool = null
     }
 
     function getRandomSpotAroundTable(t) {
-      const side = Math.floor(Math.random() * 4);
-      let tx = t.x + t.w / 2;
-      let ty = t.y + t.h / 2;
-      let dir = "down";
-      const margin = 10;
+      const side = Math.floor(Math.random() * 4)
+      let tx = t.x + t.w / 2
+      let ty = t.y + t.h / 2
+      let dir = "down"
+      const margin = 10
       if (side === 0) {
-        tx = t.x + 12 + Math.random() * (t.w - 24);
-        ty = t.y - margin;
-        dir = "down";
+        tx = t.x + 12 + Math.random() * (t.w - 24)
+        ty = t.y - margin
+        dir = "down"
       } else if (side === 1) {
-        tx = t.x + 12 + Math.random() * (t.w - 24);
-        ty = t.y + t.h + margin;
-        dir = "up";
+        tx = t.x + 12 + Math.random() * (t.w - 24)
+        ty = t.y + t.h + margin
+        dir = "up"
       } else if (side === 2) {
-        tx = t.x - margin - 2;
-        ty = t.y + 8 + Math.random() * (t.h - 16);
-        dir = "right";
+        tx = t.x - margin - 2
+        ty = t.y + 8 + Math.random() * (t.h - 16)
+        dir = "right"
       } else {
-        tx = t.x + t.w + margin + 2;
-        ty = t.y + 8 + Math.random() * (t.h - 16);
-        dir = "left";
+        tx = t.x + t.w + margin + 2
+        ty = t.y + 8 + Math.random() * (t.h - 16)
+        dir = "left"
       }
-      return { x: tx, y: ty, face: dir };
+      return { x: tx, y: ty, face: dir }
     }
 
     // Players with a tableId stand on the left side of their table.
     function getLeftSideSpot(t) {
-      const margin = 10;
+      const margin = 10
       return {
         x: t.x - margin - 2,
         y: t.y + 8 + Math.random() * (t.h - 16),
         face: "right",
-      };
+      }
     }
 
     function getRandomOpenSpot() {
       for (let tries = 0; tries < 40; tries++) {
-        const x =
-          WALL_LEFT + 14 + Math.random() * (WALL_RIGHT - WALL_LEFT - 28);
-        const y = WALL_TOP + 12 + Math.random() * (WALL_BOTTOM - WALL_TOP - 22);
-        if (!isBlocked(x, y, 8)) return { x, y, face: "down" };
+        const x = WALL_LEFT + 14 + Math.random() * (WALL_RIGHT - WALL_LEFT - 28)
+        const y = WALL_TOP + 12 + Math.random() * (WALL_BOTTOM - WALL_TOP - 22)
+        if (!isBlocked(x, y, 8)) return { x, y, face: "down" }
       }
-      return { x: WORLD_W / 2, y: WORLD_H - 30, face: "up" };
+      return { x: WORLD_W / 2, y: WORLD_H - 30, face: "up" }
     }
 
     // ============================================================
     // 6. AVATAR SYSTEM (Zelda-style top-down pixel sprites)
     // ============================================================
-    const avatars = [];
-    let nextId = 1;
-    let selectedAvatarId = null;
+    const avatars = []
+    let nextId = 1
+    let selectedAvatarId = null
 
     // Hide placeholder names that start with "Anon" (case sensitive).
     function displayName(name) {
-      return name.startsWith("Anon") ? "" : name;
+      return name.startsWith("Anon") ? "" : name
     }
 
     function createAvatar(user) {
@@ -927,13 +961,13 @@ class SnesHall extends LitElement {
         x: EXIT_X + Math.random() * 8 - 4,
         y: EXIT_Y,
         face: "up",
-      };
+      }
 
-      const avatarName = user.userName || user.userId || "";
-      const tagEl = document.createElement("div");
-      tagEl.className = "npc-tag";
-      tagEl.textContent = displayName(avatarName);
-      nameLayer.appendChild(tagEl);
+      const avatarName = user.userName || user.userId || ""
+      const tagEl = document.createElement("div")
+      tagEl.className = "npc-tag"
+      tagEl.textContent = displayName(avatarName)
+      nameLayer.appendChild(tagEl)
 
       const avatar = {
         id: nextId++,
@@ -960,126 +994,126 @@ class SnesHall extends LitElement {
         hair: HAIR_COLORS[Math.floor(Math.random() * HAIR_COLORS.length)],
         shirt: SHIRT_COLORS[Math.floor(Math.random() * SHIRT_COLORS.length)],
         pants: PANTS_COLORS[Math.floor(Math.random() * PANTS_COLORS.length)],
-      };
-      chooseNextGoal(avatar);
-      return avatar;
+      }
+      chooseNextGoal(avatar)
+      return avatar
     }
 
     // Stable string hash so players with the same tableId pick the same table.
     function hashTableId(id) {
-      let h = 0;
+      let h = 0
       for (let i = 0; i < id.length; i++) {
-        h = (h * 31 + id.charCodeAt(i)) >>> 0;
+        h = (h * 31 + id.charCodeAt(i)) >>> 0
       }
-      return h;
+      return h
     }
 
     function chooseNextGoal(a) {
-      a.commanded = false;
-      releaseStool(a);
+      a.commanded = false
+      releaseStool(a)
       // Avatars in a game always go to their table. The table is picked from
       // their tableId so players in the same game meet.
       if (a.tableId) {
-        const t = tables[hashTableId(String(a.tableId)) % tables.length];
-        const s = getLeftSideSpot(t);
-        a.tx = s.x;
-        a.ty = s.y;
-        a.desiredFace = s.face;
-        a.statusText = Math.random() < 0.5 ? "각도 잡는 중" : "게임 구경 중";
-        a.state = "walk";
-        a.timer = 4 + Math.random() * 4;
-        return;
+        const t = tables[hashTableId(String(a.tableId)) % tables.length]
+        const s = getLeftSideSpot(t)
+        a.tx = s.x
+        a.ty = s.y
+        a.desiredFace = s.face
+        a.statusText = Math.random() < 0.5 ? "각도 잡는 중" : "게임 구경 중"
+        a.state = "walk"
+        a.timer = 4 + Math.random() * 4
+        return
       }
-      const roll = Math.random();
+      const roll = Math.random()
       // ~28% chance to go sit on an open stool and eat noodles;
       // sagu-eat avatars are much more likely to head for a stool
       if (roll < (a.ruleType === "sagu-eat" ? 0.85 : 0.28)) {
-        const stool = getFreeStool();
+        const stool = getFreeStool()
         if (stool) {
-          stool.occupant = a.id;
-          a.targetStool = stool;
-          a.tx = stool.x;
-          a.ty = stool.y;
-          a.desiredFace = stool.face;
-          a.statusText = "국수 먹으러 가는 중";
-          a.state = "to_stool";
-          a.timer = 7 + Math.random() * 3;
-          return;
+          stool.occupant = a.id
+          a.targetStool = stool
+          a.tx = stool.x
+          a.ty = stool.y
+          a.desiredFace = stool.face
+          a.statusText = "국수 먹으러 가는 중"
+          a.state = "to_stool"
+          a.timer = 7 + Math.random() * 3
+          return
         }
       }
       // Avatars not in a game are more likely to stand near a random table.
       if (roll < 0.78) {
-        const t = tables[Math.floor(Math.random() * tables.length)];
-        const s = getRandomSpotAroundTable(t);
-        a.tx = s.x;
-        a.ty = s.y;
-        a.desiredFace = s.face;
-        a.statusText = Math.random() < 0.5 ? "각도 잡는 중" : "게임 구경 중";
+        const t = tables[Math.floor(Math.random() * tables.length)]
+        const s = getRandomSpotAroundTable(t)
+        a.tx = s.x
+        a.ty = s.y
+        a.desiredFace = s.face
+        a.statusText = Math.random() < 0.5 ? "각도 잡는 중" : "게임 구경 중"
       } else {
-        const s = getRandomOpenSpot();
-        a.tx = s.x;
-        a.ty = s.y;
-        a.desiredFace = null;
-        a.statusText = "돌아다니는 중";
+        const s = getRandomOpenSpot()
+        a.tx = s.x
+        a.ty = s.y
+        a.desiredFace = null
+        a.statusText = "돌아다니는 중"
       }
-      a.state = "walk";
-      a.timer = 4 + Math.random() * 4;
+      a.state = "walk"
+      a.timer = 4 + Math.random() * 4
     }
 
     function syncAvatars(users) {
-      const list = Array.isArray(users) ? users : [];
-      const byId = new Map(list.map((u) => [u.userId, u]));
+      const list = Array.isArray(users) ? users : []
+      const byId = new Map(list.map((u) => [u.userId, u]))
 
       // Walk avatars whose user is no longer online to the exit; the update
       // loop removes them there.
       for (let i = avatars.length - 1; i >= 0; i--) {
-        const a = avatars[i];
+        const a = avatars[i]
         if (!byId.has(a.userId)) {
-          if (a.state === "leaving") continue;
-          releaseStool(a);
-          a.commanded = false;
-          a.state = "leaving";
-          a.tx = EXIT_X;
-          a.ty = EXIT_Y;
-          a.desiredFace = null;
-          a.timer = 20;
+          if (a.state === "leaving") continue
+          releaseStool(a)
+          a.commanded = false
+          a.state = "leaving"
+          a.tx = EXIT_X
+          a.ty = EXIT_Y
+          a.desiredFace = null
+          a.timer = 20
           if (a.id === selectedAvatarId) {
-            selectAvatar(null);
+            selectAvatar(null)
           }
         }
       }
 
       // Add avatars for new users and refresh names for existing ones.
       const present = new Set(
-        avatars.filter((a) => a.state !== "leaving").map((a) => a.userId),
-      );
+        avatars.filter((a) => a.state !== "leaving").map((a) => a.userId)
+      )
       for (const user of list) {
-        if (present.has(user.userId)) continue;
-        const avatar = createAvatar(user);
-        avatars.push(avatar);
-        present.add(user.userId);
+        if (present.has(user.userId)) continue
+        const avatar = createAvatar(user)
+        avatars.push(avatar)
+        present.add(user.userId)
       }
       const byAvatarId = new Map(
-        avatars.filter((a) => a.state !== "leaving").map((a) => [a.userId, a]),
-      );
+        avatars.filter((a) => a.state !== "leaving").map((a) => [a.userId, a])
+      )
       for (const [userId, user] of byId) {
-        const a = byAvatarId.get(userId);
-        if (!a) continue;
-        a.ruleType = user.ruleType;
-        const tableChanged = a.tableId !== user.tableId;
-        a.tableId = user.tableId;
+        const a = byAvatarId.get(userId)
+        if (!a) continue
+        a.ruleType = user.ruleType
+        const tableChanged = a.tableId !== user.tableId
+        a.tableId = user.tableId
         // A new or cleared tableId changes the goal right away.
         if (tableChanged && a.state !== "leaving" && !a.commanded) {
-          chooseNextGoal(a);
+          chooseNextGoal(a)
         }
-        a.options = user.options;
-        a.isSpectator = user.isSpectator;
-        const name = user.userName || user.userId || "";
+        a.options = user.options
+        a.isSpectator = user.isSpectator
+        const name = user.userName || user.userId || ""
         if (a.name !== name) {
-          a.name = name;
-          a.tagEl.textContent = displayName(name);
+          a.name = name
+          a.tagEl.textContent = displayName(name)
           if (a.id === selectedAvatarId) {
-            inspName.textContent = displayName(name);
+            inspName.textContent = displayName(name)
           }
         }
       }
@@ -1146,28 +1180,28 @@ class SnesHall extends LitElement {
 
     function selectAvatar(avatar) {
       if (!avatar) {
-        selectedAvatarId = null;
-        lastInspStatus = "";
-        inspector.classList.remove("visible");
-        return;
+        selectedAvatarId = null
+        lastInspStatus = ""
+        inspector.classList.remove("visible")
+        return
       }
-      selectedAvatarId = avatar.id;
-      inspName.textContent = displayName(avatar.name);
+      selectedAvatarId = avatar.id
+      inspName.textContent = displayName(avatar.name)
       const nextStatus =
-        avatar.state === "walk" ? "돌아다니는 중" : avatar.statusText;
-      lastInspStatus = nextStatus;
-      inspStatus.textContent = nextStatus;
-      inspector.classList.add("visible");
+        avatar.state === "walk" ? "돌아다니는 중" : avatar.statusText
+      lastInspStatus = nextStatus
+      inspStatus.textContent = nextStatus
+      inspector.classList.add("visible")
     }
 
     // Avatars mirror the presence list owned by <lobby-session>; the
     // component forwards users-change events here and seeds the snapshot.
-    host.__sync = syncAvatars;
+    host.__sync = syncAvatars
     if (Array.isArray(sessionEl?.users) && sessionEl.users.length > 0) {
-      syncAvatars(sessionEl.users);
+      syncAvatars(sessionEl.users)
     }
-    const onInspClose = () => selectAvatar(null);
-    inspClose.addEventListener("click", onInspClose);
+    const onInspClose = () => selectAvatar(null)
+    inspClose.addEventListener("click", onInspClose)
 
     // ============================================================
     // 7. UPDATE LOOP
@@ -1176,138 +1210,137 @@ class SnesHall extends LitElement {
       updateCat(dt)
 
       for (let i = 0; i < avatars.length; i++) {
-        const a = avatars[i];
-        a.timer -= dt;
+        const a = avatars[i]
+        a.timer -= dt
 
         if (
           a.state === "walk" ||
           a.state === "to_stool" ||
           a.state === "leaving"
         ) {
-          const dx = a.tx - a.x;
-          const dy = a.ty - a.y;
-          const dist = Math.hypot(dx, dy);
+          const dx = a.tx - a.x
+          const dy = a.ty - a.y
+          const dist = Math.hypot(dx, dy)
 
           if (a.state === "leaving" && (dist < 3 || a.timer <= 0)) {
-            releaseStool(a);
-            avatars.splice(i, 1);
-            i--;
+            releaseStool(a)
+            avatars.splice(i, 1)
+            i--
             if (a.tagEl && a.tagEl.parentNode) {
-              a.tagEl.parentNode.removeChild(a.tagEl);
+              a.tagEl.parentNode.removeChild(a.tagEl)
             }
             if (a.id === selectedAvatarId) {
-              selectAvatar(null);
+              selectAvatar(null)
             }
-            continue;
+            continue
           }
           if (dist < 2.5 || a.timer <= 0) {
             if (a.state === "to_stool" && a.targetStool) {
               if (dist < 5) {
                 // Sit down and eat noodles!
-                a.x = a.targetStool.x;
-                a.y = a.targetStool.y;
-                a.dir = a.targetStool.face;
-                a.state = "eating";
+                a.x = a.targetStool.x
+                a.y = a.targetStool.y
+                a.dir = a.targetStool.face
+                a.state = "eating"
                 a.statusText =
-                  Math.random() < 0.5 ? "국수 먹는 중" : "라면 후루룩";
-                a.timer = 6 + Math.random() * 7;
+                  Math.random() < 0.5 ? "국수 먹는 중" : "라면 후루룩"
+                a.timer = 6 + Math.random() * 7
               } else {
-                releaseStool(a);
-                a.state = "idle";
-                a.timer = 1 + Math.random() * 2;
+                releaseStool(a)
+                a.state = "idle"
+                a.timer = 1 + Math.random() * 2
               }
             } else {
-              a.state = "idle";
-              a.timer = 1.6 + Math.random() * 3.8;
-              if (a.desiredFace) a.dir = a.desiredFace;
+              a.state = "idle"
+              a.timer = 1.6 + Math.random() * 3.8
+              if (a.desiredFace) a.dir = a.desiredFace
             }
           } else {
-            const stepX = (dx / dist) * a.speed * dt;
-            const stepY = (dy / dist) * a.speed * dt;
+            const stepX = (dx / dist) * a.speed * dt
+            const stepY = (dy / dist) * a.speed * dt
 
             // Update facing direction
             if (Math.abs(dx) > Math.abs(dy)) {
-              a.dir = dx > 0 ? "right" : "left";
+              a.dir = dx > 0 ? "right" : "left"
             } else {
-              a.dir = dy > 0 ? "down" : "up";
+              a.dir = dy > 0 ? "down" : "up"
             }
 
             // Slide collision check separately on X and Y
-            const pad = a.state === "to_stool" ? 4 : 6;
+            const pad = a.state === "to_stool" ? 4 : 6
             if (a.commanded || a.state === "leaving") {
               // Slide along obstacles on each axis; stop only when both block.
-              let moved = false;
+              let moved = false
               if (!isBlocked(a.x + stepX, a.y, pad)) {
-                a.x += stepX;
-                moved = true;
+                a.x += stepX
+                moved = true
               }
               if (!isBlocked(a.x, a.y + stepY, pad)) {
-                a.y += stepY;
-                moved = true;
+                a.y += stepY
+                moved = true
               }
               if (moved) {
-                a.animTime += dt * 7;
+                a.animTime += dt * 7
               } else {
-                a.timer = 0;
+                a.timer = 0
               }
             } else {
               // Slide on each axis. If a table face blocks the Y step, slide
               // along X toward the side of the table the target is on. If a
               // table face blocks the X step, slide along Y toward the
               // target's side. This walks the avatar around the table.
-              const stepLen = a.speed * dt;
-              const canX = !isBlocked(a.x + stepX, a.y, pad);
-              const canY = !isBlocked(a.x, a.y + stepY, pad);
-              let moveX = canX ? stepX : 0;
-              let moveY = canY ? stepY : 0;
+              const stepLen = a.speed * dt
+              const canX = !isBlocked(a.x + stepX, a.y, pad)
+              const canY = !isBlocked(a.x, a.y + stepY, pad)
+              let moveX = canX ? stepX : 0
+              let moveY = canY ? stepY : 0
               // A table face blocks Y: slide along X toward the target's side
               // of the table (instead of the direct X step).
               if (!canY) {
-                const t = blockingTable(a.x, a.y + stepY, pad);
+                const t = blockingTable(a.x, a.y + stepY, pad)
                 if (t) {
-                  const dir = a.tx < t.x + t.w / 2 ? -1 : 1;
+                  const dir = a.tx < t.x + t.w / 2 ? -1 : 1
                   if (!isBlocked(a.x + dir * stepLen, a.y, pad)) {
-                    moveX = dir * stepLen;
+                    moveX = dir * stepLen
                   }
                 }
               }
               // A table face blocks X: slide along Y toward the target's side
               // of the table (instead of the direct Y step).
               if (!canX) {
-                const t = blockingTable(a.x + stepX, a.y, pad);
+                const t = blockingTable(a.x + stepX, a.y, pad)
                 if (t) {
-                  const dir = a.ty < t.y + t.h / 2 ? -1 : 1;
+                  const dir = a.ty < t.y + t.h / 2 ? -1 : 1
                   if (!isBlocked(a.x, a.y + dir * stepLen, pad)) {
-                    moveY = dir * stepLen;
+                    moveY = dir * stepLen
                   }
                 }
               }
-              a.x += moveX;
-              a.y += moveY;
-              if (moveX === 0 && moveY === 0) a.timer -= 0.5;
+              a.x += moveX
+              a.y += moveY
+              if (moveX === 0 && moveY === 0) a.timer -= 0.5
 
-              a.animTime += dt * 7;
+              a.animTime += dt * 7
             }
           }
         } else if (a.state === "eating") {
-          a.animTime += dt * 4.5;
+          a.animTime += dt * 4.5
           if (a.timer <= 0) {
-            chooseNextGoal(a);
+            chooseNextGoal(a)
           }
         } else {
           // Idle pause
           if (a.timer <= 0) {
-            chooseNextGoal(a);
+            chooseNextGoal(a)
           }
         }
 
         // Keep inspector status synced (only touch DOM when text changes)
         if (a.id === selectedAvatarId) {
-          const nextStatus =
-            a.state === "walk" ? "돌아다니는 중" : a.statusText;
+          const nextStatus = a.state === "walk" ? "돌아다니는 중" : a.statusText
           if (nextStatus !== lastInspStatus) {
-            lastInspStatus = nextStatus;
-            inspStatus.textContent = nextStatus;
+            lastInspStatus = nextStatus
+            inspStatus.textContent = nextStatus
           }
         }
       }
@@ -1317,110 +1350,110 @@ class SnesHall extends LitElement {
     // 8. DRAWING ROUTINES (Pixel-aligned SNES style)
     // ============================================================
     function drawStool(s) {
-      const x = Math.round(s.x);
-      const y = Math.round(s.y);
+      const x = Math.round(s.x)
+      const y = Math.round(s.y)
       // Ground shadow
-      ctx.fillStyle = "rgba(0,0,0,0.34)";
-      ctx.fillRect(x - 5, y - 1, 10, 4);
+      ctx.fillStyle = "rgba(0,0,0,0.34)"
+      ctx.fillRect(x - 5, y - 1, 10, 4)
       // Iron/wood stool legs
-      ctx.fillStyle = "#2b190f";
-      ctx.fillRect(x - 3, y - 4, 2, 5);
-      ctx.fillRect(x + 1, y - 4, 2, 5);
-      ctx.fillRect(x - 1, y - 2, 2, 3);
+      ctx.fillStyle = "#2b190f"
+      ctx.fillRect(x - 3, y - 4, 2, 5)
+      ctx.fillRect(x + 1, y - 4, 2, 5)
+      ctx.fillRect(x - 1, y - 2, 2, 3)
       // Round cushioned wooden seat
-      ctx.fillStyle = "#6e3428";
-      ctx.fillRect(x - 5, y - 7, 10, 4);
-      ctx.fillStyle = "#994b3b";
-      ctx.fillRect(x - 4, y - 8, 8, 4);
+      ctx.fillStyle = "#6e3428"
+      ctx.fillRect(x - 5, y - 7, 10, 4)
+      ctx.fillStyle = "#994b3b"
+      ctx.fillRect(x - 4, y - 8, 8, 4)
       // Rim highlight
-      ctx.fillStyle = "#c2745b";
-      ctx.fillRect(x - 3, y - 8, 6, 1);
+      ctx.fillStyle = "#c2745b"
+      ctx.fillRect(x - 3, y - 8, 6, 1)
     }
 
     function drawNoodleBowl(s, timeSec) {
-      const x = Math.round(s.bowlX);
-      const y = Math.round(s.bowlY);
+      const x = Math.round(s.bowlX)
+      const y = Math.round(s.bowlY)
 
       // Bowl shadow
-      ctx.fillStyle = "rgba(0,0,0,0.32)";
-      ctx.fillRect(x - 3, y + 1, 7, 2);
+      ctx.fillStyle = "rgba(0,0,0,0.32)"
+      ctx.fillRect(x - 3, y + 1, 7, 2)
 
       // Ceramic bowl (red/white ramen style)
-      ctx.fillStyle = "#b83b32";
-      ctx.fillRect(x - 4, y - 2, 8, 3);
-      ctx.fillStyle = "#8a2720";
-      ctx.fillRect(x - 3, y + 1, 6, 1);
+      ctx.fillStyle = "#b83b32"
+      ctx.fillRect(x - 4, y - 2, 8, 3)
+      ctx.fillStyle = "#8a2720"
+      ctx.fillRect(x - 3, y + 1, 6, 1)
       // White rim
-      ctx.fillStyle = "#f2ebd9";
-      ctx.fillRect(x - 4, y - 3, 8, 1);
+      ctx.fillStyle = "#f2ebd9"
+      ctx.fillRect(x - 4, y - 3, 8, 1)
       // Broth & golden noodles
-      ctx.fillStyle = "#d99d43";
-      ctx.fillRect(x - 3, y - 3, 6, 1);
-      ctx.fillStyle = "#f0d378";
-      ctx.fillRect(x - 2, y - 3, 3, 1);
+      ctx.fillStyle = "#d99d43"
+      ctx.fillRect(x - 3, y - 3, 6, 1)
+      ctx.fillStyle = "#f0d378"
+      ctx.fillRect(x - 2, y - 3, 3, 1)
       // Tiny green scallion speck
-      ctx.fillStyle = "#5c9e47";
-      ctx.fillRect(x + 1, y - 3, 1, 1);
+      ctx.fillStyle = "#5c9e47"
+      ctx.fillRect(x + 1, y - 3, 1, 1)
 
       // Chopsticks resting diagonally
-      ctx.fillStyle = "#e3cca1";
-      ctx.fillRect(x + 1, y - 4, 4, 1);
-      ctx.fillRect(x + 2, y - 5, 3, 1);
+      ctx.fillStyle = "#e3cca1"
+      ctx.fillRect(x + 1, y - 4, 4, 1)
+      ctx.fillRect(x + 2, y - 5, 3, 1)
 
       // Animated rising steam wisps
-      const phase = (timeSec * 1.8 + s.steamOffset) % 3;
-      const sy1 = Math.round(y - 5 - phase * 2.2);
-      const sx1 = x - 1 + Math.round(Math.sin(timeSec * 3 + s.steamOffset));
-      const alpha = Math.max(0, 0.55 - phase * 0.18);
-      ctx.fillStyle = `rgba(255, 250, 240, ${alpha.toFixed(2)})`;
-      ctx.fillRect(sx1, sy1, 1, 2);
+      const phase = (timeSec * 1.8 + s.steamOffset) % 3
+      const sy1 = Math.round(y - 5 - phase * 2.2)
+      const sx1 = x - 1 + Math.round(Math.sin(timeSec * 3 + s.steamOffset))
+      const alpha = Math.max(0, 0.55 - phase * 0.18)
+      ctx.fillStyle = `rgba(255, 250, 240, ${alpha.toFixed(2)})`
+      ctx.fillRect(sx1, sy1, 1, 2)
       if (phase > 0.8) {
-        ctx.fillRect(sx1 + 2, sy1 + 1, 1, 1);
+        ctx.fillRect(sx1 + 2, sy1 + 1, 1, 1)
       }
     }
 
-    function drawTable(t, lit) {
-      const x = Math.round(t.x);
-      const y = Math.round(t.y);
-      const w = t.w;
-      const h = t.h;
+    function drawTable(t) {
+      const x = Math.round(t.x)
+      const y = Math.round(t.y)
+      const w = t.w
+      const h = t.h
 
       // Ground shadow
-      ctx.fillStyle = "rgba(0, 0, 0, 0.38)";
-      ctx.fillRect(x + 2, y + h - 1, w - 4, 7);
+      ctx.fillStyle = "rgba(0, 0, 0, 0.38)"
+      ctx.fillRect(x + 2, y + h - 1, w - 4, 7)
 
       // Wooden legs (slightly visible underneath)
-      ctx.fillStyle = "#2b190f";
-      ctx.fillRect(x + 6, y + h - 2, 7, 6);
-      ctx.fillRect(x + w - 13, y + h - 2, 7, 6);
+      ctx.fillStyle = "#2b190f"
+      ctx.fillRect(x + 6, y + h - 2, 7, 6)
+      ctx.fillRect(x + w - 13, y + h - 2, 7, 6)
 
       // Outer mahogany wooden rail
-      ctx.fillStyle = "#4d2c1b";
-      ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = "#4d2c1b"
+      ctx.fillRect(x, y, w, h)
       // Top highlight bevel
-      ctx.fillStyle = "#7a492e";
-      ctx.fillRect(x + 1, y + 1, w - 2, 3);
-      ctx.fillStyle = "#663c24";
-      ctx.fillRect(x + 1, y + 1, 3, h - 2);
+      ctx.fillStyle = "#7a492e"
+      ctx.fillRect(x + 1, y + 1, w - 2, 3)
+      ctx.fillStyle = "#663c24"
+      ctx.fillRect(x + 1, y + 1, 3, h - 2)
       // Bottom dark apron
-      ctx.fillStyle = "#331c10";
-      ctx.fillRect(x, y + h - 4, w, 4);
+      ctx.fillStyle = "#331c10"
+      ctx.fillRect(x, y + h - 4, w, 4)
 
       // Felt interior
-      const fx = x + 6;
-      const fy = y + 6;
-      const fw = w - 12;
-      const fh = h - 12;
-      ctx.fillStyle = t.felt;
-      ctx.fillRect(fx, fy, fw, fh);
+      const fx = x + 6
+      const fy = y + 6
+      const fw = w - 12
+      const fh = h - 12
+      ctx.fillStyle = t.felt
+      ctx.fillRect(fx, fy, fw, fh)
       // Cushion inner shadow
-      ctx.fillStyle = t.feltDark;
-      ctx.fillRect(fx, fy, fw, 2);
-      ctx.fillRect(fx, fy, 2, fh);
+      ctx.fillStyle = t.feltDark
+      ctx.fillRect(fx, fy, fw, 2)
+      ctx.fillRect(fx, fy, 2, fh)
 
       // Headstring line (subtle)
-      ctx.fillStyle = "rgba(255,255,255,0.14)";
-      ctx.fillRect(fx + 14, fy + 2, 1, fh - 4);
+      ctx.fillStyle = "rgba(255,255,255,0.14)"
+      ctx.fillRect(fx + 14, fy + 2, 1, fh - 4)
 
       // Brass corner plates + pockets (only on pool tables, omitted on Korean sagu carom tables)
       if (!t.sagu) {
@@ -1431,92 +1464,72 @@ class SnesHall extends LitElement {
           [fx - 2, fy + fh - 3],
           [fx + fw / 2 - 2, fy + fh - 2],
           [fx + fw - 3, fy + fh - 3],
-        ];
+        ]
         pockets.forEach(([px, py]) => {
-          ctx.fillStyle = "#1b452d"; // dark green rim
-          ctx.fillRect(px - 1, py - 1, 7, 7);
-          ctx.fillStyle = "#120c09"; // pocket hole
-          ctx.fillRect(px, py, 5, 5);
-        });
+          ctx.fillStyle = "#1b452d" // dark green rim
+          ctx.fillRect(px - 1, py - 1, 7, 7)
+          ctx.fillStyle = "#120c09" // pocket hole
+          ctx.fillRect(px, py, 5, 5)
+        })
       }
 
       // Tiny billiard balls on felt
       for (let i = 0; i < t.balls.length; i++) {
-        const b = t.balls[i];
-        const bx = Math.round(t.innerX + b.rx);
-        const by = Math.round(t.innerY + b.ry);
-        ctx.fillStyle = "rgba(0,0,0,0.35)";
-        ctx.fillRect(bx, by + 1, 3, 2);
-        ctx.fillStyle = b.c;
-        ctx.fillRect(bx, by, 3, 2);
-        ctx.fillStyle = "rgba(255,255,255,0.5)";
-        ctx.fillRect(bx, by, 1, 1);
+        const b = t.balls[i]
+        const bx = Math.round(t.innerX + b.rx)
+        const by = Math.round(t.innerY + b.ry)
+        ctx.fillStyle = "rgba(0,0,0,0.35)"
+        ctx.fillRect(bx, by + 1, 3, 2)
+        ctx.fillStyle = b.c
+        ctx.fillRect(bx, by, 3, 2)
+        ctx.fillStyle = "rgba(255,255,255,0.5)"
+        ctx.fillRect(bx, by, 1, 1)
       }
 
-      // Spectatable table: a tight pool of light on the felt, like a lamp
-      // hanging directly above the table. Clipped to the felt so the wooden
-      // rails stay dark and the falloff reads as a focused radial gradient.
-      if (lit) {
-        const cx = fx + fw / 2;
-        const cy = fy + fh / 2;
-        const r = Math.min(fw, fh) * 0.72;
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(fx, fy, fw, fh);
-        ctx.clip();
-        ctx.globalCompositeOperation = "screen";
-        const grad = ctx.createRadialGradient(cx, cy, 2, cx, cy, r);
-        grad.addColorStop(0, "rgba(255, 240, 200, 0.5)");
-        grad.addColorStop(0.3, "rgba(255, 232, 180, 0.34)");
-        grad.addColorStop(0.6, "rgba(255, 220, 150, 0.14)");
-        grad.addColorStop(0.85, "rgba(255, 210, 130, 0.04)");
-        grad.addColorStop(1, "rgba(0, 0, 0, 0)");
-        ctx.fillStyle = grad;
-        ctx.fillRect(fx, fy, fw, fh);
-        ctx.restore();
-      }
+      // Active (spectatable) tables get a CSS .table-light overlay instead
+      // of a canvas glow; see updateTableLights().
     }
 
     function drawReceptionDesk(d) {
-      const x = Math.round(d.x);
-      const y = Math.round(d.y);
+      const x = Math.round(d.x)
+      const y = Math.round(d.y)
       // Subtle floor shadow along the open left side
-      ctx.fillStyle = "rgba(0, 0, 0, 0.34)";
-      ctx.fillRect(x - 3, y + 2, 3, d.h - 2);
+      ctx.fillStyle = "rgba(0, 0, 0, 0.34)"
+      ctx.fillRect(x - 3, y + 2, 3, d.h - 2)
       // Dark wood counter body (matches other counters)
-      ctx.fillStyle = "#382114";
-      ctx.fillRect(x, y, d.w, d.h);
+      ctx.fillStyle = "#382114"
+      ctx.fillRect(x, y, d.w, d.h)
       // Wooden countertop
-      ctx.fillStyle = "#91633e";
-      ctx.fillRect(x, y, d.w, 10);
+      ctx.fillStyle = "#91633e"
+      ctx.fillRect(x, y, d.w, 10)
       // Top highlight bevel
-      ctx.fillStyle = "#b38156";
-      ctx.fillRect(x + 1, y + 1, d.w - 2, 2);
-      ctx.fillStyle = "#6b472b";
-      ctx.fillRect(x, y + 9, d.w, 1);
+      ctx.fillStyle = "#b38156"
+      ctx.fillRect(x + 1, y + 1, d.w - 2, 2)
+      ctx.fillStyle = "#6b472b"
+      ctx.fillRect(x, y + 9, d.w, 1)
       // Front vertical trim panels
-      ctx.fillStyle = "#4e3221";
+      ctx.fillStyle = "#4e3221"
       for (let px = x + 4; px < x + d.w - 4; px += 18) {
-        ctx.fillRect(px, y + 12, 14, d.h - 14);
+        ctx.fillRect(px, y + 12, 14, d.h - 14)
       }
       // Bottom baseboard
-      ctx.fillStyle = "#26150c";
-      ctx.fillRect(x, y + d.h - 2, d.w, 2);
+      ctx.fillStyle = "#26150c"
+      ctx.fillRect(x, y + d.h - 2, d.w, 2)
       // Cash register
-      ctx.fillStyle = "#2b2528";
-      ctx.fillRect(x + 6, y + 2, 11, 6);
-      ctx.fillStyle = "#8ab4c9";
-      ctx.fillRect(x + 8, y + 3, 7, 2);
+      ctx.fillStyle = "#2b2528"
+      ctx.fillRect(x + 6, y + 2, 11, 6)
+      ctx.fillStyle = "#8ab4c9"
+      ctx.fillRect(x + 8, y + 3, 7, 2)
       // Card payment terminal
-      ctx.fillStyle = "#1c2024";
-      ctx.fillRect(x + 23, y + 3, 5, 5);
-      ctx.fillStyle = "#5cb85c";
-      ctx.fillRect(x + 24, y + 4, 3, 2);
+      ctx.fillStyle = "#1c2024"
+      ctx.fillRect(x + 23, y + 3, 5, 5)
+      ctx.fillStyle = "#5cb85c"
+      ctx.fillRect(x + 24, y + 4, 3, 2)
       // Small receipt tray / ledger
-      ctx.fillStyle = "#42678a";
-      ctx.fillRect(x + d.w - 15, y + 3, 10, 5);
-      ctx.fillStyle = "#e8dfc8";
-      ctx.fillRect(x + d.w - 14, y + 4, 8, 3);
+      ctx.fillStyle = "#42678a"
+      ctx.fillRect(x + d.w - 15, y + 3, 10, 5)
+      ctx.fillStyle = "#e8dfc8"
+      ctx.fillRect(x + d.w - 14, y + 4, 8, 3)
     }
 
     function drawCat(timeSec) {
@@ -1584,324 +1597,354 @@ class SnesHall extends LitElement {
     }
 
     function drawAvatar(a, timeSec) {
-      const px = Math.round(a.x);
-      const py = Math.round(a.y);
-      const walking = a.state === "walk" || a.state === "to_stool";
-      const eating = a.state === "eating";
-      const frame = walking ? Math.floor(a.animTime) % 2 : 0;
-      const bob = walking && frame === 1 ? -1 : 0;
+      const px = Math.round(a.x)
+      const py = Math.round(a.y)
+      const walking = a.state === "walk" || a.state === "to_stool"
+      const eating = a.state === "eating"
+      const frame = walking ? Math.floor(a.animTime) % 2 : 0
+      const bob = walking && frame === 1 ? -1 : 0
       // Subtle head-bob when slurping noodles
-      const eatBob = eating && Math.sin(a.animTime * 2) > 0.25 ? 1 : 0;
+      const eatBob = eating && Math.sin(a.animTime * 2) > 0.25 ? 1 : 0
 
       // Ground shadow (smaller when seated on stool)
-      ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
-      ctx.fillRect(px - 4, py - 1, 8, eating ? 2 : 3);
+      ctx.fillStyle = "rgba(0, 0, 0, 0.35)"
+      ctx.fillRect(px - 4, py - 1, 8, eating ? 2 : 3)
 
       // Feet / Legs (tucked if seated)
-      ctx.fillStyle = a.pants;
+      ctx.fillStyle = a.pants
       if (eating) {
-        ctx.fillRect(px - 3, py - 3, 6, 2);
+        ctx.fillRect(px - 3, py - 3, 6, 2)
       } else if (walking && frame === 1) {
-        ctx.fillRect(px - 3, py - 3, 2, 3);
-        ctx.fillRect(px + 1, py - 2, 2, 2);
+        ctx.fillRect(px - 3, py - 3, 2, 3)
+        ctx.fillRect(px + 1, py - 2, 2, 2)
       } else {
-        ctx.fillRect(px - 3, py - 2, 2, 2);
-        ctx.fillRect(px + 1, py - 2, 2, 2);
+        ctx.fillRect(px - 3, py - 2, 2, 2)
+        ctx.fillRect(px + 1, py - 2, 2, 2)
       }
 
-      const seatOffset = eating ? -2 : 0;
+      const seatOffset = eating ? -2 : 0
 
       // Torso / Shirt
-      ctx.fillStyle = a.shirt;
-      ctx.fillRect(px - 4, py - 8 + bob + seatOffset, 8, 6);
+      ctx.fillStyle = a.shirt
+      ctx.fillRect(px - 4, py - 8 + bob + seatOffset, 8, 6)
       // Subtle outline/arms
-      ctx.fillStyle = "rgba(0,0,0,0.22)";
-      ctx.fillRect(px - 4, py - 3 + bob + seatOffset, 8, 1);
-      ctx.fillRect(px - 4, py - 8 + bob + seatOffset, 1, 5);
-      ctx.fillRect(px + 3, py - 8 + bob + seatOffset, 1, 5);
+      ctx.fillStyle = "rgba(0,0,0,0.22)"
+      ctx.fillRect(px - 4, py - 3 + bob + seatOffset, 8, 1)
+      ctx.fillRect(px - 4, py - 8 + bob + seatOffset, 1, 5)
+      ctx.fillRect(px + 3, py - 8 + bob + seatOffset, 1, 5)
 
       // Head
-      ctx.fillStyle = a.skin;
-      ctx.fillRect(px - 4, py - 14 + bob + seatOffset + eatBob, 8, 6);
+      ctx.fillStyle = a.skin
+      ctx.fillRect(px - 4, py - 14 + bob + seatOffset + eatBob, 8, 6)
 
       // Hair (Zelda-style top-down silhouette)
-      ctx.fillStyle = a.hair;
-      const hy = py - 15 + bob + seatOffset + eatBob;
+      ctx.fillStyle = a.hair
+      const hy = py - 15 + bob + seatOffset + eatBob
       if (a.dir === "up") {
-        ctx.fillRect(px - 4, hy, 8, 6);
+        ctx.fillRect(px - 4, hy, 8, 6)
       } else if (a.dir === "down") {
-        ctx.fillRect(px - 4, hy, 8, 3);
-        ctx.fillRect(px - 4, hy + 3, 1, 2);
-        ctx.fillRect(px + 3, hy + 3, 1, 2);
+        ctx.fillRect(px - 4, hy, 8, 3)
+        ctx.fillRect(px - 4, hy + 3, 1, 2)
+        ctx.fillRect(px + 3, hy + 3, 1, 2)
         // Eyes
-        ctx.fillStyle = "#1c1614";
-        ctx.fillRect(px - 2, hy + 4, 1, 2);
-        ctx.fillRect(px + 1, hy + 4, 1, 2);
+        ctx.fillStyle = "#1c1614"
+        ctx.fillRect(px - 2, hy + 4, 1, 2)
+        ctx.fillRect(px + 1, hy + 4, 1, 2)
       } else if (a.dir === "left") {
-        ctx.fillRect(px - 4, hy, 8, 3);
-        ctx.fillRect(px + 1, hy + 3, 3, 4);
-        ctx.fillStyle = "#1c1614";
-        ctx.fillRect(px - 3, hy + 4, 1, 2);
+        ctx.fillRect(px - 4, hy, 8, 3)
+        ctx.fillRect(px + 1, hy + 3, 3, 4)
+        ctx.fillStyle = "#1c1614"
+        ctx.fillRect(px - 3, hy + 4, 1, 2)
       } else {
-        ctx.fillRect(px - 4, hy, 8, 3);
-        ctx.fillRect(px - 4, hy + 3, 3, 4);
-        ctx.fillStyle = "#1c1614";
-        ctx.fillRect(px + 2, hy + 4, 1, 2);
+        ctx.fillRect(px - 4, hy, 8, 3)
+        ctx.fillRect(px - 4, hy + 3, 3, 4)
+        ctx.fillStyle = "#1c1614"
+        ctx.fillRect(px + 2, hy + 4, 1, 2)
       }
 
       // Selection reticle + floating pixel name badge
-      const isSelected = a.id === selectedAvatarId;
+      const isSelected = a.id === selectedAvatarId
       if (isSelected) {
-        const arrowBob = Math.round(Math.sin(timeSec * 6) * 1.5);
-        const ay = py - 21 + seatOffset + arrowBob;
-        ctx.fillStyle = "#18100c";
-        ctx.fillRect(px - 3, ay - 2, 6, 4);
-        ctx.fillStyle = "#f2c94c";
-        ctx.fillRect(px - 2, ay - 2, 4, 2);
-        ctx.fillRect(px - 1, ay, 2, 1);
-        ctx.fillRect(px, ay + 1, 1, 1);
+        const arrowBob = Math.round(Math.sin(timeSec * 6) * 1.5)
+        const ay = py - 21 + seatOffset + arrowBob
+        ctx.fillStyle = "#18100c"
+        ctx.fillRect(px - 3, ay - 2, 6, 4)
+        ctx.fillStyle = "#f2c94c"
+        ctx.fillRect(px - 2, ay - 2, 4, 2)
+        ctx.fillRect(px - 1, ay, 2, 1)
+        ctx.fillRect(px, ay + 1, 1, 1)
       }
     }
 
     // Reusable draw list to avoid per-frame array allocations
-    const drawList = [];
+    const drawList = []
 
     function updateNameTags(timeSec) {
       for (let i = 0; i < avatars.length; i++) {
-        const a = avatars[i];
-        const isSelected = a.id === selectedAvatarId;
-        const seatOffset = a.state === "eating" ? -2 : 0;
+        const a = avatars[i]
+        const isSelected = a.id === selectedAvatarId
+        const seatOffset = a.state === "eating" ? -2 : 0
         const tagWorldY = isSelected
           ? a.y - 24 + seatOffset + Math.sin(timeSec * 6) * 1.5
-          : a.y - 18 + seatOffset;
+          : a.y - 18 + seatOffset
 
-        const sx = (a.x / WORLD_W) * currentCssW;
-        const sy = (tagWorldY / WORLD_H) * currentCssH;
-        a.tagEl.style.display = a.tagEl.textContent ? "block" : "none";
-        a.tagEl.className = isSelected ? "npc-tag selected" : "npc-tag";
-        a.tagEl.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+        const sx = (a.x / WORLD_W) * currentCssW
+        const sy = (tagWorldY / WORLD_H) * currentCssH
+        a.tagEl.style.display = a.tagEl.textContent ? "block" : "none"
+        a.tagEl.className = isSelected ? "npc-tag selected" : "npc-tag"
+        a.tagEl.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`
       }
     }
 
     function render(timeSec) {
       // 1. Baked wooden floor, walls & side counters
-      ctx.drawImage(bgCanvas, 0, 0);
+      ctx.drawImage(bgCanvas, 0, 0)
 
       // 2. Collect stools, noodle bowls, tables, desk & avatars for Y-sorting
-      drawList.length = 0;
+      drawList.length = 0
       for (let i = 0; i < stools.length; i++) {
-        const s = stools[i];
-        drawList.push({ sortY: s.y - 1, type: "stool", obj: s });
-        drawList.push({ sortY: s.bowlY + 220, type: "bowl", obj: s });
+        const s = stools[i]
+        drawList.push({ sortY: s.y - 1, type: "stool", obj: s })
+        drawList.push({ sortY: s.bowlY + 220, type: "bowl", obj: s })
       }
       for (let i = 0; i < tables.length; i++) {
-        const t = tables[i];
-        const lit = !!spectateTargetAt(t);
-        drawList.push({ sortY: t.y + t.h - 2, type: "table", obj: t, lit });
+        const t = tables[i]
+        drawList.push({ sortY: t.y + t.h - 2, type: "table", obj: t })
       }
       drawList.push({
         sortY: receptionDesk.y + receptionDesk.h,
         type: "desk",
         obj: receptionDesk,
-      });
+      })
       for (let i = 0; i < avatars.length; i++) {
-        const a = avatars[i];
-        drawList.push({ sortY: a.y, type: "avatar", obj: a });
+        const a = avatars[i]
+        drawList.push({ sortY: a.y, type: "avatar", obj: a })
       }
-      drawList.push({ sortY: cat.y, type: "cat", obj: cat });
-      drawList.sort((a, b) => a.sortY - b.sortY);
+      drawList.push({ sortY: cat.y, type: "cat", obj: cat })
+      drawList.sort((a, b) => a.sortY - b.sortY)
 
       for (let i = 0; i < drawList.length; i++) {
-        const item = drawList[i];
+        const item = drawList[i]
         if (item.type === "stool") {
-          drawStool(item.obj);
+          drawStool(item.obj)
         } else if (item.type === "bowl") {
-          drawNoodleBowl(item.obj, timeSec);
+          drawNoodleBowl(item.obj, timeSec)
         } else if (item.type === "table") {
-          drawTable(item.obj, item.lit);
+          drawTable(item.obj)
         } else if (item.type === "desk") {
-          drawReceptionDesk(item.obj);
+          drawReceptionDesk(item.obj)
         } else if (item.type === "cat") {
-          drawCat(timeSec);
+          drawCat(timeSec)
         } else {
-          drawAvatar(item.obj, timeSec);
+          drawAvatar(item.obj, timeSec)
         }
       }
 
       // 3. Single blit of pre-baked overhead pendant light pools
-      ctx.save();
-      ctx.globalCompositeOperation = "screen";
-      ctx.drawImage(lightCanvas, 0, 0);
-      ctx.restore();
+      ctx.save()
+      ctx.globalCompositeOperation = "screen"
+      ctx.drawImage(lightCanvas, 0, 0)
+      ctx.restore()
 
       // 4. Sync crisp HTML name tags over the canvas
-      updateNameTags(timeSec);
+      updateNameTags(timeSec)
+      // 5. Position the .table-light overlay on each active (spectatable) table
+      updateTableLights()
+    }
+
+    // One .table-light element for each table with a spectate target.
+    const tableLights = new Map()
+    function updateTableLights() {
+      for (let i = 0; i < tables.length; i++) {
+        const t = tables[i]
+        const active = !!spectateTargetAt(t)
+        let el = tableLights.get(t.id)
+        if (active && !el) {
+          el = document.createElement("div")
+          el.className = "table-light"
+          lightLayer.appendChild(el)
+          tableLights.set(t.id, el)
+        }
+        if (!active) {
+          if (el) {
+            el.remove()
+            tableLights.delete(t.id)
+          }
+          continue
+        }
+        const size = (t.w * currentCssW) / WORLD_W
+        el.style.left = `${(((t.x + t.w / 2) / WORLD_W) * 100).toFixed(2)}%`
+        el.style.top = `${(((t.y + t.h / 2) / WORLD_H) * 100).toFixed(2)}%`
+        el.style.width = `${size.toFixed(1)}px`
+        el.style.height = `${size.toFixed(1)}px`
+      }
     }
 
     // ============================================================
     // 9. RESPONSIVE CANVAS SCALING & POINTER INTERACTION
     // ============================================================
-    const viewportEl = root.getElementById("viewport");
-    let currentCssW = WORLD_W;
-    let currentCssH = WORLD_H;
+    const viewportEl = root.getElementById("viewport")
+    let currentCssW = WORLD_W
+    let currentCssH = WORLD_H
     function resizeCanvas() {
-      const vw =
-        viewportEl.clientWidth || host.clientWidth || window.innerWidth;
-      let vh;
+      const vw = viewportEl.clientWidth || host.clientWidth || window.innerWidth
+      let vh
       if (host.hasAttribute("fill")) {
         // The page gives the host a fixed height; fit the canvas inside
         // that box.
-        vh = viewportEl.clientHeight || host.clientHeight;
+        vh = viewportEl.clientHeight || host.clientHeight
       } else {
         // No fixed height: the panel shrinks to the canvas, so measure the
         // room left in the window below the panel's top edge instead of
         // the panel's height.
-        const top = host.getBoundingClientRect().top;
+        const top = host.getBoundingClientRect().top
         const paddingBottom =
-          parseFloat(getComputedStyle(document.body).paddingBottom) || 0;
-        vh = Math.max(0, window.innerHeight - top - paddingBottom);
+          parseFloat(getComputedStyle(document.body).paddingBottom) || 0
+        vh = Math.max(0, window.innerHeight - top - paddingBottom)
       }
       // Scale to fit available panel space while preserving original aspect ratio
-      const scale = Math.min(vw / WORLD_W, vh / WORLD_H);
-      const cssW = Math.floor(WORLD_W * scale);
-      const cssH = Math.floor(WORLD_H * scale);
-      currentCssW = cssW;
-      currentCssH = cssH;
-      canvas.width = WORLD_W;
-      canvas.height = WORLD_H;
-      canvas.style.width = `${cssW}px`;
-      canvas.style.height = `${cssH}px`;
-      nameLayer.style.width = `${cssW}px`;
-      nameLayer.style.height = `${cssH}px`;
-      ctx.imageSmoothingEnabled = false;
+      const scale = Math.min(vw / WORLD_W, vh / WORLD_H)
+      const cssW = Math.floor(WORLD_W * scale)
+      const cssH = Math.floor(WORLD_H * scale)
+      currentCssW = cssW
+      currentCssH = cssH
+      canvas.width = WORLD_W
+      canvas.height = WORLD_H
+      canvas.style.width = `${cssW}px`
+      canvas.style.height = `${cssH}px`
+      nameLayer.style.width = `${cssW}px`
+      nameLayer.style.height = `${cssH}px`
+      lightLayer.style.width = `${cssW}px`
+      lightLayer.style.height = `${cssH}px`
+      ctx.imageSmoothingEnabled = false
     }
 
-    const ro = new ResizeObserver(resizeCanvas);
-    ro.observe(host);
-    window.addEventListener("resize", resizeCanvas);
-    resizeCanvas();
+    const ro = new ResizeObserver(resizeCanvas)
+    ro.observe(host)
+    window.addEventListener("resize", resizeCanvas)
+    resizeCanvas()
 
     function handlePointer(clientX, clientY) {
-      const rect = canvas.getBoundingClientRect();
-      const wx = ((clientX - rect.left) / rect.width) * WORLD_W;
-      const wy = ((clientY - rect.top) / rect.height) * WORLD_H;
+      const rect = canvas.getBoundingClientRect()
+      const wx = ((clientX - rect.left) / rect.width) * WORLD_W
+      const wy = ((clientY - rect.top) / rect.height) * WORLD_H
 
-      let best = null;
-      let bestDist = 14; // generous touch radius in world pixels
+      let best = null
+      let bestDist = 14 // generous touch radius in world pixels
 
       for (let i = 0; i < avatars.length; i++) {
-        const a = avatars[i];
+        const a = avatars[i]
         // Target center of avatar body/head
-        const dx = wx - a.x;
-        const dy = wy - (a.y - 7);
-        const d = Math.hypot(dx, dy);
+        const dx = wx - a.x
+        const dy = wy - (a.y - 7)
+        const d = Math.hypot(dx, dy)
         if (d < bestDist) {
-          bestDist = d;
-          best = a;
+          bestDist = d
+          best = a
         }
       }
       if (best) {
-        selectAvatar(best);
-        return;
+        selectAvatar(best)
+        return
       }
       // Clicking a table with players starts spectating, same as the lobby's
       // spectate button. Otherwise the click walks the avatar.
       const table = tables.find(
-        (t) => wx >= t.x && wx <= t.x + t.w && wy >= t.y && wy <= t.y + t.h,
-      );
-      const target = table && spectateTargetAt(table);
+        (t) => wx >= t.x && wx <= t.x + t.w && wy >= t.y && wy <= t.y + t.h
+      )
+      const target = table && spectateTargetAt(table)
       if (target) {
         sessionEl.dispatchEvent(
           new CustomEvent("spectate", {
             detail: target,
             bubbles: true,
             composed: true,
-          }),
-        );
-        return;
+          })
+        )
+        return
       }
-      selectAvatar(null);
-      commandCurrentAvatar(wx, wy);
+      selectAvatar(null)
+      commandCurrentAvatar(wx, wy)
     }
 
     // A player (not spectator) to spectate at this table, matched by the same
     // tableId hash used by chooseNextGoal. Needs more than one user at the game,
     // like the lobby list's spectate button.
     function spectateTargetAt(table) {
-      const myId = sessionEl?.myId;
-      const currentTableId = sessionEl?.state?.currentMatch?.tableId;
-      const byTable = new Map();
+      const myId = sessionEl?.myId
+      const currentTableId = sessionEl?.state?.currentMatch?.tableId
+      const byTable = new Map()
       for (const a of avatars) {
         if (!a.tableId || a.state === "leaving" || a.tableId === currentTableId)
-          continue;
+          continue
         if (hashTableId(String(a.tableId)) % tables.length !== table.id)
-          continue;
-        if (!byTable.has(a.tableId)) byTable.set(a.tableId, []);
-        byTable.get(a.tableId).push(a);
+          continue
+        if (!byTable.has(a.tableId)) byTable.set(a.tableId, [])
+        byTable.get(a.tableId).push(a)
       }
       for (const [tableId, list] of byTable) {
-        if (list.length <= 1) continue;
-        const player = list.find((a) => !a.isSpectator && a.userId !== myId);
+        if (list.length <= 1) continue
+        const player = list.find((a) => !a.isSpectator && a.userId !== myId)
         if (player) {
           return {
             tableId,
             ruleType: player.ruleType,
             options: player.options,
-          };
+          }
         }
       }
-      return null;
+      return null
     }
 
     // Walk the current user's avatar to a clicked canvas point. It slides
     // along obstacles and stops when both axes are blocked or at the point,
     // then resumes roaming after a pause.
     function commandCurrentAvatar(wx, wy) {
-      const myId = sessionEl?.myId;
-      const avatar = avatars.find((a) => a.userId === myId);
-      if (!avatar) return;
-      releaseStool(avatar);
-      avatar.commanded = true;
-      avatar.tx = Math.min(WALL_RIGHT - 8, Math.max(WALL_LEFT + 8, wx));
-      avatar.ty = Math.min(WALL_BOTTOM - 6, Math.max(WALL_TOP + 8, wy));
-      avatar.desiredFace = null;
-      avatar.state = "walk";
-      avatar.timer = 60;
+      const myId = sessionEl?.myId
+      const avatar = avatars.find((a) => a.userId === myId)
+      if (!avatar) return
+      releaseStool(avatar)
+      avatar.commanded = true
+      avatar.tx = Math.min(WALL_RIGHT - 8, Math.max(WALL_LEFT + 8, wx))
+      avatar.ty = Math.min(WALL_BOTTOM - 6, Math.max(WALL_TOP + 8, wy))
+      avatar.desiredFace = null
+      avatar.state = "walk"
+      avatar.timer = 60
     }
 
     const onPointerDown = (e) => {
-      e.preventDefault();
-      handlePointer(e.clientX, e.clientY);
-    };
-    canvas.addEventListener("pointerdown", onPointerDown);
+      e.preventDefault()
+      handlePointer(e.clientX, e.clientY)
+    }
+    canvas.addEventListener("pointerdown", onPointerDown)
 
     // ============================================================
     // 10. MAIN LOOP
     // ============================================================
-    let lastTime = 0;
-    let raf = 0;
-    let stopped = false;
+    let lastTime = 0
+    let raf = 0
+    let stopped = false
     function loop(now) {
-      if (stopped) return;
-      const dt = Math.min((now - lastTime) / 1000 || 0.016, 0.05);
-      lastTime = now;
-      update(dt);
-      render(now / 1000);
-      raf = requestAnimationFrame(loop);
+      if (stopped) return
+      const dt = Math.min((now - lastTime) / 1000 || 0.016, 0.05)
+      lastTime = now
+      update(dt)
+      render(now / 1000)
+      raf = requestAnimationFrame(loop)
     }
 
-    lastTime = performance.now();
-    raf = requestAnimationFrame(loop);
+    lastTime = performance.now()
+    raf = requestAnimationFrame(loop)
 
     return () => {
-      stopped = true;
-      cancelAnimationFrame(raf);
-      ro.disconnect();
-      window.removeEventListener("resize", resizeCanvas);
-      canvas.removeEventListener("pointerdown", onPointerDown);
-      inspClose.removeEventListener("click", onInspClose);
-    };
+      stopped = true
+      cancelAnimationFrame(raf)
+      ro.disconnect()
+      window.removeEventListener("resize", resizeCanvas)
+      canvas.removeEventListener("pointerdown", onPointerDown)
+      inspClose.removeEventListener("click", onInspClose)
+    }
   }
 }
 
-customElements.define("snes-hall", SnesHall);
+customElements.define("snes-hall", SnesHall)
