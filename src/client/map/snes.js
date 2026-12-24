@@ -4,3 +4,4 @@
 import "../lobby-session.js"
 import "../topbar.js"
 import "./snes-hall.js"
+import "./won-counter.js"

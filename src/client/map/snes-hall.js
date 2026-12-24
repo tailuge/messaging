@@ -284,7 +284,14 @@ class SnesHall extends LitElement {
   `;
 
   #cleanup = null;
-  #onUsers = (e) => this.__sync?.(e.detail);
+  // The first presence list is always the snapshot, not live arrivals: it
+  // can come from the seed in #start or from the first users-change after
+  // joinLobby. Only later updates dispatch entry events.
+  #onUsers = (e) => {
+    if (!this.__sync) return;
+    this.__sync(e.detail, !this.__seeded);
+    this.__seeded = true;
+  };
 
   connectedCallback() {
     super.connectedCallback();
@@ -367,9 +374,10 @@ class SnesHall extends LitElement {
     const WALL_LEFT = 14;
     const WALL_RIGHT = WORLD_W - 14;
     const WALL_BOTTOM = WORLD_H - 12;
-    // Far-right exit area just above the desk, where avatars enter and leave
-    const EXIT_X = 470;
-    const EXIT_Y = 248;
+    // Right-wall doorway just above the desk, where avatars enter and leave
+    // Must stay inside the walkable floor (x <= WALL_RIGHT - 6).
+    const EXIT_X = WALL_RIGHT - 6;
+    const EXIT_Y = 242;
 
     const canvas = root.getElementById("gameCanvas");
     const ctx = canvas.getContext("2d", { alpha: false });
@@ -1098,11 +1106,11 @@ class SnesHall extends LitElement {
     }
 
     function createAvatar(user) {
-      // New avatars enter from the bottom-right exit area.
+      // New avatars enter from the right-wall doorway, just above the desk.
       const spot = {
-        x: EXIT_X + Math.random() * 8 - 4,
+        x: EXIT_X - Math.random() * 4,
         y: EXIT_Y,
-        face: "up",
+        face: "left",
       };
 
       const avatarName = user.userName || user.userId || "";
@@ -1230,7 +1238,7 @@ class SnesHall extends LitElement {
       a.timer = 4 + Math.random() * 4;
     }
 
-    function syncAvatars(users) {
+    function syncAvatars(users, initial = false) {
       const list = Array.isArray(users) ? users : [];
       const byId = new Map(list.map((u) => [u.userId, u]));
 
@@ -1262,6 +1270,21 @@ class SnesHall extends LitElement {
         const avatar = createAvatar(user);
         avatars.push(avatar);
         present.add(user.userId);
+        // Live arrival: tell listeners (e.g. <won-counter>). The initial
+        // presence snapshot is seeded separately and stays silent.
+        if (!initial) {
+          document.dispatchEvent(
+            new CustomEvent("hall-avatar-enter", {
+              detail: {
+                userId: user.userId,
+                name: avatar.name,
+                named: displayName(avatar.name) !== "",
+              },
+              bubbles: true,
+              composed: true,
+            }),
+          );
+        }
       }
       if (spectateOverlayTable) refreshSpectateOverlay();
       const byAvatarId = new Map(
@@ -1416,8 +1439,10 @@ class SnesHall extends LitElement {
     // Avatars mirror the presence list owned by <lobby-session>; the
     // component forwards users-change events here and seeds the snapshot.
     host.__sync = syncAvatars;
+    host.__seeded = false;
     if (Array.isArray(sessionEl?.users) && sessionEl.users.length > 0) {
-      syncAvatars(sessionEl.users);
+      syncAvatars(sessionEl.users, true);
+      host.__seeded = true;
     }
     const onInspClose = () => selectAvatar(null);
     inspClose.addEventListener("click", onInspClose);
@@ -1464,6 +1489,18 @@ class SnesHall extends LitElement {
                 a.statusText =
                   Math.random() < 0.5 ? "국수 먹는 중" : "라면 후루룩";
                 a.timer = 6 + Math.random() * 7;
+                // Started eating: tell listeners (e.g. <won-counter>).
+                document.dispatchEvent(
+                  new CustomEvent("hall-avatar-eat", {
+                    detail: {
+                      userId: a.userId,
+                      name: a.name,
+                      named: displayName(a.name) !== "",
+                    },
+                    bubbles: true,
+                    composed: true,
+                  }),
+                );
               } else {
                 releaseStool(a);
                 a.state = "idle";
