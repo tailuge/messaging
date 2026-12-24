@@ -22,9 +22,9 @@ Attributes:
 
 | Attribute      | Default                 | Meaning                                                       |
 | -------------- | ----------------------- | ------------------------------------------------------------- |
-| `amount`       | `1800`                  | Won added for an anonymous arrival (name starts with `Anon`). |
-| `named-amount` | `3000`                  | Won added for a named arrival.                                |
-| `food-amount`  | `2800`                  | Won added when an avatar starts eating noodles.               |
+| `amount`       | `3600`                  | Won added for an anonymous arrival (name starts with `Anon`). |
+| `named-amount` | `24000`                 | Won added for a named arrival.                                |
+| `food-amount`  | `1800`                  | Won added when an avatar starts eating noodles.               |
 | `storage-key`  | `billiards:hall-won:v1` | `localStorage` key for the running total.                     |
 | `cooldown`     | `60000`                 | Milliseconds before the same user counts again.               |
 | `label`        | `당구장 매니저`         | Heading above the breakdown.                                  |
@@ -74,9 +74,9 @@ cooldown below blocks it.
      Keep a small in-memory `Map<userId, lastCountedAt>`.
   2. Read the total from `localStorage`, add `amount`, write it back.
   3. Update the display.
-  4. Show a short floating `+1800원` or `+3000원` pop next to the total (about 1 second).
+  4. Show a short floating `+3,600원` or `+24,000원` pop next to the total (about 1 second).
 - On each `hall-avatar-eat`: add `food-amount` to the stored total and show a
-  food pop, `🍜 라면 +2800원`, in an orange tint.
+  food pop, `🍜 라면 +1800원`, in an orange tint.
 - On disconnect: remove the listener.
 
 Own user: the local user's avatar also enters the room and counts, same as

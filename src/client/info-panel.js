@@ -61,7 +61,7 @@ const ruleCell = (m) =>
         role="img"
         title="Map challenge at ${m.club}"
         aria-label="Map challenge at ${m.club}"
-        >\u{1F9ED}</span
+        >🧭</span
       >`
     : ruleIcon(m.ruleType)
 

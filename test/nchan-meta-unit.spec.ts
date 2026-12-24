@@ -340,7 +340,14 @@ describe("nchan_meta ip_cache user agent retention", () => {
   test("a compatible-form bot without a bot token is still a crawler", () => {
     expect(meta.parseUA(INFRAWATCH)).toEqual({ os: "Bot", browser: "Infr" })
     const parts = meta
-      .formatCacheValue("US", "Boydton", 1, "", meta.parseUA(INFRAWATCH), INFRAWATCH)
+      .formatCacheValue(
+        "US",
+        "Boydton",
+        1,
+        "",
+        meta.parseUA(INFRAWATCH),
+        INFRAWATCH
+      )
       .split("|")
     expect(parts[4]).toBe("Bot")
     expect(parts[5]).toBe("Infr")
