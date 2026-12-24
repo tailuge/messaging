@@ -368,7 +368,7 @@ class SnesHall extends LitElement {
     const WALL_RIGHT = WORLD_W - 14;
     const WALL_BOTTOM = WORLD_H - 12;
     // Far-right exit area just above the desk, where avatars enter and leave
-    const EXIT_X = 452;
+    const EXIT_X = 470;
     const EXIT_Y = 248;
 
     const canvas = root.getElementById("gameCanvas");
