@@ -1,2 +1,7 @@
 User-agent: *
 Allow: /
+Disallow: /api/
+Disallow: /subscribe/
+Disallow: /publish/
+Disallow: /diagrams/
+Disallow: /map/$

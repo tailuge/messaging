@@ -34,8 +34,7 @@ Decide the exact name to show on the page. Use the name on the sign or on the
 main listing. If the sources differ, use the most common one.
 
 The name is the key for the club's points, its game link and its star in the
-cutover list. Use the same name in the article and in the JSON-LD structured
-data.
+cutover list. Use the same name in the article.
 
 ## 2. Find the location
 
@@ -95,46 +94,7 @@ Rules for links:
 - Copy the link exactly as the browser shows it. In the HTML attribute, write
   `&` as `&amp;`.
 
-## 4. Add the club to the structured data
-
-Near the top of the page, add one `SportsActivityLocation` item to the
-`@graph` list (`ItemList`). Copy the shape of an existing item:
-
-```json
-{
-  "@type": "ListItem",
-  "position": 6,
-  "item": {
-    "@type": "SportsActivityLocation",
-    "name": "클럽 이름",
-    "sameAs": ["https://www.youtube.com/@channel"],
-    "hasMap": "https://www.google.com/maps/place/...",
-    "address": {
-      "@type": "PostalAddress",
-      "streetAddress": "화곡동 339-15 2층",
-      "addressRegion": "서울특별시 강서구",
-      "addressCountry": "KR"
-    },
-    "geo": {
-      "@type": "GeoCoordinates",
-      "latitude": 37.5341489,
-      "longitude": 126.8472234
-    }
-  }
-}
-```
-
-- `position`: use the next number. Increase `numberOfItems` by one.
-- `sameAs`: the YouTube link first, then the website or profile link. Leave out
-  any link you did not find.
-- `hasMap`: the same Google Maps link as the map row.
-- `streetAddress`: part 3 of the address. `addressRegion`: part 2.
-- Do not add `@id`, `alternateName`, or `addressLocality`.
-- Keep the items in the same order as the articles in the footer.
-- On `index.html`, each item also has a `@id` (`#club-...`) and an
-  `alternateName` (the Japanese name). Keep the existing shape.
-
-## 5. Add the club to the footer list
+## 4. Add the club to the footer list
 
 In the footer, inside `<div class="clubs-panel">`, add one `<article>` after the
 last club. It must come before the closing note (`最後に`):
@@ -179,11 +139,8 @@ On `index.html`, use these values instead:
 Other rules:
 
 - Remove a `youtube` or `website` row if you have no link for it.
-- The `data-lat` and `data-lng` values must match `latitude` and `longitude` in
-  the structured data.
-- The name inside `data-field="name"` must match `name` in the structured data.
-  The script uses the name as the key for the club's points and for the game
-  link, so use the exact same text in both places.
+- The script uses the name inside `data-field="name"` as the key for the
+  club's points and for the game link, so keep one exact name.
 - Each `<dl>` row is a `<dt>` label with the link inside it, followed by a
   `<dd>` with the address. Do not print a URL as text.
 - A story is optional. Add it as
@@ -193,7 +150,7 @@ Other rules:
 - Do not add fields the page does not use (phone, opening hours, tables,
   tags). They are not shown.
 
-## 6. Build and check
+## 5. Build and check
 
 ```bash
 npx prettier --write --trailing-comma es5 --no-semi src/client/map/index.html

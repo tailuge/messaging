@@ -145,6 +145,10 @@ const FACEBOOK_EXTERNAL_HIT =
   "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)"
 const META_EXTERNAL_AGENT =
   "meta-externalagent/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler)"
+// A monitoring bot in the standard compatible form, with no bot/crawler/spider
+// suffix to match.
+const INFRAWATCH =
+  "Mozilla/5.0 (compatible; Infrawatch/1.0; +https://infrawat.ch/)"
 
 describe("presence heartbeat wire validation", () => {
   const meta = loadNchanMeta()
@@ -331,6 +335,21 @@ describe("nchan_meta ip_cache user agent retention", () => {
 
   test("a phone model ending in bot is not mistaken for a crawler", () => {
     expect(meta.parseUA(CUBOT_ANDROID)).toEqual({ os: "And", browser: "Chr" })
+  })
+
+  test("a compatible-form bot without a bot token is still a crawler", () => {
+    expect(meta.parseUA(INFRAWATCH)).toEqual({ os: "Bot", browser: "Infr" })
+    const parts = meta
+      .formatCacheValue("US", "Boydton", 1, "", meta.parseUA(INFRAWATCH), INFRAWATCH)
+      .split("|")
+    expect(parts[4]).toBe("Bot")
+    expect(parts[5]).toBe("Infr")
+  })
+
+  test("an old IE compatible token is not a crawler", () => {
+    const ua =
+      "Mozilla/4.0 (compatible; MSIE 10.0; Windows NT 6.1; Trident/6.0)"
+    expect(meta.parseUA(ua)).toEqual({ os: "Win", browser: "Unknown" })
   })
 
   test("a real browser token still wins over the late Pinterest rule", () => {

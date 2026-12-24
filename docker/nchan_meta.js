@@ -70,7 +70,12 @@ function isFacebookCrawler(ua) {
 // out, since crawler tokens always carry a version.
 function crawlerName(ua) {
   var match = ua.match(/(?:^|[\s;(])([a-z0-9._-]*(?:bot|crawler|spider))\//i);
-  return match ? match[1] : "";
+  if (match) return match[1];
+  // Bots in the standard form "(compatible; Name/1.0; +https://...)"
+  // have no bot/crawler/spider suffix. The +http contact URL keeps old
+  // IE-style "compatible; MSIE 10.0; Windows ..." agents out.
+  var compat = ua.match(/\bcompatible;\s*([a-z0-9._-]+)\/[\d.]+\s*;\s*\+https?:\/\//i);
+  return compat ? compat[1] : "";
 }
 
 // "bingbot" -> "Bing", "Googlebot" -> "Goog"; crawlers whose token is the
@@ -2020,7 +2025,7 @@ const LOG_TAIL_BYTES = 16 * 1024;
 const LOG_TAIL_MAX_BYTES = 512 * 1024;
 const LOG_TAIL_LINES = 100;
 // Logged routinely at info level by keepalive and socket churn; never useful.
-const LOG_TAIL_NOISE = /closed keepalive connection|107: Socket not connected/;
+const LOG_TAIL_NOISE = /closed keepalive connection|107: Socket not connected|\(32: Broken pipe\)/;
 
 // Returns the last `maxLines` useful records of `path`, or [] when the file is
 // missing or empty. A window that starts mid-file also starts mid-line, so the
