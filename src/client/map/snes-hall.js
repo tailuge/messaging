@@ -2330,6 +2330,18 @@ class SnesHall extends LitElement {
         if (staff.cooldown <= 0) greet()
         return
       }
+      // Clicking the entrance desk opens the SNES billiards hall page.
+      if (
+        wx >= receptionDesk.x &&
+        wx <= receptionDesk.x + receptionDesk.w &&
+        wy >= receptionDesk.y &&
+        wy <= receptionDesk.y + receptionDesk.h
+      ) {
+        if (!window.location.pathname.endsWith("/snes.html")) {
+          window.location.href = "snes.html"
+        }
+        return
+      }
       // Clicking a table with players starts spectating, same as the lobby's
       // spectate button. A table with no live game shows the lobby prompt.
       // Otherwise the click walks the avatar.

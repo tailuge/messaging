@@ -79,7 +79,31 @@ Look for these links:
 - **YouTube**: search the club name plus `유튜브` or `TV`, or look at the videos
   that show the club. Use the channel URL (`https://www.youtube.com/@...` or
   `https://www.youtube.com/channel/...`), not a single video.
-- **Website**: look for an official site, a place page, or a listing page.
+- **Website**: look for an official site, a place page, a listing page, or a
+  solid blog post about the club. A blog post is usable when it clearly
+  describes the same club: the name, the address or area, and photos or
+  details of the venue. Use the specific post URL, not the blog home page.
+  Use a blog only when no official site, place page or listing page exists.
+- **Rankue (Korea only)**: try the Rankue billiard directory before you give
+  up on a website link. Rankue is a listing page (see step 3 below).
+
+### Rankue (Korea only)
+
+Rankue (`https://www.rankue.co.kr/stores`) lists about 15,000 billiard halls
+in Korea, built from licensed venue data.
+
+- Search the web for the club name plus `rankue`. The directory page has no
+  name search in its URL: `q=` and `search=` do nothing.
+- You can also browse the region list (`서울`, `경기`, and so on). The list is
+  long and loads in parts.
+- Match the address on the Rankue page, not just the name. Names often differ:
+  for example `BC당구장` is listed as `B&C당구장`, and `킹콩빌리어드` as
+  `킹콩가브리엘`.
+- A Rankue club page has the form `https://rankue.co.kr/stores/C01035`. Use
+  that page URL, and write it as `https://www.rankue.co.kr/stores/C01035` if
+  that is what the browser shows.
+- Not every club is listed. Community groups (`동호회`) and some small halls
+  may be missing. If you cannot find the club, leave the website row out.
 
 Rules for links:
 
@@ -89,6 +113,9 @@ Rules for links:
 - If the only "website" you find is the YouTube channel, leave the website row
   out. Do not show the same link twice. The page script also drops a website
   link that equals the YouTube link.
+- A blog post that shows the club is a valid website link when no better page
+  exists. If several posts describe the club, use one that clearly shows the
+  club name and location.
 - Do not invent a URL, a channel name, or a place ID. Search until you find the
   real page, or leave the field out.
 - Copy the link exactly as the browser shows it. In the HTML attribute, write

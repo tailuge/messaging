@@ -121,12 +121,12 @@ class WonCounter extends LitElement {
       white-space: normal;
     }
 
-    /* Pops sit inside .rows so top: 0 lines them up with the first
-       category row on the left. */
+    /* Pops sit inside .rows and start at its bottom edge, on the total
+       line, then rise up through the rows. */
     .pop {
       position: absolute;
       right: 0;
-      top: 0;
+      bottom: 0;
       color: #f2c94c;
       font-size: 13px;
       font-weight: bold;
@@ -136,6 +136,15 @@ class WonCounter extends LitElement {
 
     .pop.food {
       color: #ffb36b;
+    }
+
+    /* Costs fall downward from the top of the rows, the mirror of income
+       rising from the total line. */
+    .pop.wifi,
+    .pop.cat {
+      top: 0;
+      bottom: auto;
+      animation-name: fall;
     }
 
     .pop.wifi {
@@ -153,7 +162,18 @@ class WonCounter extends LitElement {
       }
       to {
         opacity: 0;
-        transform: translateY(-20px);
+        transform: translateY(-90px);
+      }
+    }
+
+    @keyframes fall {
+      from {
+        opacity: 1;
+        transform: translateY(0);
+      }
+      to {
+        opacity: 0;
+        transform: translateY(90px);
       }
     }
   `
