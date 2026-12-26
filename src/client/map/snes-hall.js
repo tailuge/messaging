@@ -724,16 +724,19 @@ class SnesHall extends LitElement {
           })
         })
       } else if (t.snooker) {
-        // Snooker table: white cue ball, black ball and three reds.
-        const white = "#e8e4d8"
-        const black = "#1e1e22"
-        const red = "#c93b32"
+        // Snooker table: white cue ball, one red, then the colours in order:
+        // yellow, green, brown, blue, pink, black. The colours sit on their
+        // usual spots (baulk line, centre, and the top end).
+        const midY = Math.floor(innerH * 0.5)
         const spots = [
-          [12, Math.floor(innerH * 0.5), white],
-          [innerW - 14, Math.floor(innerH * 0.5), black],
-          [Math.floor(innerW * 0.55), Math.floor(innerH * 0.25), red],
-          [Math.floor(innerW * 0.55), Math.floor(innerH * 0.75), red],
-          [Math.floor(innerW * 0.72), Math.floor(innerH * 0.5), red],
+          [Math.floor(innerW * 0.32), Math.floor(innerH * 0.7), "#e8e4d8"], // cue
+          [Math.floor(innerW * 0.58), Math.floor(innerH * 0.3), "#c93b32"], // red
+          [10, Math.floor(innerH * 0.28), "#e0b83a"], // yellow
+          [10, Math.floor(innerH * 0.72), "#4fbf6a"], // green
+          [10, midY, "#8a5a2b"], // brown
+          [Math.floor(innerW * 0.5), midY, "#2f6fd0"], // blue
+          [Math.floor(innerW * 0.7), midY, "#e88ab0"], // pink
+          [innerW - 12, midY, "#1e1e22"], // black
         ]
         spots.forEach(([rx, ry, c]) => {
           t.balls.push({
@@ -1105,16 +1108,6 @@ class SnesHall extends LitElement {
       return { x: tx, y: ty, face: dir }
     }
 
-    // Players with a tableId stand on the left side of their table.
-    function getLeftSideSpot(t) {
-      const margin = 10
-      return {
-        x: t.x - margin - 2,
-        y: t.y + 8 + Math.random() * (t.h - 16),
-        face: "right",
-      }
-    }
-
     function getRandomOpenSpot() {
       for (let tries = 0; tries < 40; tries++) {
         const x = WALL_LEFT + 14 + Math.random() * (WALL_RIGHT - WALL_LEFT - 28)
@@ -1179,39 +1172,98 @@ class SnesHall extends LitElement {
         shirt: SHIRT_COLORS[Math.floor(Math.random() * SHIRT_COLORS.length)],
         pants: PANTS_COLORS[Math.floor(Math.random() * PANTS_COLORS.length)],
       }
-      chooseNextGoal(avatar)
       return avatar
     }
 
-    // Stable string hash so players with the same tableId pick the same table.
-    function hashTableId(id) {
-      let h = 0
-      for (let i = 0; i < id.length; i++) {
-        h = (h * 31 + id.charCodeAt(i)) >>> 0
+    // Carom rules (sagu, libre, three-cushion) use the pockeless tables.
+    // Every other rule (snooker, eightball, nineball, blank) uses the pocket
+    // tables. "sagu-eat" is a dining avatar, not a game, so it stays pocket.
+    function tableClassForRule(ruleType) {
+      const r = String(ruleType || "").toLowerCase()
+      if (r.includes("eat")) return "pocket"
+      if (
+        r.includes("threecushion") ||
+        r.includes("libre") ||
+        r.includes("sagu")
+      )
+        return "carom"
+      return "pocket"
+    }
+
+    // Tables for a rule, preferred first: the snooker table for snooker, the
+    // pool table for the other pocket games.
+    function candidateTables(ruleType) {
+      const r = String(ruleType || "").toLowerCase()
+      if (tableClassForRule(r) === "carom") {
+        return tables.filter((t) => t.sagu)
       }
-      return h
+      const wantSnooker = r.includes("snooker")
+      return tables
+        .filter((t) => !t.sagu)
+        .sort((a, b) => {
+          const pa = Boolean(a.snooker) === wantSnooker ? 0 : 1
+          const pb = Boolean(b.snooker) === wantSnooker ? 0 : 1
+          return pa - pb
+        })
+    }
+
+    // One shared table for every game in the hall. Each tableId gets one
+    // table of its rule's class: a free table if there is one, else the
+    // least-loaded table (several games can share a table). Sorted by tableId
+    // so every browser gets the same result, and players of the same game
+    // meet at the same table.
+    function gameTableMap() {
+      const rules = new Map()
+      for (const a of avatars) {
+        if (!a.tableId || a.state === "leaving") continue
+        const key = String(a.tableId)
+        if (!rules.has(key)) rules.set(key, a.ruleType)
+      }
+      const assigned = new Map()
+      const loads = new Map()
+      for (const key of [...rules.keys()].sort()) {
+        const t = pickLeastLoaded(candidateTables(rules.get(key)), loads)
+        assigned.set(key, t)
+        loads.set(t.id, (loads.get(t.id) || 0) + 1)
+      }
+      return assigned
+    }
+
+    function pickLeastLoaded(candidates, loads) {
+      let best = candidates[0]
+      let bestLoad = Infinity
+      for (const t of candidates) {
+        const load = loads.get(t.id) || 0
+        if (load < bestLoad) {
+          best = t
+          bestLoad = load
+        }
+      }
+      return best
+    }
+
+    function tableForGame(tableId, ruleType) {
+      return (
+        gameTableMap().get(String(tableId)) || candidateTables(ruleType)[0]
+      )
+    }
+
+    // Table for a player with no tableId: the least-loaded table of the
+    // rule's class.
+    function leastLoadedTable(ruleType) {
+      const loads = new Map()
+      for (const t of gameTableMap().values()) {
+        loads.set(t.id, (loads.get(t.id) || 0) + 1)
+      }
+      return pickLeastLoaded(candidateTables(ruleType), loads)
     }
 
     function chooseNextGoal(a) {
       a.commanded = false
       releaseStool(a)
-      // Avatars in a game always go to their table. The table is picked from
-      // their tableId so players in the same game meet.
+      // Avatars in a game always go to their table, on any side of it.
       if (a.tableId) {
-        const t = tables[hashTableId(String(a.tableId)) % tables.length]
-        const s = getLeftSideSpot(t)
-        a.tx = s.x
-        a.ty = s.y
-        a.desiredFace = s.face
-        a.statusText = Math.random() < 0.5 ? "각도 잡는 중" : "게임 구경 중"
-        a.state = "walk"
-        a.timer = 4 + Math.random() * 4
-        return
-      }
-      // Three-cushion players stand around the top-left sagu table, even
-      // with no tableId, on any side of it.
-      if (String(a.ruleType || "").includes("threecushion")) {
-        const t = tables[0]
+        const t = tableForGame(a.tableId, a.ruleType)
         const s = getRandomSpotAroundTable(t)
         a.tx = s.x
         a.ty = s.y
@@ -1221,9 +1273,22 @@ class SnesHall extends LitElement {
         a.timer = 4 + Math.random() * 4
         return
       }
-      // Snooker players stand around the top-right snooker table.
-      if (String(a.ruleType || "").includes("snooker")) {
-        const t = tables.find((tbl) => tbl.snooker) || tables[2]
+      const rule = String(a.ruleType || "").toLowerCase()
+      // Carom players stand around a pockeless table, even with no tableId.
+      if (!rule.includes("eat") && tableClassForRule(rule) === "carom") {
+        const t = leastLoadedTable(rule)
+        const s = getRandomSpotAroundTable(t)
+        a.tx = s.x
+        a.ty = s.y
+        a.desiredFace = s.face
+        a.statusText = Math.random() < 0.5 ? "각도 잡는 중" : "게임 구경 중"
+        a.state = "walk"
+        a.timer = 4 + Math.random() * 4
+        return
+      }
+      // Snooker players stand around the snooker table.
+      if (rule.includes("snooker")) {
+        const t = leastLoadedTable(rule)
         const s = getRandomSpotAroundTable(t)
         a.tx = s.x
         a.ty = s.y
@@ -1300,6 +1365,8 @@ class SnesHall extends LitElement {
         if (present.has(user.userId)) continue
         const avatar = createAvatar(user)
         avatars.push(avatar)
+        // Pick the goal after the push so the table map sees this avatar too.
+        chooseNextGoal(avatar)
         present.add(user.userId)
         // Live arrival: tell listeners (e.g. <won-counter>). The initial
         // presence snapshot is seeded separately and stays silent.
@@ -2385,18 +2452,19 @@ class SnesHall extends LitElement {
       )
     }
 
-    // Spectatable games at this table, matched by the same tableId hash used
-    // by chooseNextGoal. Each game needs more than one user, like the lobby
-    // list's spectate button, and a non-spectator player to target.
+    // Spectatable games at this table, matched by the same table assignment
+    // used by chooseNextGoal. Each game needs more than one user, like the
+    // lobby list's spectate button, and a non-spectator player to target.
     function spectateTargetsAt(table) {
       const myId = sessionEl?.myId
       const currentTableId = sessionEl?.state?.currentMatch?.tableId
+      const assigned = gameTableMap()
       const byTable = new Map()
       for (const a of avatars) {
         if (!a.tableId || a.state === "leaving" || a.tableId === currentTableId)
           continue
-        if (hashTableId(String(a.tableId)) % tables.length !== table.id)
-          continue
+        const t = assigned.get(String(a.tableId))
+        if (!t || t.id !== table.id) continue
         if (!byTable.has(a.tableId)) byTable.set(a.tableId, [])
         byTable.get(a.tableId).push(a)
       }
