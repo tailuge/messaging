@@ -11,19 +11,39 @@
 //   food-amount  — won added when an avatar starts eating (default 1800)
 //   storage-key  — localStorage key (default "billiards:hall-won:v1")
 //   cooldown     — ms before the same userId counts again (default 60000)
-//   label        — heading above the breakdown (default "당구장 매니저")
+//   label        — heading above the breakdown (default: translated
+//                  "Billiard hall manager")
 //
 // Costs (no timers; checked lazily on hall events):
-//   wifi — charged on the first hall event after 45 seconds, 128 × users²
+//   wifi — charged on the first hall event after 45 seconds, 64 × users²
 //   cat  — charged when the cat is clicked, fixed 400
-import { LitElement, html, css } from "lit"
+//
+// Text comes from i18n.js (English keys, Korean and Japanese translations),
+// and money is shown in won or yen to match the current locale.
+import { html, css } from "lit"
+import { I18nElement, i18n } from "../i18n.js"
 import { userStore } from "../user-store.js"
 
-const WIFI_BASE = 128
+const WIFI_BASE = 64
 const WIFI_INTERVAL_MS = 45000
 const CAT_AMOUNT = 400
 
-class WonCounter extends LitElement {
+const CURRENCY = {
+  ja: {
+    money: (value) => `¥${value.toLocaleString("ja-JP")}`,
+    pop: (value) => `¥${value.toLocaleString("ja-JP")}`,
+  },
+  ko: {
+    money: (value) => `₩${value.toLocaleString("ko-KR")}`,
+    pop: (value) => `${value.toLocaleString("ko-KR")}원`,
+  },
+}
+
+function currency() {
+  return CURRENCY[i18n.lang] ?? CURRENCY.ko
+}
+
+class WonCounter extends I18nElement {
   static properties = {
     amount: { type: Number },
     namedAmount: { type: Number, attribute: "named-amount" },
@@ -201,7 +221,7 @@ class WonCounter extends LitElement {
     this.foodAmount = 1800
     this.storageKey = "billiards:hall-won:v1"
     this.cooldown = 60000
-    this.label = "당구장 매니저"
+    this.label = ""
     this.userName = userStore.userName || ""
     this.anon = 0
     this.named = 0
@@ -296,13 +316,13 @@ class WonCounter extends LitElement {
   #showPop(won, kind = "") {
     const pop = document.createElement("span")
     pop.className = kind ? `pop ${kind}` : "pop"
-    const amount = won.toLocaleString("ko-KR")
+    const amount = currency().pop(won)
     const text = {
-      food: `🍜 라면 +${amount}원`,
-      wifi: `📡 와이파이 -${amount}원`,
-      cat: `🐈 고양이 간식 -${amount}원`,
+      food: i18n.t("Ramen +{amount}", { amount }),
+      wifi: i18n.t("Wi-Fi -{amount}", { amount }),
+      cat: i18n.t("Cat treats -{amount}", { amount }),
     }
-    pop.textContent = text[kind] ?? `+${amount}원`
+    pop.textContent = text[kind] ?? `+${amount}`
     this.renderRoot.querySelector(".rows")?.appendChild(pop)
     pop.addEventListener("animationend", () => pop.remove())
     setTimeout(() => pop.remove(), 4800)
@@ -310,33 +330,35 @@ class WonCounter extends LitElement {
 
   render() {
     const total = this.anon + this.named + this.food - this.wifi - this.cat
+    const money = currency().money
+    const label = this.label || i18n.t("Billiard hall manager")
     return html`
       <div class="box" role="status" aria-live="polite">
-        <span class="label">${this.label} : ${this.userName}</span>
+        <span class="label">${label} : ${this.userName}</span>
         <div class="rows">
           <div class="row">
-            <span class="name">👥 익명 손님</span>
-            <span class="value">₩${this.anon.toLocaleString("ko-KR")}</span>
+            <span class="name">👥 ${i18n.t("Anonymous guest")}</span>
+            <span class="value">${money(this.anon)}</span>
           </div>
           <div class="row">
-            <span class="name">👧 단골 손님</span>
-            <span class="value">₩${this.named.toLocaleString("ko-KR")}</span>
+            <span class="name">👧 ${i18n.t("Regular guest")}</span>
+            <span class="value">${money(this.named)}</span>
           </div>
           <div class="row food">
-            <span class="name">🍜 라면 판매</span>
-            <span class="value">₩${this.food.toLocaleString("ko-KR")}</span>
+            <span class="name">🍜 ${i18n.t("Ramen sales")}</span>
+            <span class="value">${money(this.food)}</span>
           </div>
           <div class="row cost">
-            <span class="name">📡 와이파이 사용료</span>
-            <span class="value">-₩${this.wifi.toLocaleString("ko-KR")}</span>
+            <span class="name">📡 ${i18n.t("Wi-Fi fee")}</span>
+            <span class="value">-${money(this.wifi)}</span>
           </div>
           <div class="row cost">
-            <span class="name">🐈 고양이 간식</span>
-            <span class="value">-₩${this.cat.toLocaleString("ko-KR")}</span>
+            <span class="name">🐈 ${i18n.t("Cat treats")}</span>
+            <span class="value">-${money(this.cat)}</span>
           </div>
           <div class="row total">
-            <span class="name">누적 매출</span>
-            <span class="value">₩${total.toLocaleString("ko-KR")}</span>
+            <span class="name">${i18n.t("Total revenue")}</span>
+            <span class="value">${money(total)}</span>
           </div>
         </div>
         <slot></slot>

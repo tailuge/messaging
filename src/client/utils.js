@@ -1,6 +1,6 @@
 import { html } from "lit"
 
-export const CLIENTVERSION = 1935
+export const CLIENTVERSION = 1939
 export const formatVersion = (v) =>
   `v${Math.floor(v / 100)}.${String(v % 100).padStart(2, "0")}`
 
@@ -230,6 +230,7 @@ export function getEmoji(
     threecushion: { emoji: "③", title: "threecushion" },
     sagu: { emoji: "④", title: "sagu" },
     reveal: { emoji: "\u{1F0A1}", title: "reveal" },
+    snes: { emoji: "👔", title: "snes" },
     libre: { emoji: "Ⓛ", title: "libre" },
   }
 
