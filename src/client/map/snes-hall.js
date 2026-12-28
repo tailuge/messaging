@@ -1432,6 +1432,7 @@ class SnesHall extends LitElement {
                 userId: user.userId,
                 name: avatar.name,
                 named: displayName(avatar.name) !== "",
+                country: user.meta?.country,
                 users: present.size,
               },
               bubbles: true,
