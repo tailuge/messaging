@@ -68,9 +68,16 @@ link.
    `37.5341489, 126.8472234`: latitude first, longitude second. Keep all the
    digits Google gives. Do not round them by hand.
 5. Get the map link. Use the Google Maps place URL from the address bar or the
-   `Share` link. If there is no place page, use a search link with the
-   coordinates:
+   `Share` link. Prefer a link to the named place page, such as
+   `https://www.google.com/maps/place/...` or
+   `https://www.google.com/maps/place?q=place_id:...`. The place page names the
+   club, while a search link does not. If there is no place page, use a search
+   link with the coordinates:
    `https://www.google.com/maps/search/?api=1&query=LAT,LNG`
+
+   A search link is a last resort. Use it only when the pin has no place page.
+   When the pin has a named place page, put that page in the map row.
+
 6. Write the address on one line in three parts that commas separate: country,
    region, street address.
 
@@ -268,6 +275,8 @@ restarts the local server. Then open `http://localhost/map/` (or
 - Do not add a field you could not find.
 - Do not repeat the YouTube link as the website.
 - Do not guess coordinates from a street name. Take them from the map pin.
+- Do not use a map link that only searches by coordinates when the club has a
+  named place page. The coordinate link is a fallback only.
 - Do not translate the club name or address on the page.
 - Do not use a link to a different club with a similar name.
 - Do not add target points (`data-race-to`). They are gone from both pages.
