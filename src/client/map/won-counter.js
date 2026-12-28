@@ -164,6 +164,7 @@ class WonCounter extends I18nElement {
     .pop.cat {
       top: 0;
       bottom: auto;
+      font-weight: normal;
       animation-name: fall;
     }
 
@@ -193,7 +194,7 @@ class WonCounter extends I18nElement {
       }
       to {
         opacity: 0;
-        transform: translateY(90px);
+        transform: translateY(45px);
       }
     }
   `

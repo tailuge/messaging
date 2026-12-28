@@ -23,18 +23,35 @@ Japanese or Korean.
 
 ## 1. Search for the club
 
-Search the club name plus `당구` (Korea) or `ビリヤード` (Tokyo). Open the
-results that look like the club: a map listing, a place page, a YouTube
-channel, or a club listing.
+The goal is to show that the club is a real, identifiable billiards venue and
+to find one useful reference for visitors. A club does not need an official
+website to be included. A credible independent reference is fine.
 
-Check that the result is the same club. Club names repeat. Compare the city
-or district with the name the player gave you.
+Use a sensible search process:
+
+1. Search the club name together with `당구장`, `당구클럽` or `당구` (Korea),
+   or `ビリヤード` (Tokyo). Add the supplied region if you have it.
+2. Check the most relevant results from Naver, Kakao, Google, Rankue,
+   Dangumap, Ipsitalk, Purpleo and other billiards directories.
+3. Look for a useful blog post, local article, club announcement or other page
+   that clearly refers to the same venue.
+4. When you find a good reference, stop searching. You do not need to collect
+   many sources. One strong source is sufficient. Two independent sources help
+   when the identity or location is uncertain, but they are not required for
+   every club.
+
+Check that the result is the same club. Club names repeat. Compare the city,
+district, street address, building name, photographs or signage with the name
+the player gave you.
 
 Decide the exact name to show on the page. Use the name on the sign or on the
 main listing. If the sources differ, use the most common one.
 
 The name is the key for the club's points, its game link and its star in the
 cutover list. Use the same name in the article.
+
+Keep the search small. One or two useful searches are often enough. The aim is
+reliable club information, not exhaustive research.
 
 ## 2. Find the location
 
@@ -69,6 +86,18 @@ link.
    - Part 3 is the rest of the address, as the map shows it: street, number,
      floor, and the city or postal code.
 
+A reference that confirms the club exists does not confirm its exact map
+location. Use the evidence to establish the correct venue and branch before
+you add coordinates. Pay special attention to clubs with common names or
+multiple branches. Recent evidence is better: an old blog post can show that a
+venue existed, but does not prove that it still runs at that place.
+
+If the club is identifiable but you cannot establish its exact location, do
+not guess coordinates or choose a nearby building. Ask the player for a Naver
+Map or Kakao Map link, or leave the club out until the location is confirmed.
+Do not reject a plausible club just because it has little online presence. Do
+not invent details to make an incomplete submission fit the map.
+
 If you cannot find the pin or the exact address, stop. Ask the player. Do not
 pick a nearby point or a similar address.
 
@@ -79,13 +108,24 @@ Look for these links:
 - **YouTube**: search the club name plus `유튜브` or `TV`, or look at the videos
   that show the club. Use the channel URL (`https://www.youtube.com/@...` or
   `https://www.youtube.com/channel/...`), not a single video.
-- **Website**: look for an official site, a place page, a listing page, or a
-  solid blog post about the club. A blog post is usable when it clearly
-  describes the same club: the name, the address or area, and photos or
-  details of the venue. Use the specific post URL, not the blog home page.
-  Use a blog only when no official site, place page or listing page exists.
+- **Website**: put the best reference you found in this row, even if it is a
+  blog post or a directory listing rather than an official site. Use this
+  order of preference:
+  1. Official club website or official club page.
+  2. Established billiards directory listing.
+  3. Naver or Kakao place listing.
+  4. A specific, informative blog post or local article about the club.
+
+  A blog post is usable when it clearly describes the same club: the name, the
+  address or area, and photos or details of the venue. Do not reject a useful
+  blog post just because it is unofficial. A player's visit report with photos
+  and location details can be a useful reference for other players. Use the
+  specific page for the club, not a general directory home page, a search
+  results page or an unrelated article.
+
 - **Rankue (Korea only)**: try the Rankue billiard directory before you give
-  up on a website link. Rankue is a listing page (see step 3 below).
+  up on a website link. Rankue is a listing page (see the Rankue section
+  below).
 
 ### Rankue (Korea only)
 
@@ -105,6 +145,31 @@ in Korea, built from licensed venue data.
 - Not every club is listed. Community groups (`동호회`) and some small halls
   may be missing. If you cannot find the club, leave the website row out.
 
+### Other Korean directories (Korea only)
+
+- **Rankue** (`rankue.co.kr/stores`): licensed venue data, about 15,000 halls.
+- **Dangumap** (당구맵): searchable database of thousands of halls, strong for
+  대대 (three-cushion) venues.
+- **Ipsitalk** (당구장 찾기, `pool.ipsitalk.net`): search by name or address,
+  or browse by region.
+- **Purpleo** (전국 당구장 지도, `fbd.purpleo.co.kr`): national directory with
+  addresses and regional browsing.
+- **Findnuri** (파인드누리): national directory with regional browsing and some
+  table-type details.
+- Also check **Naver Maps** and **Kakao Maps** place listings.
+
+Order to try: Rankue and Dangumap first. If neither finds the club, try one
+public-data directory (Ipsitalk, Purpleo or Findnuri). Then use Naver or Kakao
+Maps to confirm the actual location.
+
+Ipsitalk, Purpleo and Findnuri use Korean business registration data. They can
+show that a business was registered, but do not prove it is still open. Treat
+them as a lead. Use a recent map listing or a recent blog post with photos to
+confirm the club still runs.
+
+Do not search all six sites for every club. One good match is enough. Move on
+once you have a credible reference and have confirmed the location.
+
 Rules for links:
 
 - If a link does not exist, or you are not sure it is the same club, leave the
@@ -116,6 +181,8 @@ Rules for links:
 - A blog post that shows the club is a valid website link when no better page
   exists. If several posts describe the club, use one that clearly shows the
   club name and location.
+- Include a reference only when it clearly relates to the same club. A page
+  that only mentions a similar name is not enough.
 - Do not invent a URL, a channel name, or a place ID. Search until you find the
   real page, or leave the field out.
 - Copy the link exactly as the browser shows it. In the HTML attribute, write

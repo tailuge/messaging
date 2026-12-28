@@ -307,6 +307,27 @@ class SnesHall extends LitElement {
       color: var(--snes-accent);
     }
 
+    /* Compact row of player flags seen since page load, inside the floor's
+       bottom-left corner. The layer matches the canvas box; padding keeps
+       the flags off the wall border. */
+    #flags-layer {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      box-sizing: border-box;
+      z-index: 5;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      gap: 1px;
+      padding: 0 0 3% 3.5%;
+      font-size: min(11px, 2.2vw);
+      line-height: 1;
+      pointer-events: none;
+      overflow: hidden;
+      transform: translate(-50%, -50%);
+    }
+
     @media (width <= 520px) {
       .snes-box {
         font-size: 11px;
@@ -351,6 +372,7 @@ class SnesHall extends LitElement {
         <canvas id="gameCanvas"></canvas>
         <div id="light-layer" aria-hidden="true"></div>
         <div id="name-layer" aria-hidden="true"></div>
+        <div id="flags-layer" aria-hidden="true"></div>
 
         <!-- Compact bottom dialog box when an avatar is selected -->
         <div
@@ -416,6 +438,21 @@ class SnesHall extends LitElement {
     ctx.imageSmoothingEnabled = false
     const nameLayer = root.getElementById("name-layer")
     const lightLayer = root.getElementById("light-layer")
+    const flagsLayer = root.getElementById("flags-layer")
+    const seenFlags = new Set()
+
+    // Add a flag once per country, when a player enters. Accumulates only.
+    function addFlag(country) {
+      if (!country) return
+      const key = String(country).toUpperCase()
+      if (seenFlags.has(key)) return
+      seenFlags.add(key)
+      const f = flag(key)
+      const el = document.createElement("span")
+      el.textContent = f.emoji
+      if (f.title) el.title = f.title
+      flagsLayer.appendChild(el)
+    }
 
     const inspector = root.getElementById("inspector")
     const inspName = root.getElementById("insp-name")
@@ -1363,6 +1400,7 @@ class SnesHall extends LitElement {
       )
       for (const user of list) {
         if (present.has(user.userId)) continue
+        addFlag(user.meta?.country)
         const avatar = createAvatar(user)
         avatars.push(avatar)
         // Pick the goal after the push so the table map sees this avatar too.
@@ -2353,6 +2391,8 @@ class SnesHall extends LitElement {
       nameLayer.style.height = `${cssH}px`
       lightLayer.style.width = `${cssW}px`
       lightLayer.style.height = `${cssH}px`
+      flagsLayer.style.width = `${cssW}px`
+      flagsLayer.style.height = `${cssH}px`
       ctx.imageSmoothingEnabled = false
       if (spectateOverlayTable) positionSpectateOverlay(spectateOverlayTable)
     }
