@@ -656,7 +656,7 @@
 
       // One fetch feeds every panel on the page: the activity groups, the language
       // chart and the game-blog chart all read the same aggregate response, which
-      // the server caches for ten minutes.
+      // the server caches for an hour.
       async function loadUsage() {
         try {
           const data = await getData("/api/usage")

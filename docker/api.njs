@@ -88,19 +88,18 @@ async function hello(r) {
 // challenges, accepts). `onlinePeakUsage` rides along: it is the daily peak of
 // online users, written by nchan_meta.js as it rises in exactly this shape, and
 // listed here so one GET /api/usage answers it too. GET /api/usage returns them
-// all in one response, which is cached for ten minutes as a single
+// all in one response, which is cached for an hour as a single
 // summary_cache entry below, so a dashboard load costs one cached read instead
 // of one backend read per metric.
 const USAGE_KEYS = ["chineseUsage", "koreanUsage", "germanUsage", "turkishUsage", "vietnameseUsage", "japaneseUsage", "spanishUsage", "dutchUsage", "snookerUsage", "nineballUsage", "eightballUsage", "threecushionUsage", "mapUsage", "revealUsage", "challengeUsage", "lobbyUsage", "gameUsage", "createTableUsage", "joinTableUsage", "completeUsage", "onlinePeakUsage"];
 const USAGE_METRIC_RE = /^[a-zA-Z0-9_-]+$/;
 // Daily counts only change once a day, so the usage dashboard reads are cached
-// for ten minutes via an explicit per-entry TTL overriding summary_cache's 30s
+// for an hour via an explicit per-entry TTL overriding summary_cache's 30s
 // zone default. Mind the units: the njs shared-dict TTL argument is
 // MILLISECONDS, while the zone's `timeout=` directive takes nginx time syntax
 // (seconds).
-const TEN_MINUTES_MS = 10 * 60 * 1000;
 const ONE_HOUR_MS = 60 * 60 * 1000;
-const USAGE_CACHE_TTL_MS = TEN_MINUTES_MS;
+const USAGE_CACHE_TTL_MS = ONE_HOUR_MS;
 
 // One in-memory entry of pending usage counts, in the net_stats zone beside the
 // minute buckets: `u:pending` holds a JSON object of `<metric>Usage` -> count.
@@ -109,9 +108,9 @@ const USAGE_CACHE_TTL_MS = TEN_MINUTES_MS;
 // loses just the pending batch). Restart-lossy by design, like every other
 // counter in that zone.
 const USAGE_PENDING_KEY = "u:pending";
-// Counted across all metrics, not per metric, so ten calls to one metric flush
-// whatever the others have accumulated too.
-const USAGE_FLUSH_AT = 10;
+// Counted across all metrics, not per metric, so twenty-five calls to one
+// metric flush whatever the others have accumulated too.
+const USAGE_FLUSH_AT = 25;
 
 // Records one occurrence of `metric` for today (UTC). Counters live in the same
 // Upstash sorted sets the scoreboard's usage dashboard reads: key
@@ -213,7 +212,7 @@ function normalizeUsage(result) {
 async function usageStats(r) {
     // One entry for the whole set, so the dashboard's single fetch is served
     // from the shared dict for USAGE_CACHE_TTL_MS and only a miss reaches
-    // Upstash. Counts change at most once a day, so the ten minutes are
+    // Upstash. Counts change at most once a day, so the hour is
     // invisible — there is deliberately no invalidation on write.
     const cacheKey = "usage:all";
     const cached = ngx.shared.summary_cache.get(cacheKey);
