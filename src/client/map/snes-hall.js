@@ -103,7 +103,6 @@ class SnesHall extends LitElement {
     .table-light {
       position: absolute;
       transform: translate(-50%, -50%);
-      border-radius: 50%;
       pointer-events: none;
       mix-blend-mode: screen;
       background: radial-gradient(
@@ -970,8 +969,15 @@ class SnesHall extends LitElement {
         grad.addColorStop(0, "rgba(255, 224, 150, 0.24)");
         grad.addColorStop(0.6, "rgba(255, 195, 110, 0.08)");
         grad.addColorStop(1, "rgba(0, 0, 0, 0)");
+        // Clip the pool to the table rectangle so it does not spill onto the floor.
+        // Raise the bottom edge by 2px so the light stops above the dark apron.
+        lctx.save();
+        lctx.beginPath();
+        lctx.rect(t.x, t.y, t.w, t.h - 2);
+        lctx.clip();
         lctx.fillStyle = grad;
         lctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+        lctx.restore();
       }
     }
     bakeLights();
@@ -2364,12 +2370,14 @@ class SnesHall extends LitElement {
           }
           continue;
         }
-        const size = (t.w * currentCssW) / WORLD_W;
+        // Match the table rectangle so the glow is clipped to the table.
+        // Raise the bottom edge by 2px so the light stops above the dark apron.
+        const width = (t.w * currentCssW) / WORLD_W;
+        const height = ((t.h - 2) * currentCssW) / WORLD_W;
         el.style.left = `${(((t.x + t.w / 2) / WORLD_W) * 100).toFixed(2)}%`;
-        el.style.top = `${(((t.y + t.h / 2) / WORLD_H) * 100).toFixed(2)}%`;
-        el.style.width = `${size.toFixed(1)}px`;
-        // Shorter than wide so the glow reads as an ellipse, not a circle.
-        el.style.height = `${(size * 0.62).toFixed(1)}px`;
+        el.style.top = `${(((t.y + (t.h - 2) / 2) / WORLD_H) * 100).toFixed(2)}%`;
+        el.style.width = `${width.toFixed(1)}px`;
+        el.style.height = `${height.toFixed(1)}px`;
       }
     }
 
