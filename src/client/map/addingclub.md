@@ -50,6 +50,39 @@ main listing. If the sources differ, use the most common one.
 The name is the key for the club's points, its game link and its star in the
 cutover list. Use the same name in the article.
 
+### Same name, several branches
+
+Some names belong to more than one venue (for example `123당구장`,
+`큐맨당구장` or `나이스당구클럽`). When the search shows several real matches
+with the same name, pick one branch like this:
+
+1. **Main branch first.** If one listing says `본점`, `본관` or `headquarters`,
+   or the brand's own page names one branch as the main one, use that branch.
+2. **Biggest city next.** If no branch is marked as the main one, use the
+   branch in the biggest city. Order: `서울`, then `부산`, then other
+   metropolitan cities (`대구`, `인천`, `광주`, `대전`, `울산`), then smaller
+   cities. If several branches are in the same city, use the one with the most
+   reviews or the most central location.
+3. **Ask when still tied.** If a region was supplied by the player and a branch
+   is in that region, use that branch. If the choice is still not clear, or a
+   main-branch listing contradicts it, ask the player for the branch or a map
+   link. Do not pick a branch by guessing.
+
+When the branch has its own name, write the full branch name in
+`data-field="name"` and in the article (for example `큐맨당구클럽 가수원점`).
+
+### Schools and academies
+
+A billiards venue can also be a school or a lesson studio (`당구교실`,
+`당구학원`, `당구레슨`, `당구아카데미`). When the searches for a club or a hall
+find nothing, search the name again with those words and check school and
+academy directories.
+
+A school is a valid entry only when it is a real venue at a real place: the
+name, the address and the map pin must match, and the place must still run.
+Use the name on the listing in `data-field="name"`. If you still find nothing,
+ask the player.
+
 Keep the search small. One or two useful searches are often enough. The aim is
 reliable club information, not exhaustive research.
 

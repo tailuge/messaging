@@ -574,7 +574,7 @@ function parseHashEntries(result) {
 
 // ---- scheduled restart -----------------------------------------------------
 // Render restarts this service once a day, at 22:00 GMT, but only when the
-// process has been up for more than 36 hours. A fresh process gives back the
+// process has been up for more than 12 hours. A fresh process gives back the
 // in-memory slabs (Nchan's 32M message buffer, the njs zones) and clears
 // whatever a long uptime collects, without a manual redeploy.
 //
@@ -588,7 +588,7 @@ const RESTART_HOUR_GMT = 22;
 // The uptime gate is what stops a loop. A restart brings the process back with
 // an uptime near zero, so the rest of that 22:00 hour (and the next day, until
 // it has been up long enough) cannot restart it again.
-const RESTART_MIN_UPTIME_SECONDS = 36 * 60 * 60;
+const RESTART_MIN_UPTIME_SECONDS = 12 * 60 * 60;
 // One entry in system_stats, holding the GMT day of the last request. It lives
 // as long as the process, which is exactly the restart it asked for: a second
 // mount in the same hour finds the mark and stays quiet, and the restarted
