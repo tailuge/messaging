@@ -6,13 +6,13 @@ const EN_MESSAGES = [
   'This game is free to play and open source on <a href="https://github.com/tailuge/billiards" target="_blank">GitHub</a>',
   "Choose graphics settings in options menu top right.",
   'Masse trick shot replay: <a href="https://scoreboard-tailuge.vercel.app/api/replay/534?lod=4" rel="nofollow">here</a>.',
+  'Congratulations to player KKB for excelent <a href="https://scoreboard-tailuge.vercel.app/api/replay/1186" rel="nofollow">century</a> break!',
   "You can change your name by clicking on your user badge at the top right of the screen.",
   "You can flip aim direction in options menu top right.",
   "Invite a friend to play, share link in settings panel.",
   "Draw lines for three cushion and positional play instruction with mouse right-click.",
   'Do you know <a href="https://www.youtube.com/watch?v=ArNBvY1uEUo" target="_blank">Three Cushion</a> billiards rules? The ultimate game.',
   'Thank you for playing snooker, pool and three cushion at <a href="https://github.com/tailuge/billiards" target="_blank">tailuge/billiards</a>.',
-  "Snooker century when?",
   'Try the snooker and three cushion <a href="./exam/">exams</a>.',
 ]
 
