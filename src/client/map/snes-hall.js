@@ -428,9 +428,13 @@ class SnesHall extends LitElement {
   #start() {
     const host = this;
     const root = this.renderRoot;
-    // Presence may be an ancestor (snes.html) or elsewhere in the page (kmap).
+    // Presence may be an ancestor (snes.html), elsewhere in the page (kmap),
+    // or in the same shadow root (reveal). The lookup only finds the existing
+    // <lobby-session>; it never creates a second subscription.
     const sessionEl =
-      host.closest("lobby-session") || document.querySelector("lobby-session");
+      host.closest("lobby-session") ||
+      host.getRootNode().querySelector?.("lobby-session") ||
+      document.querySelector("lobby-session");
 
     // ============================================================
     // 1. CONSTANTS & CONFIGURATION
@@ -2541,8 +2545,11 @@ class SnesHall extends LitElement {
         wy >= receptionDesk.y &&
         wy <= receptionDesk.y + receptionDesk.h
       ) {
-        if (!window.location.pathname.endsWith("/snes.html")) {
-          window.location.href = "snes.html";
+        const onSnesPage =
+          window.location.pathname.endsWith("/snes.html") ||
+          window.location.pathname.endsWith("/map/snes");
+        if (!onSnesPage) {
+          window.location.href = "/map/snes";
         }
         return;
       }

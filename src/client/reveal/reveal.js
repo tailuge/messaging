@@ -10,6 +10,9 @@ import {
 import { logUsage } from "../logusage.js"
 import "../lobby-session.js"
 import "../topbar.js"
+// The hall reads presence from the page's <lobby-session> through events; it
+// opens no lobby subscription of its own.
+import "../map/snes-hall.js"
 
 // One page view per load, recorded from the module's top level the way the map page does, so
 // every way in (a bare visit, a shared ?mode= link, a deck switch) counts once for "reveal".
@@ -495,7 +498,7 @@ class RevealApp extends LitElement {
         text-align: center;
       }
       .intro h2 {
-        margin: 0 0 0.15rem;
+        margin: 0;
         font-size: 1rem;
         letter-spacing: 0.1em;
         text-transform: uppercase;
@@ -510,11 +513,11 @@ class RevealApp extends LitElement {
       }
       .intro-head {
         display: flex;
-        align-items: center;
+        align-items: baseline;
         justify-content: center;
         flex-wrap: wrap;
         gap: 0.4rem;
-        margin: 0 0 0.15rem;
+        margin: 0;
       }
       .intro-head h2 {
         margin: 0;
@@ -528,7 +531,7 @@ class RevealApp extends LitElement {
         font: inherit;
         font-size: 0.72rem;
         line-height: 1.5;
-        padding: 0.15rem 0.4rem;
+        padding: 2px;
         border: 1px solid var(--btn-border);
         border-radius: 4px;
         background: var(--btn-bg);
@@ -559,6 +562,64 @@ class RevealApp extends LitElement {
         padding: 0.4rem;
         /* Cards cast shadows outward — clipping them at the panel edge would flatten the deck */
         overflow: visible;
+      }
+      /* SNES hall below the cards, with the instructions panel slotted on
+         its right. Laid out like the map page: the hall at 290x181 on the
+         left, stacked on narrow screens. */
+      .hall-row {
+        display: flex;
+        align-items: flex-start;
+        gap: 2px;
+      }
+      .hall-row snes-hall {
+        display: block;
+        flex: 0 0 auto;
+        align-self: flex-start;
+        width: min(100%, 290px);
+        height: auto;
+        aspect-ratio: 480 / 300;
+        border-radius: 4px;
+      }
+      .hall-row .manager-col {
+        box-sizing: border-box;
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        min-width: 100px;
+
+        /* Same height as the 290x181 hall; the instructions panel inside
+           fills this box and scrolls its own text. */
+        height: 11.328125rem;
+        overflow: hidden;
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: -1px;
+        padding: 0;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+        border: 0;
+      }
+      @media (width <= 700px) {
+        /* Hide the tagline on narrow screens to save vertical space. */
+        .intro p {
+          display: none;
+        }
+        .hall-row {
+          flex-direction: column;
+          align-items: center;
+        }
+        .hall-row snes-hall {
+          align-self: stretch;
+          width: 100%;
+        }
+        .hall-row .manager-col {
+          flex: 0 0 auto;
+          width: 100%;
+        }
       }
       /* Deck chooser and reset, above the wall of cards */
       .deck-footer {
@@ -1495,11 +1556,11 @@ class RevealApp extends LitElement {
         <section class="intro">
           <div class="intro-head">
             <h2>${this._deck().title}</h2>
+            <p>
+              Play billiards to uncover hidden pictures. Each successful pot
+              reveals another part of the mystery image.
+            </p>
           </div>
-          <p>
-            Play billiards to uncover hidden pictures. Each successful pot
-            reveals another part of the mystery image.
-          </p>
         </section>
 
         <section class="panel" aria-labelledby="collection-heading">
@@ -1554,6 +1615,17 @@ class RevealApp extends LitElement {
             }
           </div>
         </section>
+
+        <div class="hall-row">
+          <snes-hall fill aria-describedby="hall-desc"></snes-hall>
+          <div class="manager-col">
+            <slot name="instructions"></slot>
+          </div>
+        </div>
+        <p class="sr-only" lang="ko" id="hall-desc">
+          실시간 온라인 당구장 – 다른 이용자들이 온라인 당구장에서 함께 게임을
+          즐기는 모습을 확인해 보세요.
+        </p>
       </div>
     `
   }
