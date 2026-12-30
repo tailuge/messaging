@@ -35,7 +35,26 @@ function loadClubPoints(options: any = {}): any {
     redis: redisStub,
     scoped: () => ({ redis: redisStub }),
   }
-  const ngx = { log: () => {}, ERR: "err", shared: {} }
+  const shared: Map<string, string> = options.shared || new Map()
+  const sharedDict = {
+    get: (key: string) => shared.get(key),
+    set: (key: string, value: string) => {
+      shared.set(key, value)
+      return true
+    },
+    incr: (key: string, step: number, init: number) => {
+      const base = shared.has(key) ? parseInt(shared.get(key)!, 10) || 0 : init || 0
+      const next = base + step
+      shared.set(key, String(next))
+      return next
+    },
+    delete: (key: string) => shared.delete(key),
+  }
+  const ngx = {
+    log: () => {},
+    ERR: "err",
+    shared: { summary_cache: sharedDict },
+  }
 
   const mod = new Function(
     "ngx",

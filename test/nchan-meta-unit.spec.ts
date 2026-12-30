@@ -67,9 +67,10 @@ function loadNchanMeta(
     "ngx",
     "require",
     "upstash",
+    "crypto",
     `${source}
      return { parseUA, cacheSafeUA, classifyForCache, formatCacheValue, geoForRequest, summariseCpuThrottling, publish, presence_sub, presence_unsub, table_sub, table_unsub, presence_heartbeat, presence_history_api, net_history_api, getOnlineUsers, getPresenceFrames, online_presence_api, flushExpiredLeaves, recordPresenceCount, isPresenceHeartbeat, readLogTail, aggregateReferrers, elidePresence, presencePreviousBody, LOG_TAIL_LINES, LOG_TAIL_BYTES, LOG_TAIL_NOISE, ngx };`
-  )(ngx, requireStub, upstash)
+  )(ngx, requireStub, upstash, require("crypto"))
 }
 
 // publish() forwards through /internal/* with ngx.fetch now that the subrequest

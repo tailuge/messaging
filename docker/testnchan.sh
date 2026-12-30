@@ -120,8 +120,20 @@ run_test "API: online presence snapshot drops a user on leave" bash -c '
 	! curl -fsS --max-time 5 "http://localhost/api/online/presence" | grep -q "\"u\":\"reg-probe-c\""
 '
 
-run_test "API: online presence snapshot is not cached" bash -c '
-	curl -sS -i --max-time 5 "http://localhost/api/online/presence" | grep -qi "^cache-control: no-store"
+run_test "API: online presence snapshot revalidates with ETag" bash -c '
+	first=$(curl -sS --max-time 5 -D - -o /dev/null "http://localhost/api/online/presence")
+	printf "%s\n" "$first" | grep -qi "^cache-control: private, no-cache"
+	tag=$(printf "%s\n" "$first" | grep -i "^etag:" | tr -d "\r" | cut -d" " -f2-)
+	if [ -z "$tag" ]; then echo "no ETag on the presence snapshot"; exit 1; fi
+	body=$(mktemp)
+	code=$(curl -sS --max-time 5 -o "$body" -w "%{http_code}" -H "If-None-Match: $tag" "http://localhost/api/online/presence")
+	bytes=$(wc -c < "$body" | tr -d "[:space:]")
+	rm -f "$body"
+	echo "tag=$tag status=$code body_bytes=$bytes"
+	[ "$code" = "304" ] || exit 1
+	[ "$bytes" = "0" ] || { echo "304 carried a body"; exit 1; }
+	code=$(curl -sS --max-time 5 -o /dev/null -w "%{http_code}" -H "If-None-Match: W/\"0\"" "http://localhost/api/online/presence")
+	[ "$code" = "200" ]
 '
 
 run_test "API: online presence slim snapshot (?s=1) returns names pairs without users" bash -c '
@@ -132,7 +144,7 @@ run_test "API: online presence slim snapshot (?s=1) returns names pairs without 
 	! printf "%s\n" "$slim" | grep -q "\"users\":"
 	plain=$(curl -fsS --max-time 5 "http://localhost/api/online/presence")
 	printf "%s\n" "$plain" | grep -q "\"users\":\["
-	curl -sS -i --max-time 5 "http://localhost/api/online/presence?s=1" | grep -qi "^cache-control: no-store"
+	curl -sS -i --max-time 5 "http://localhost/api/online/presence?s=1" | grep -qi "^cache-control: private, no-cache"
 '
 
 run_test "Publish to Table" curl -fsS --max-time 5 -X POST \

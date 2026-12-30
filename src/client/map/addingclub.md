@@ -27,18 +27,27 @@ The goal is to show that the club is a real, identifiable billiards venue and
 to find one useful reference for visitors. A club does not need an official
 website to be included. A credible independent reference is fine.
 
-Use a sensible search process:
+**Do not over-search. Adding a club must be fast.** Use the smallest number of
+searches that gives the name, address and map pin. Treat the counts below as a
+limit, not a target:
+
+- **1 search** for the club name plus the region is usually enough.
+- **At most 2 or 3 searches** in total, plus the map lookup in step 2.
+- **Stop at the first credible match.** Do not open more directories, blog
+  posts or social pages to confirm what you already know.
+- **Do not search for a YouTube channel or a website** unless the first result
+  page shows one. A club with only a map link is valid.
+
+Use this short process:
 
 1. Search the club name together with `당구장`, `당구클럽` or `당구` (Korea),
    or `ビリヤード` (Tokyo). Add the supplied region if you have it.
-2. Check the most relevant results from Naver, Kakao, Google, Rankue,
-   Dangumap, Ipsitalk, Purpleo and other billiards directories.
-3. Look for a useful blog post, local article, club announcement or other page
-   that clearly refers to the same venue.
-4. When you find a good reference, stop searching. You do not need to collect
-   many sources. One strong source is sufficient. Two independent sources help
-   when the identity or location is uncertain, but they are not required for
-   every club.
+2. Check the most relevant result. Prefer Rankue, Dangumap or Ipsitalk for
+   Korea, or a Naver, Kakao or Google place listing. A blog post or local
+   article is also fine.
+3. When a result matches the name and location, stop searching.
+4. Then go to step 2 and find the map pin. Do not return to searching for
+   links after you have the pin.
 
 Check that the result is the same club. Club names repeat. Compare the city,
 district, street address, building name, photographs or signage with the name
@@ -163,6 +172,13 @@ Look for these links:
   specific page for the club, not a general directory home page, a search
   results page or an unrelated article.
 
+**Do not use `duli.co.kr`.** That site is dead and its links do not load.
+Do not copy an old `duli.co.kr` link from another entry or from search
+results. If the only listing you find is on `duli.co.kr`, replace it with the
+club's page on Ipsitalk (`https://pool.ipsitalk.net/detail/...`), Rankue,
+Dangumap, or a Naver/Kakao place listing. If there is no replacement, leave
+the website row out.
+
 - **Rankue (Korea only)**: try the Rankue billiard directory before you give
   up on a website link. Rankue is a listing page (see the Rankue section
   below).
@@ -191,7 +207,9 @@ in Korea, built from licensed venue data.
 - **Dangumap** (당구맵): searchable database of thousands of halls, strong for
   대대 (three-cushion) venues.
 - **Ipsitalk** (당구장 찾기, `pool.ipsitalk.net`): search by name or address,
-  or browse by region.
+  or browse by region. Its club pages (`https://pool.ipsitalk.net/detail/ID`)
+  are a good replacement for dead `duli.co.kr` links. For example,
+  `당구치는날` in 천안 uses `https://pool.ipsitalk.net/detail/13665`.
 - **Purpleo** (전국 당구장 지도, `fbd.purpleo.co.kr`): national directory with
   addresses and regional browsing.
 - **Findnuri** (파인드누리): national directory with regional browsing and some
@@ -200,7 +218,8 @@ in Korea, built from licensed venue data.
 
 Order to try: Rankue and Dangumap first. If neither finds the club, try one
 public-data directory (Ipsitalk, Purpleo or Findnuri). Then use Naver or Kakao
-Maps to confirm the actual location.
+Maps to confirm the actual location. Stop as soon as one of these gives the
+club page you need. Do not try every directory.
 
 Ipsitalk, Purpleo and Findnuri use Korean business registration data. They can
 show that a business was registered, but do not prove it is still open. Treat

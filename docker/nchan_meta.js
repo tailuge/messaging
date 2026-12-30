@@ -1,6 +1,9 @@
 // The only thing this module writes to Upstash: the daily online peak below.
 // Everything else it keeps is in-memory, shared-dict state.
 import upstash from './upstash.njs';
+// Built-in njs module, OpenSSL-backed and synchronous. Only etagJsonText()
+// below uses it, to derive the presence snapshot validator.
+import crypto from 'crypto';
 const estimateResponseHeaderBytes = upstash.estimateResponseHeaderBytes;
 
 // The daily peak is the only KV traffic this module generates, so its calls are
@@ -1853,12 +1856,17 @@ function getStartTimeMs() {
   const stats = ngx.shared.system_stats;
   let startTime = parseInt(stats.get("start_time"), 10);
   if (!(startTime > 0)) {
+    let source = "proc1";
     try {
       const fs = require("fs");
       startTime = fs.statSync("/proc/1").mtime.getTime();
     } catch (e) {}
-    if (!(startTime > 0)) startTime = Date.now();
+    if (!(startTime > 0)) {
+      source = "now";
+      startTime = Date.now();
+    }
     stats.set("start_time", String(startTime));
+    ngx.log(ngx.INFO, "start_time set source=" + source + " start=" + new Date(startTime).toISOString());
   }
   return startTime;
 }
@@ -2335,6 +2343,23 @@ function presenceNames(frames) {
   return names;
 }
 
+// Same weak ETag scheme as api.njs and clubpoints.njs: an md5 of the body,
+// truncated to eight hex characters. A 304 carries no body, so only an empty
+// payload is counted for it. The tag moves whenever any visible user or held
+// offer changes; heartbeats alone do not change the body, because the snapshot
+// projection drops meta.t and meta.i.
+function etagJsonText(r, payload) {
+  const etag = 'W/"' + crypto.createHash('md5').update(payload).digest('hex').slice(0, 8) + '"';
+  r.headersOut['ETag'] = etag;
+  if (r.headersIn['if-none-match'] === etag) {
+    noteApiOut(r, "", 304);
+    return r.return(304);
+  }
+  r.headersOut["Content-Type"] = "application/json";
+  noteApiOut(r, payload, 200);
+  return r.return(200, payload);
+}
+
 // Phase 1 snapshot: every online user's full enriched presence frame, in one
 // response (or a flat [name, id, ...] projection when ?s=1). With ?uid=<userId>
 // it also carries that user's held offers when non-empty, so a target who
@@ -2349,10 +2374,11 @@ function online_presence_api(r) {
       : { users: frames.map(presenceSnapshotFrame) };
   if (challenges.length > 0) body.challenges = challenges;
   const payload = JSON.stringify(body);
-  noteApiOut(r, payload);
-  r.headersOut["Content-Type"] = "application/json";
-  r.headersOut["Cache-Control"] = "no-store";
-  r.return(200, payload);
+  // Store the response, but revalidate it on every use. A max-age would let a
+  // browser show a user who has already left; no-cache keeps the list current
+  // and lets an unchanged body come back as a 304.
+  r.headersOut["Cache-Control"] = "private, no-cache";
+  return etagJsonText(r, payload);
 }
 
 // POST /api/presence/heartbeat refreshes the snapshot registry without sending

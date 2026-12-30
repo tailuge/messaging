@@ -653,9 +653,7 @@
         if (!meta || !list) return
         meta.textContent = "Loading…"
         try {
-          const response = await fetch("/api/online/presence", {
-            cache: "no-store",
-          })
+          const response = await fetch("/api/online/presence")
           if (!response.ok) throw new Error(`HTTP ${response.status}`)
           const data = await response.json()
           const users = Array.isArray(data.users) ? data.users : []

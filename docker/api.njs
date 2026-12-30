@@ -579,7 +579,7 @@ function parseHashEntries(result) {
 
 // ---- scheduled restart -----------------------------------------------------
 // Render restarts this service once a day, at 22:00 GMT, but only when the
-// process has been up for more than 12 hours. A fresh process gives back the
+// process has been up for more than 6 hours. A fresh process gives back the
 // in-memory slabs (Nchan's 32M message buffer, the njs zones) and clears
 // whatever a long uptime collects, without a manual redeploy.
 //
@@ -593,7 +593,7 @@ const RESTART_HOUR_GMT = 22;
 // The uptime gate is what stops a loop. A restart brings the process back with
 // an uptime near zero, so the rest of that 22:00 hour (and the next day, until
 // it has been up long enough) cannot restart it again.
-const RESTART_MIN_UPTIME_SECONDS = 12 * 60 * 60;
+const RESTART_MIN_UPTIME_SECONDS = 6 * 60 * 60;
 // One entry in system_stats, holding the GMT day of the last request. It lives
 // as long as the process, which is exactly the restart it asked for: a second
 // mount in the same hour finds the mark and stays quiet, and the restarted
@@ -606,11 +606,25 @@ const RENDER_SERVICE_ID = "srv-ctk5bmtds78s73eteil0";
 
 // Uptime of this process in seconds, from the `start_time` entry nchan_meta.js
 // keeps in system_stats. That zone has no timeout, so the entry lasts as long
-// as the process. No entry means no uptime to trust: the caller does nothing.
+// as the process. When the entry is missing (no /api/stats or /api/net/history
+// request since the container started), read it from /proc/1: PID 1 in the
+// container is the nginx master, so its mtime is the container start. The
+// value is stored and logged once. If /proc/1 cannot be read, return null and
+// the caller does nothing (never store a guessed time).
 function uptimeSeconds() {
     const dict = ngx.shared.system_stats;
-    const startTime = dict ? parseInt(dict.get("start_time"), 10) : NaN;
-    if (!(startTime > 0)) return null;
+    let startTime = dict ? parseInt(dict.get("start_time"), 10) : NaN;
+    if (!(startTime > 0)) {
+        let source = "proc1";
+        try {
+            startTime = require("fs").statSync("/proc/1").mtime.getTime();
+        } catch (e) {
+            startTime = NaN;
+        }
+        if (!(startTime > 0)) return null;
+        if (dict) dict.set("start_time", String(startTime));
+        logApi("start_time set source=" + source + " start=" + new Date(startTime).toISOString());
+    }
     return Math.max(0, Math.floor((Date.now() - startTime) / 1000));
 }
 

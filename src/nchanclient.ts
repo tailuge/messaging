@@ -239,8 +239,10 @@ export class NchanClient {
       if (userId) params.push(`uid=${encodeURIComponent(userId)}`)
       if (this.slimPresence) params.push("s=1")
       const query = params.length > 0 ? `?${params.join("&")}` : ""
+      // Default cache mode: the server sends Cache-Control: private, no-cache
+      // with an ETag, so the browser stores the body and revalidates it on each
+      // call. An unchanged list comes back as a 304 with no body.
       const res = await fetch(this.getHttpUrl(`/api/online/presence${query}`), {
-        cache: "no-store",
         signal: controller.signal,
       })
       if (!res.ok) throw new Error(`Snapshot failed: ${res.status}`)

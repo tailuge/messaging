@@ -1,8 +1,9 @@
 // Club points totals: one KV key (`clubs:points`) holds every club's points.
-// This module keeps a copy in memory, so a worker process reads KV once on
-// its first request and then serves reads from memory. After CACHE_TTL_MS the
-// next read refetches. A write sends the new value to KV first, then swaps it
-// into the cache, so the cache never shows points that KV does not have.
+// The copy served by GET lives in the shared dict `summary_cache`, so all
+// worker processes share it: the first read fills it from KV, and reads use
+// that copy until CACHE_TTL_MS expires. A write sends the new value to KV
+// first, then replaces the cached copy, so the cache never shows points that
+// KV does not have and every worker sees the write at once.
 //
 // Imports follow the rule that njs enforces: one default export per module,
 // members aliased locally. Named imports fail at load time.
@@ -17,16 +18,18 @@ const estimateResponseHeaderBytes = upstash.estimateResponseHeaderBytes;
 // API_SLUGS in nchan_meta.js and apiSlug in api.njs.
 const ROUTE_SLUG = "clubs-points";
 const KV_KEY = "clubs:points";
-// njs shared-dict TTL is not involved here: this cache is a module variable,
-// per worker process.
-const CACHE_TTL_MS = 60 * 1000;
+// Shared-dict entry in summary_cache (all workers share it) and a generation
+// counter that rises on each write, so a read that started before a write
+// cannot put its old value into the cache afterwards.
+const CACHE_KEY = "clubs:points";
+const GEN_KEY = "clubs:points:gen";
+const CACHE_TTL_MS = 5 * 60 * 1000;
 const MAX_CLUB_NAME = 16;
 const MAX_POINTS = 1000;
 
-// Per-process cache: { value, loadedAt }, plus the shared promise for an
-// in-flight KV read (so parallel first requests do one read) and the write
-// queue (so two writes in this process cannot overwrite each other).
-let cache = null;
+// Per-worker promise for an in-flight KV read (so parallel cold reads in one
+// worker do one read) and the write queue (so two writes in this worker cannot
+// overwrite each other). The cached value itself is in the shared dict.
 let loading = null;
 let writeQueue = Promise.resolve();
 
@@ -105,16 +108,34 @@ async function readPoints() {
     return parsePoints(raw);
 }
 
-// The cache read used by both handlers. One KV read on a cold cache or after
-// the TTL; memory otherwise.
+function cacheDict() {
+    return ngx.shared && ngx.shared.summary_cache;
+}
+
+function cacheGeneration(dict) {
+    return dict ? (dict.get(GEN_KEY) || 0) : 0;
+}
+
+// The cache read used by both handlers. One KV read when the shared entry is
+// missing or expired; the shared copy otherwise.
 function getPoints() {
-    if (cache && Date.now() - cache.loadedAt < CACHE_TTL_MS) {
-        return Promise.resolve(cache.value);
+    const dict = cacheDict();
+    const cached = dict && dict.get(CACHE_KEY);
+    if (cached) {
+        try {
+            return Promise.resolve(JSON.parse(cached));
+        } catch (e) {}
     }
     if (!loading) {
+        const gen = cacheGeneration(dict);
         loading = readPoints().then(
             function (value) {
-                cache = { value: value, loadedAt: Date.now() };
+                const d = cacheDict();
+                // Fill the cache only if no write, in any worker, ran while
+                // this read was in flight.
+                if (d && cacheGeneration(d) === gen) {
+                    d.set(CACHE_KEY, JSON.stringify(value), CACHE_TTL_MS);
+                }
                 loading = null;
                 return value;
             },
@@ -152,8 +173,13 @@ function withAddedPoints(value, clubName, points, visitsAdded) {
 async function applyAdd(clubName, points, visitsAdded) {
     const current = await getPoints();
     const next = withAddedPoints(current, clubName, points, visitsAdded);
-    await kvPoints.redis("SET", KV_KEY, JSON.stringify(next));
-    cache = { value: next, loadedAt: Date.now() };
+    const packed = JSON.stringify(next);
+    await kvPoints.redis("SET", KV_KEY, packed);
+    const dict = cacheDict();
+    if (dict) {
+        dict.incr(GEN_KEY, 1, 0);
+        dict.set(CACHE_KEY, packed, CACHE_TTL_MS);
+    }
     return {
         clubName: clubName,
         points: next.clubs[clubName].points,
@@ -205,4 +231,4 @@ async function addClubPoints(r) {
 
 // Exported on the default (the only kind of import this njs accepts) so the
 // pure parts and the cache can be exercised without the route.
-export default { listPoints, addClubPoints, getPoints, addPoints, withAddedPoints, KV_KEY, CACHE_TTL_MS };
+export default { listPoints, addClubPoints, getPoints, addPoints, withAddedPoints, KV_KEY, CACHE_KEY, CACHE_TTL_MS };
