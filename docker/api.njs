@@ -610,19 +610,29 @@ function uptimeSeconds() {
 }
 
 async function restart() {
-    const apiKey = process.env.RENDER_API_KEY;
-    if (!apiKey) return false;
     const now = new Date();
-    if (now.getUTCHours() !== RESTART_HOUR_GMT) return false;
     const uptime = uptimeSeconds();
-    if (uptime === null || uptime < RESTART_MIN_UPTIME_SECONDS) return false;
+    logApi("restart called hour=" + now.getUTCHours() + " utc uptime=" + (uptime === null ? "unknown" : uptime + "s"));
+    if (now.getUTCHours() !== RESTART_HOUR_GMT) return false;
     const serviceId = process.env.RENDER_SERVICE_ID || RENDER_SERVICE_ID;
+    const apiKey = process.env.RENDER_API_KEY;
+    if (!apiKey) {
+        logApi("restart skipped service=" + serviceId + " reason=no-api-key");
+        return false;
+    }
+    if (uptime === null || uptime < RESTART_MIN_UPTIME_SECONDS) {
+        logApi("restart skipped service=" + serviceId + " reason=uptime uptime=" + (uptime === null ? "unknown" : uptime + "s") + " min=" + RESTART_MIN_UPTIME_SECONDS + "s");
+        return false;
+    }
     const day = now.toISOString().split("T")[0];
     // Marked before the request, not after: a failed or slow call must not be
     // retried by every arena mount in the rest of the hour.
     const dict = ngx.shared.system_stats;
     if (dict) {
-        if (dict.get(RESTART_DAY_KEY) === day) return false;
+        if (dict.get(RESTART_DAY_KEY) === day) {
+            logApi("restart skipped service=" + serviceId + " reason=already-done day=" + day);
+            return false;
+        }
         dict.set(RESTART_DAY_KEY, day);
     }
     try {
@@ -636,10 +646,14 @@ async function restart() {
                 body: "{}",
             }
         );
-        logApi("restart requested service=" + serviceId + " uptime=" + uptime + "s status=" + res.status);
-        return res.status >= 200 && res.status < 300;
+        if (res.status >= 200 && res.status < 300) {
+            logApi("restart requested service=" + serviceId + " uptime=" + uptime + "s status=" + res.status);
+            return true;
+        }
+        logApi("restart failed service=" + serviceId + " uptime=" + uptime + "s status=" + res.status);
+        return false;
     } catch (e) {
-        logApi("restart failed service=" + serviceId + ": " + (e && e.message ? e.message : e));
+        logApi("restart failed service=" + serviceId + " uptime=" + uptime + "s: " + (e && e.message ? e.message : e));
         return false;
     }
 }

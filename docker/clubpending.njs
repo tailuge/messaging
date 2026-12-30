@@ -17,10 +17,6 @@ const KV_KEY = "clubs:pending";
 const MAX_NAME = 12;
 const MAX_NOTES = 256;
 
-function logPending(message) {
-    ngx.log(ngx.ERR, "CLUB-PENDING: " + message);
-}
-
 function noteResponseBytes(r, payload, status) {
     const minute = Math.floor(Date.now() / 60000);
     const updates = [
@@ -37,7 +33,6 @@ function json(r, status, obj) {
     const payload = JSON.stringify(obj);
     r.headersOut['Content-Type'] = 'application/json';
     noteResponseBytes(r, payload, status);
-    if (status >= 400) logPending("answered " + status + " body=" + payload);
     r.return(status, payload);
 }
 
@@ -100,7 +95,6 @@ async function addPending(r) {
     const current = await readPending();
     current.pending.push({ name: name, notes: notes, createdAt: new Date().toISOString() });
     await kvPending.redis("SET", KV_KEY, JSON.stringify(current));
-    logPending("added name=" + name);
     // Success has no body; the dashboard reads the list with GET.
     r.headersOut['Content-Type'] = 'text/plain';
     noteResponseBytes(r, "", 200);

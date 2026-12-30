@@ -4,7 +4,7 @@ import { I18nElement, i18n } from "./i18n.js"
 import { isVercel } from "./utils.js"
 
 // The server counter that logUsage sends keeps daily totals only and returns no
-// value to the page, so the every-tenth-visit schedule counts here instead.
+// value to the page, so the every-third-visit schedule counts here instead.
 const VISITS = "visits"
 
 export const HINT_MS = 10000
@@ -23,9 +23,9 @@ export const noteVisit = (name) => {
   }
 }
 
-// Show on the 6th, 12th, 18th counted visit. The count comes from noteVisit,
+// Show on the 3rd, 6th, 9th counted visit. The count comes from noteVisit,
 // which stays at 0 for a named player.
-export const shouldShowNameHint = (visits) => visits > 5 && visits % 6 === 0
+export const shouldShowNameHint = (visits) => visits > 2 && visits % 3 === 0
 
 // The reminder bubble for players who have not picked a name. It counts the
 // page load when it connects and hangs off the `.badge-wrap` around the user
@@ -72,6 +72,52 @@ class NameHint extends I18nElement {
       margin-right: -4px;
       background: #000;
       transform: rotate(45deg);
+    }
+    /* The same border glint the online count sweeps: the gradient is drawn as a
+       1px ring by masking out the content box. ::after is the bubble's point,
+       so the ring uses ::before. */
+    .name-hint::before {
+      content: "";
+      position: absolute;
+      inset: -1px;
+      padding: 1px;
+      border-radius: inherit;
+      background-image: linear-gradient(
+        135deg,
+        rgb(255 255 255 / 0%) 46%,
+        rgb(255 255 255 / 90%) 50%,
+        rgb(255 255 255 / 0%) 54%
+      );
+      background-size: 200% 200%;
+      background-position: 100% 100%;
+      mask:
+        linear-gradient(#000 0 0) content-box,
+        linear-gradient(#000 0 0);
+      mask-composite: exclude;
+      opacity: 0;
+      pointer-events: none;
+      animation: name-hint-glint 1.5s ease-out 1;
+    }
+    @keyframes name-hint-glint {
+      0% {
+        opacity: 0;
+        background-position: 100% 100%;
+      }
+      12% {
+        opacity: 1;
+      }
+      85% {
+        opacity: 1;
+      }
+      100% {
+        opacity: 0;
+        background-position: 0% 0%;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .name-hint::before {
+        animation: none;
+      }
     }
   `
 

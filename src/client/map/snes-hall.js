@@ -1267,11 +1267,23 @@ class SnesHall extends LitElement {
         });
     }
 
+    function isThreeCushion(ruleType) {
+      return String(ruleType || "")
+        .toLowerCase()
+        .includes("threecushion");
+    }
+
+    // The top-left carom table (3-ball set) is the home of three-cushion.
+    function threeCushionTable() {
+      return tables.find((t) => t.sagu && t.threeBall) || tables[0];
+    }
+
     // One shared table for every game in the hall. Each tableId gets one
     // table of its rule's class: a free table if there is one, else the
     // least-loaded table (several games can share a table). Sorted by tableId
     // so every browser gets the same result, and players of the same game
-    // meet at the same table.
+    // meet at the same table. Three-cushion games always prefer the top-left
+    // table and can share it.
     function gameTableMap() {
       const rules = new Map();
       for (const a of avatars) {
@@ -1282,7 +1294,10 @@ class SnesHall extends LitElement {
       const assigned = new Map();
       const loads = new Map();
       for (const key of [...rules.keys()].sort()) {
-        const t = pickLeastLoaded(candidateTables(rules.get(key)), loads);
+        const rule = rules.get(key);
+        const t = isThreeCushion(rule)
+          ? threeCushionTable()
+          : pickLeastLoaded(candidateTables(rule), loads);
         assigned.set(key, t);
         loads.set(t.id, (loads.get(t.id) || 0) + 1);
       }
@@ -1309,8 +1324,9 @@ class SnesHall extends LitElement {
     }
 
     // Table for a player with no tableId: the least-loaded table of the
-    // rule's class.
+    // rule's class. Three-cushion players prefer the top-left table.
     function leastLoadedTable(ruleType) {
+      if (isThreeCushion(ruleType)) return threeCushionTable();
       const loads = new Map();
       for (const t of gameTableMap().values()) {
         loads.set(t.id, (loads.get(t.id) || 0) + 1);
