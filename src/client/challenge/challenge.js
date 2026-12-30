@@ -729,7 +729,7 @@ async function maybeUploadSaguScore(data) {
     cache: "no-cache",
     credentials: "same-origin",
     headers: { "Content-Type": "application/json" },
-    redirect: "follow",
+    redirect: "manual",
     referrerPolicy: "no-referrer",
     body,
   }).catch((err) => console.warn("sagu hiscore upload error:", err))
