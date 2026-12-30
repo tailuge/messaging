@@ -36,24 +36,38 @@ function loadClubPoints(options: any = {}): any {
     scoped: () => ({ redis: redisStub }),
   }
   const shared: Map<string, string> = options.shared || new Map()
+  // summary_cache is type=string in nginx.conf, and incr() on a string dict
+  // throws there. The stub must throw too, or the test misses that bug again.
   const sharedDict = {
     get: (key: string) => shared.get(key),
     set: (key: string, value: string) => {
       shared.set(key, value)
       return true
     },
-    incr: (key: string, step: number, init: number) => {
-      const base = shared.has(key) ? parseInt(shared.get(key)!, 10) || 0 : init || 0
-      const next = base + step
-      shared.set(key, String(next))
-      return next
+    incr: () => {
+      throw new Error("shared dict is not a number dict")
     },
     delete: (key: string) => shared.delete(key),
+  }
+  const gen: Map<string, number> = new Map()
+  const genDict = {
+    get: (key: string) => gen.get(key),
+    set: (key: string, value: number) => {
+      gen.set(key, value)
+      return true
+    },
+    incr: (key: string, step: number, init: number) => {
+      const base = gen.has(key) ? gen.get(key)! : init || 0
+      const next = base + step
+      gen.set(key, next)
+      return next
+    },
+    delete: (key: string) => gen.delete(key),
   }
   const ngx = {
     log: () => {},
     ERR: "err",
-    shared: { summary_cache: sharedDict },
+    shared: { summary_cache: sharedDict, clubs_points_gen: genDict },
   }
 
   const mod = new Function(

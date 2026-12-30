@@ -19,8 +19,10 @@ const estimateResponseHeaderBytes = upstash.estimateResponseHeaderBytes;
 const ROUTE_SLUG = "clubs-points";
 const KV_KEY = "clubs:points";
 // Shared-dict entry in summary_cache (all workers share it) and a generation
-// counter that rises on each write, so a read that started before a write
-// cannot put its old value into the cache afterwards.
+// counter in clubs_points_gen that rises on each write, so a read that started
+// before a write cannot put its old value into the cache afterwards. The
+// counter has its own type=number zone because SharedDict.incr() rejects a
+// string dict like summary_cache.
 const CACHE_KEY = "clubs:points";
 const GEN_KEY = "clubs:points:gen";
 const CACHE_TTL_MS = 5 * 60 * 1000;
@@ -112,7 +114,12 @@ function cacheDict() {
     return ngx.shared && ngx.shared.summary_cache;
 }
 
-function cacheGeneration(dict) {
+function genDict() {
+    return ngx.shared && ngx.shared.clubs_points_gen;
+}
+
+function cacheGeneration() {
+    const dict = genDict();
     return dict ? (dict.get(GEN_KEY) || 0) : 0;
 }
 
@@ -127,13 +134,13 @@ function getPoints() {
         } catch (e) {}
     }
     if (!loading) {
-        const gen = cacheGeneration(dict);
+        const gen = cacheGeneration();
         loading = readPoints().then(
             function (value) {
                 const d = cacheDict();
                 // Fill the cache only if no write, in any worker, ran while
                 // this read was in flight.
-                if (d && cacheGeneration(d) === gen) {
+                if (d && cacheGeneration() === gen) {
                     d.set(CACHE_KEY, JSON.stringify(value), CACHE_TTL_MS);
                 }
                 loading = null;
@@ -175,11 +182,10 @@ async function applyAdd(clubName, points, visitsAdded) {
     const next = withAddedPoints(current, clubName, points, visitsAdded);
     const packed = JSON.stringify(next);
     await kvPoints.redis("SET", KV_KEY, packed);
+    const gen = genDict();
+    if (gen) gen.incr(GEN_KEY, 1, 0);
     const dict = cacheDict();
-    if (dict) {
-        dict.incr(GEN_KEY, 1, 0);
-        dict.set(CACHE_KEY, packed, CACHE_TTL_MS);
-    }
+    if (dict) dict.set(CACHE_KEY, packed, CACHE_TTL_MS);
     return {
         clubName: clubName,
         points: next.clubs[clubName].points,
