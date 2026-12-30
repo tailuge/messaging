@@ -266,14 +266,19 @@ async function usageSeries(r) {
 
 // GET /api/summary — lobby scoreboard, backed by the same Upstash KV the
 // scoreboard writes. The whole response is cached in the njs shared dict for
-// the zone's 30s timeout, keyed by both params.
+// SUMMARY_CACHE_TTL_MS (120s, passed explicitly so the zone's 30s default keeps
+// serving the sagu hiscores entry), keyed by both params.
 // Order is not alphabetical: the lobby renders one rankings table per key in
 // this list, top to bottom, so this array is the panel's layout.
 const RULE_TYPES = ["threecushion", "sagu", "snooker", "nineball", "eightball", "libre"];
 // The ELO ranking reads every player in every rule type, so it is cached for an
-// hour independently of the response cache's 30s zone default. Same
-// milliseconds rule as ONE_HOUR_MS above.
+// hour independently of the response cache's 120s TTL. Same milliseconds rule
+// as ONE_HOUR_MS above.
 const ELO_CACHE_TTL_MS = ONE_HOUR_MS;
+// The summary response itself: 120s, passed as an explicit per-entry TTL
+// (milliseconds) so the zone's 30s default still applies to the sagu hiscores
+// entry, which passes none.
+const SUMMARY_CACHE_TTL_MS = 120 * 1000;
 
 function positiveInt(value, fallback) {
     const n = parseInt(value, 10);
@@ -358,9 +363,9 @@ async function readHiscores() {
 // /api/summary reads every rule's sorted set plus the ELO hashes and the recent
 // matches, but trims each to four rows; a page that shows one rule and a longer
 // list should not pay for the other five. No TTL argument, so the entry lives for the
-// summary_cache zone's 30s default, the same lifetime the summary response gets.
-// The browser and shared-cache window matches /api/summary's 60s, so the whole
-// summary family has one staleness budget; the challenge page reads this feed
+// summary_cache zone's 30s default; the summary response passes its own 120s TTL.
+// The browser cache window matches /api/summary's 60s, so both pages share one
+// browser staleness budget; the challenge page reads this feed
 // once per load and folds a run it just uploaded into its own copy, so it never
 // depends on a refetch returning the new row.
 async function saguHiscores(r) {
@@ -441,7 +446,7 @@ async function summary(r) {
         matchresult.recentMatches(limitMatches),
     ]);
     const payload = JSON.stringify({ hiscores: results[0], topPlayers: results[1], recentMatches: results[2] });
-    ngx.shared.summary_cache.set(key, payload);
+    ngx.shared.summary_cache.set(key, payload, SUMMARY_CACHE_TTL_MS);
     return etagJsonText(r, payload);
 }
 
@@ -765,6 +770,8 @@ async function tidyFinishedArenas() {
         }
         if (staleIds.length > 0) {
             await kvArena.redis.apply(null, ["HDEL", K_ACTIVE].concat(staleIds));
+            // The active list is stale now.
+            invalidateArenaListCache();
         }
 
         // Keep the newest 20 snapshots — a rolling history of finished arenas.
@@ -837,6 +844,23 @@ function invalidateArenaWinners() {
     ngx.shared.summary_cache.delete(WINNERS_CACHE_KEY);
 }
 
+// Read cache for GET /api/arena (the active-arena list), in the same
+// summary_cache zone. The lobby mounts <active-arenas> on each load, and the
+// list costs one HGETALL plus the tidy sweep, so five minutes of reuse removes
+// most of those reads. Only the list is cached: GET /api/arena/:id is seldom
+// called and must show live scores when it is, so it always reads KV. Every
+// write that changes the list drops the entry, so a user sees their own change
+// at once; the TTL only bounds what other viewers see and the status roll
+// (scheduled -> active -> finished), which each hit re-applies.
+const ARENA_LIST_CACHE_KEY = "arena:list";
+const ARENA_LIST_CACHE_TTL_MS = 5 * 60 * 1000;
+
+function invalidateArenaListCache() {
+    const dict = ngx.shared.summary_cache;
+    if (!dict) return;
+    dict.delete(ARENA_LIST_CACHE_KEY);
+}
+
 async function arenaWinnersGet(r) {
     // The whole response body is cached, so a hit needs no serialisation of its
     // own; the path below only runs on a miss.
@@ -878,11 +902,23 @@ async function arenaWinnersGet(r) {
 }
 
 async function arenaList(r) {
+    const dict = ngx.shared.summary_cache;
+    const cached = dict.get(ARENA_LIST_CACHE_KEY);
+    if (cached) {
+        try {
+            const arenas = JSON.parse(cached);
+            for (let i = 0; i < arenas.length; i += 1) transition(arenas[i]);
+            arenas.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+            return json(r, 200, { status: "success", arenas: arenas });
+        } catch (e) {}
+    }
+
     // Tidy before listing so an arena the client is about to see as ended is
     // archived and its winner written to arena:winners in the same round trip
     // that triggers the seed of the next tournament. Client-driven: it runs on
     // each <active-arenas> load (page mount, or after an arena is created),
-    // with no server timers.
+    // with no server timers. A cache hit skips this sweep for the TTL, so the
+    // archive/seed can lag by at most ARENA_LIST_CACHE_TTL_MS.
     // The tidy hands back the entries it read, so a listing costs one
     // HGETALL instead of two; only a failed tidy falls back to reading again.
     let entries = await tidyFinishedArenas();
@@ -898,6 +934,7 @@ async function arenaList(r) {
         } catch (e) {}
     }
     arenas.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    dict.set(ARENA_LIST_CACHE_KEY, JSON.stringify(arenas), ARENA_LIST_CACHE_TTL_MS);
     return json(r, 200, { status: "success", arenas: arenas });
 }
 
@@ -999,6 +1036,7 @@ async function arenaCreate(r) {
         createdAt: start,
     };
     await writeArena(id, arena, true);
+    invalidateArenaListCache();
     if (isHourlySeed) await kvArena.redis("DEL", K_HOURLY_LOCK);
     return json(r, 201, { status: "success", arena });
 }
@@ -1025,6 +1063,7 @@ async function arenaJoin(r, arenaId) {
         });
     }
     await writeArena(arenaId, arena);
+    invalidateArenaListCache();
     return json(r, 200, { status: "success", arena });
 }
 
@@ -1038,6 +1077,7 @@ async function arenaLeave(r, arenaId) {
     if (!rec) return json(r, 404, { error: "Not a participant" });
     rec.active = false;
     await writeArena(arenaId, arena);
+    invalidateArenaListCache();
     return json(r, 200, { status: "success" });
 }
 
