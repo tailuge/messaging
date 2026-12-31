@@ -631,7 +631,6 @@ function uptimeSeconds() {
 async function restart() {
     const now = new Date();
     const uptime = uptimeSeconds();
-    logApi("restart called hour=" + now.getUTCHours() + " utc uptime=" + (uptime === null ? "unknown" : uptime + "s"));
     if (now.getUTCHours() !== RESTART_HOUR_GMT) return false;
     const serviceId = process.env.RENDER_SERVICE_ID || RENDER_SERVICE_ID;
     const apiKey = process.env.RENDER_API_KEY;
@@ -669,7 +668,11 @@ async function restart() {
             logApi("restart requested service=" + serviceId + " uptime=" + uptime + "s status=" + res.status);
             return true;
         }
-        logApi("restart failed service=" + serviceId + " uptime=" + uptime + "s status=" + res.status);
+        let detail = "";
+        try {
+            detail = String(await res.text()).slice(0, 300);
+        } catch (e) {}
+        logApi("restart failed service=" + serviceId + " uptime=" + uptime + "s status=" + res.status + " body=" + detail);
         return false;
     } catch (e) {
         logApi("restart failed service=" + serviceId + " uptime=" + uptime + "s: " + (e && e.message ? e.message : e));
