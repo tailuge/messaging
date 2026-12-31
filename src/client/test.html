@@ -31,7 +31,23 @@
         color: #fff;
         padding: 0.2rem 0.5rem;
         font-size: 0.75rem;
-        text-align: center;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.35rem;
+      }
+      .pane-btn {
+        border: 1px solid #888;
+        background: #555;
+        color: #fff;
+        font-size: 0.65rem;
+        line-height: 1;
+        padding: 0.15rem 0.35rem;
+        border-radius: 3px;
+        cursor: pointer;
+      }
+      .pane-btn:hover {
+        background: #777;
       }
       iframe {
         flex: 1;
@@ -58,10 +74,22 @@
       users.forEach((u) => {
         const pane = document.createElement("div")
         pane.className = "pane"
+        const lobbyUrl = `lobby.html?userId=${encodeURIComponent(u.id)}&userName=${encodeURIComponent(u.name)}`
         pane.innerHTML = `
-                <div class="pane-label">${u.name} (${u.id})</div>
-                <iframe name="${u.id}" src="lobby.html?userId=${encodeURIComponent(u.id)}&userName=${encodeURIComponent(u.name)}"></iframe>
+                <div class="pane-label">
+                  <button class="pane-btn" data-action="back" title="Back">\u2039</button>
+                  <span>${u.name} (${u.id})</span>
+                  <button class="pane-btn" data-action="close" title="Close">\u00d7</button>
+                </div>
+                <iframe name="${u.id}" src="${lobbyUrl}"></iframe>
             `
+        const iframe = pane.querySelector("iframe")
+        pane.querySelector('[data-action="back"]').addEventListener("click", () => {
+          iframe.contentWindow.history.back()
+        })
+        pane.querySelector('[data-action="close"]').addEventListener("click", () => {
+          iframe.contentWindow.location.href = lobbyUrl
+        })
         document.body.appendChild(pane)
       })
 
