@@ -230,7 +230,6 @@ These two markets hold ~93% of `tailuge.github.io` December impressions. Tables 
 
 **Notes:**
 - **Korean demand is almost all for the `/challenge/` page** (`challenge/index.html`). `/korean.html` gets only 226 impressions.
-- **Chinese/Taiwan demand splits across 2 URLs** (`chinese.html` and `chinese`) with duplicate content and near-equal CTR; a single canonical target per query would concentrate signals.
 - **`4구` (4-ball) and `撞球線上` / `免費撞球遊戲` sit at positions 3.3–5.7 with low CTR**; snippet/title wording may be the gap.
 - **Snooker queries (`斯諾克遊戲`, `線上斯諾克`, `司諾克遊戲`) convert at 20–61% CTR** but have small volume (230 imp total).
 - **`한국음식탐험` (Korean food exploration) is unrelated** to billiards and lands on `/challenge/`; it adds ~438 imp and 361 clicks that are not billiards demand.
@@ -276,7 +275,6 @@ Coverage check: both sites `complete` for 2026-12-01 → 2026-12-30 (`lastRowDat
 
 - Funnel: inspected 32 → crawled 11 → indexable 11 → indexed 8. All 8 indexed URLs were crawled with the mobile agent. Rich results: 3 `Breadcrumbs`.
 - Canonical mismatches: **0** on both sites. The `map/index.html` canonical override is not in this check because that URL is not a sitemap member on `tailuge.github.io`.
-- **The sitemap does not include the pages that get most traffic.** `/chinese.html` (2,744 imp in section G4) and `/korean.html` (226 imp) are not sitemap members. The sitemap lists `/chinese` (indexed) and `/korean` (unknown to Google).
 - **The English snooker and 3-cushion pages are not yet known to Google:** `/snooker` and `/threecushion` are in the 21 unknown URLs. So are all 4 blog posts.
 - `turkish`, `german`, `dutch` were crawled but not indexed. This fits the low demand seen in sections C–D.
 
@@ -309,7 +307,7 @@ Coverage check: both sites `complete` for 2026-12-01 → 2026-12-30 (`lastRowDat
 
 **`report risks` — `tailuge.github.io`:**
 - **Decay:** 0 clicks lost (flat).
-- **Cannibalization:** 23 queries compete across 2 pages each (5 shown, *truncated*): `撞球遊戲` (2 pages, 175 clk / 2,278 imp), `4구 당구 무료 게임` (70 / 184), `4구 게임 사이트` (39 / 142), `당구게임 사이트` (37 / 182), `斯諾克遊戲` (31 / 80). For `撞球遊戲` the two pages are `/chinese.html` and `/chinese` (confirmed in H1).
+- **Cannibalization:** 23 queries compete across 2 pages each (5 shown, *truncated*): `撞球遊戲` (2 pages, 175 clk / 2,278 imp), `4구 당구 무료 게임` (70 / 184), `4구 게임 사이트` (39 / 142), `당구게임 사이트` (37 / 182), `斯諾克遊戲` (31 / 80). For `撞球遊戲` the URLs are `/chinese.html` and `/chinese` (confirmed in H1).
 - **Dark traffic (clicks with no reported query):** 1,281 clicks across 19 pages (5 shown, *truncated*). `/challenge/index.html` 1,140 clicks (13.0% of 8,739); `/billiards/dist/index.html` 48 of 55 (87.3%); `/chinese.html` 45 (19.8%); `/chinese` 33 (19.6%); `/vietnamese` 15 (50%).
 - **Device gap (desktop vs mobile, daily):** desktop CTR is much higher than mobile on the same days. 2026-12-15: desktop 45.6% vs mobile 19.4% (gap 26.2 pp, pos gap 7.3). 2026-12-14: desktop 40.9% vs mobile 7.9%. 2026-12-13: 33.8% vs 7.3%. 5 of 25 dates shown (*truncated*).
 - **`report risks` — `billiards.tailuge.workers.dev`:** decay flat; no cannibalization; dark traffic 57 clicks: `/lobby` 24 of 25 (96.0%), `/challenge/` 17 of 95 (17.9%), `/` 16 of 19 (84.2%). Device gap: desktop CTR above mobile on the same days, e.g. 2026-12-28 desktop 79.5% vs mobile 0% (pos gap 48.0); 5 of 30 shown.
