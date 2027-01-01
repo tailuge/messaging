@@ -305,6 +305,11 @@ async function planWrites(record, replayData) {
 async function matchResult(r) {
     try {
         const body = JSON.parse(r.requestText || "{}");
+        // Crawler uploads are acknowledged but never stored: the Facebook link
+        // preview bot posts here with its own userAgent and no real match.
+        if (typeof body.userAgent === "string" && body.userAgent.indexOf("facebookexternalhit") !== -1) {
+            return json(r, 201, body);
+        }
         const replayData = body.replayData;
         const record = await buildRecord(r, body, replayData);
         const commands = await planWrites(record, replayData);
