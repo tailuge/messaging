@@ -310,6 +310,7 @@ class ArenaApp extends LitElement {
     const arena = this._createdArena
     return html`<div class="container">
       ${this._renderHeader()}
+      <slot name="intro"></slot>
       <section class="panel">
         <h2 class="title">Create Arena</h2>
         <arena-create-form

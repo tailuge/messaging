@@ -7,6 +7,7 @@
 **December snapshot:** 2026-12-01 → 2026-12-30 (current, incomplete month)
 
 ## Data limits (read first)
+- **Never conclude that `xyz` and `xyz.html` should be unified.** They are already unified. When the gscdump shows both (for example `/billiards/dist/chinese` and `/billiards/dist/chinese.html`, or `/billiards/dist/vietnamese` and `/billiards/dist/vietnamese.html`), that split comes from external sites only. Do not report it as cannibalization and do not recommend a merge or redirect.
 - `tailuge.github.io` has GSC rows **only from 2026-12-01**. It has zero rows in Jun–Nov 2026.
   Therefore the Sep–Nov vs Jun–Aug trend comes from `billiards.tailuge.workers.dev` only.
 - December (incomplete) is included because it holds the main international queries and almost all `tailuge.github.io` traffic.
@@ -276,6 +277,7 @@ Coverage check: both sites `complete` for 2026-12-01 → 2026-12-30 (`lastRowDat
 - Funnel: inspected 32 → crawled 11 → indexable 11 → indexed 8. All 8 indexed URLs were crawled with the mobile agent. Rich results: 3 `Breadcrumbs`.
 - Canonical mismatches: **0** on both sites. The `map/index.html` canonical override is not in this check because that URL is not a sitemap member on `tailuge.github.io`.
 - **The English snooker and 3-cushion pages are not yet known to Google:** `/snooker` and `/threecushion` are in the 21 unknown URLs. So are all 4 blog posts.
+- **The blog posts exist on `tailuge.github.io`:** `/billiards/dist/blog1` ("Why Most Pool Games Feel Wrong — And What Realistic Cushion Physics Actually Looks Like"), `/blog2` ("Finally Cleared the Line Up — Billiards Practice Log"), `/blog3` ("Implementing Mathavan Cushion Physics"), and `/blog4` ("Snooker & Three Cushion — Amateur Feeling Threads"). All four are in the sitemap with self-canonicals on `tailuge.github.io`, and all four were unknown to Google at capture time.
 - `turkish`, `german`, `dutch` were crawled but not indexed. This fits the low demand seen in sections C–D.
 
 **`billiards.tailuge.workers.dev` — 10 sitemap URLs inspected, 3 indexed (30%), 7 not indexed**
@@ -307,7 +309,7 @@ Coverage check: both sites `complete` for 2026-12-01 → 2026-12-30 (`lastRowDat
 
 **`report risks` — `tailuge.github.io`:**
 - **Decay:** 0 clicks lost (flat).
-- **Cannibalization:** 23 queries compete across 2 pages each (5 shown, *truncated*): `撞球遊戲` (2 pages, 175 clk / 2,278 imp), `4구 당구 무료 게임` (70 / 184), `4구 게임 사이트` (39 / 142), `당구게임 사이트` (37 / 182), `斯諾克遊戲` (31 / 80). For `撞球遊戲` the URLs are `/chinese.html` and `/chinese` (confirmed in H1).
+- **Cannibalization:** 23 queries compete across 2 pages each (5 shown, *truncated*): `撞球遊戲` (2 pages, 175 clk / 2,278 imp), `4구 당구 무료 게임` (70 / 184), `4구 게임 사이트` (39 / 142), `당구게임 사이트` (37 / 182), `斯諾克遊戲` (31 / 80). For `撞球遊戲` the URLs are `/chinese.html` and `/chinese` (confirmed in H1). **Note: these pairs are already unified. The split comes from external sites in the gscdump only. Do not treat this as a problem to fix.**
 - **Dark traffic (clicks with no reported query):** 1,281 clicks across 19 pages (5 shown, *truncated*). `/challenge/index.html` 1,140 clicks (13.0% of 8,739); `/billiards/dist/index.html` 48 of 55 (87.3%); `/chinese.html` 45 (19.8%); `/chinese` 33 (19.6%); `/vietnamese` 15 (50%).
 - **Device gap (desktop vs mobile, daily):** desktop CTR is much higher than mobile on the same days. 2026-12-15: desktop 45.6% vs mobile 19.4% (gap 26.2 pp, pos gap 7.3). 2026-12-14: desktop 40.9% vs mobile 7.9%. 2026-12-13: 33.8% vs 7.3%. 5 of 25 dates shown (*truncated*).
 - **`report risks` — `billiards.tailuge.workers.dev`:** decay flat; no cannibalization; dark traffic 57 clicks: `/lobby` 24 of 25 (96.0%), `/challenge/` 17 of 95 (17.9%), `/` 16 of 19 (84.2%). Device gap: desktop CTR above mobile on the same days, e.g. 2026-12-28 desktop 79.5% vs mobile 0% (pos gap 48.0); 5 of 30 shown.
@@ -378,5 +380,15 @@ The two content sites are served from `../billiards/dist/` and `../tailuge.githu
 - **Action #5 (`snooker.html`) — page already exists:** `snooker.html` is in `../tailuge.github.io/sitemap.xml` with `<title>Free Online Snooker — Play in Your Browser, No Download</title>`. The gap on `snooker io` (pos 9.3) is not a missing page.
 - **Action #8 (`openingtree` / chess) — likely low priority:** On a multi-project GitHub Pages domain at this traffic scale, unrelated chess queries getting 0 clicks are unlikely to hurt crawl budget or billiards rankings.
 - **Biggest omitted market:** Korean (20,063 imp) and Chinese/Taiwan (4,138+ imp) account for ~93% of `tailuge.github.io` impressions and were excluded from the primary tables above. A separate KO/ZH review will outweigh the non-KO/ZH gains combined.
+
+## Internal link work on the `/arena` footer (2027-01-01)
+
+The fold-down site index on `/arena` (`src/client/tournament/arena.html`) was rewritten and is now **open by default**. It adds descriptive internal links to pages that are unknown or not indexed:
+- **GitHub Pages host** (`tailuge.github.io/billiards/dist/…`): `/snooker`, `/threecushion`, `/nineball`, `/eightball`, `/practice`, `/about`, `/blog1`–`/blog4`, `/exam/` plus `/exam/threecushion`, `/exam/snooker`, `/exam/sagu`, `/exam/libre`, `/diagrams/diagrams`, `/diagrams/diamond`, `/fit/viewer`, `/fit/common`, `/ww`, and the 8 language pages.
+- **Workers host** (`billiards.tailuge.workers.dev`): `/lobby`, `/arena`, `/challenge/`, `/speedrun/`, `/map/`, `/map/kmap`, `/map/snes`, `/reveal/`, `/diagrams/three`.
+
+Host choice follows each page's canonical URL. Three old links that pointed at the wrong host were fixed (`/practice`, `/exam/`, `/diagrams/three`). The external **Elsewhere** links are kept.
+
+This matches actions #2, #3, #4, #5 and the internal-link step for indexing: indexed pages now pass links to the unindexed pages.
 
 *All figures are raw GSC rows from the hosted gscdump record. No values were estimated or fabricated.*
