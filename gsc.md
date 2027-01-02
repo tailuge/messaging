@@ -362,9 +362,11 @@ The two content sites are served from `../billiards/dist/` and `../tailuge.githu
 ### Sitemaps, canonicals & `hreflang`
 - **`../billiards/dist/sitemap.xml` (10 URLs)** — All URLs map to existing files, are indexable, and match their self-referencing canonicals on `billiards.tailuge.workers.dev`.
 - **`../tailuge.github.io/sitemap.xml` (32 URLs)** — Root + 31 `/billiards/dist/*` pages; all match their files, are indexable, and match their canonicals on `tailuge.github.io`.
-- **Clean split:** Zero path overlap between the two sitemaps; both `robots.txt` files point to their own sitemap.
+- **Clean split:** Zero path overlap between the two sitemaps; both `robots.txt` files point to their own sitemap. (The `robots.txt` in this repo's `src/client/` is docker-only and is not deployed to either public host.)
 - **Reciprocal `hreflang`:** All 9 localized 3-cushion pages (`threecushion`, `chinese`, `spanish`, `dutch`, `korean`, `japanese`, `turkish`, `german`, `vietnamese`) share the same 10-entry reciprocal set (9 languages + `x-default`). All 3 `fit/research*` pages share the same 4-entry reciprocal set.
 - **Cross-domain canonical note:** `../billiards/dist/map/index.html` canonicals to `https://billiards.tailuge.workers.dev/map/`, yet GSC still surfaces `tailuge.github.io/billiards/dist/map/index.html` for Tokyo hall queries — Google is overriding the canonical hint.
+  - **Cloudflare (workers) is the wanted canonical host.** GSC cannot be forced to drop the github copy; the canonical hint is already set to workers. The plan is to keep it, get the workers `/map/` indexed (request indexing, link to workers `/map/`), and wait for Google to switch.
+  - **`src/client/robots.txt` is not deployed to Cloudflare or GitHub.** It is only copied into `docker/html/` by `build:lit` (local Docker backend), and it contains `Disallow: /map/$`. The Cloudflare and GitHub sites are served from `../billiards/dist/robots.txt`, which allows crawling and points to the workers sitemap. So the docker-only `robots.txt` does not block `/map/` on the live sites. Do not treat it as a blocker.
 
 ### Minor sitemap nits
 - **Stale `<lastmod>` dates** in `../tailuge.github.io/sitemap.xml`:
